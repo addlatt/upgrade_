@@ -1783,5 +1783,60 @@ class ChosenFiles(unittest.TestCase):
         self.assertEqual([bool(s.get("only")) for s in pulls], [True, False], "some first, then the rest")
 
 
+def graphics_out(driver="nvidia", version="580.173.02", waiting="0", plan_branch="580", late="installed", said="nvidia", card=True):
+    lines = ["KERNEL=7.0.0-30-generic", "SECURE_BOOT=SecureBoot enabled"]
+    if card:
+        lines.append(f"CARD=1d10 {driver}".rstrip())
+    lines += [f"MODULE_VERSION={version}", "MODULE_SIGNER=Canonical Ltd. Kernel Module Signing", f"KEYS_WAITING={waiting}", "KEYS_ENROLLED=1",
+              "=== nvidia.json", json.dumps({"plan": {"install": bool(plan_branch)}, "branches": [plan_branch] if plan_branch else []}),
+              "=== late.json", json.dumps({"nvidia": {"result": late}}),
+              "=== summary.json", json.dumps({"graphics": {"result": said}}),
+              "=== kernel log", "nvidia: module verification ok"]
+    return "\n".join(lines) + "\n"
+
+
+class GraphicsStage(unittest.TestCase):
+    def test_every_source_must_agree_before_the_driver_counts_as_running(self):
+        j = lambda **kw: oneclick.graphics_judge(graphics_out(**kw), "nvidia", "580")[:2]
+        self.assertEqual(j(), ("nvidias-driver-running", True))
+        self.assertEqual(j(driver="nouveau", version=""), ("built-in-driver", False))
+        self.assertEqual(j(driver=""), ("built-in-driver", False), "a card with no driver is not on NVIDIA's")
+        self.assertEqual(j(version="595.84"), ("wrong-driver-branch", False))
+        self.assertEqual(j(waiting="1"), ("key-step-waiting", False), "a key waiting for a person is the step nobody is there for")
+        self.assertEqual(j(plan_branch=""), ("plan-disagrees", False))
+        self.assertEqual(j(late="missing"), ("late-check-disagrees", False))
+        self.assertEqual(j(said="built-in"), ("settle-in-disagrees", False))
+        self.assertEqual(j(card=False), ("no-nvidia-card", False))
+        word, ok, notes = oneclick.graphics_judge(graphics_out(), "nvidia", "580")
+        self.assertIn("SecureBoot enabled", notes)
+        self.assertIn("Canonical", notes)
+
+    def test_the_other_expectations(self):
+        self.assertEqual(oneclick.graphics_judge(graphics_out(card=False), "no-card", "")[:2], ("no-nvidia-card", True))
+        out = graphics_out(driver="nouveau", version="", plan_branch="", late="not-asked", said="built-in")
+        self.assertEqual(oneclick.graphics_judge(out, "built-in", "")[:2], ("built-in-driver", True))
+        self.assertEqual(oneclick.graphics_judge(graphics_out(), "built-in", "")[:2], ("driver-unexpected", False))
+
+    def test_the_update_needs_the_plans_word_and_only_it_counts_as_a_writer(self):
+        self.assertFalse(oneclick.STAGES["graphics"].writes)
+        self.assertTrue(oneclick.STAGES["graphics-after-update"].writes)
+        with tempfile.TemporaryDirectory() as tmp:
+            link = FakeLink(probes=("linux",))
+            c = oneclick.Context(tmp, {"stages": []}, {"password": "p"}, link, oneclick.Journal(os.path.join(tmp, "j")))
+            c.stage_dir = tmp
+            o = oneclick.STAGES["graphics-after-update"].run(c, {"branch": "580"})
+            self.assertEqual((o.word, o.untouched), ("plan-incomplete", True))
+            self.assertFalse(link.commands, "nothing ran on the machine")
+
+    def test_the_aspire_nvidia_plan_checks_the_driver_after_each_install(self):
+        with open(os.path.join(oneclick.REPO, "rig", "oneclick", "plans", "aspire-ubuntu-nvidia.json")) as f:
+            p = json.load(f)
+        names = [s["stage"] for s in p["stages"]]
+        for install in ("keep-windows", "clean-slate"):
+            self.assertEqual(names[names.index(install) + 1], "graphics", install)
+        self.assertTrue(all(s.get("branch") == "580" for s in p["stages"] if s["stage"].startswith("graphics")))
+        self.assertEqual(names[-1], "walk-away", "it ends on a fresh Windows, ready for the next run")
+
+
 if __name__ == "__main__":
     unittest.main()

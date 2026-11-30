@@ -47,7 +47,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import transport as tr  # noqa: E402
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 
@@ -982,6 +982,115 @@ class StickLeftIn:
             return Outcome("installed-again", False, "a partition table changed after the stick started (or was not read)")
         collect_linux(ctx, "after-stick")
         return Outcome("not-installed-again", True, "the stick started, did not install, and the installed Linux came back unchanged")
+
+
+GRAPHICS_READ = (
+    "echo \"KERNEL=$(uname -r)\"; echo \"SECURE_BOOT=$(mokutil --sb-state 2>&1 | head -1)\"; "
+    "for d in /sys/bus/pci/devices/*; do [ \"$(cat $d/vendor)\" = 0x10de ] || continue; case \"$(cat $d/class)\" in 0x03*) "
+    "echo \"CARD=$(cat $d/device | sed 's/^0x//') $(basename \"$(readlink $d/driver 2>/dev/null)\" 2>/dev/null)\";; esac; done; "
+    "echo \"MODULE_VERSION=$(cat /sys/module/nvidia/version 2>/dev/null)\"; echo \"MODULE_SIGNER=$(modinfo -F signer nvidia 2>/dev/null)\"; "
+    "echo \"KEYS_WAITING=$(mokutil --list-new 2>/dev/null | grep -c 'SHA1 Fingerprint')\"; "
+    "echo \"KEYS_ENROLLED=$(mokutil --list-enrolled 2>/dev/null | grep -c 'SHA1 Fingerprint')\"; "
+    "dpkg-query -W -f='PACKAGE=${Package} ${Version} ${db:Status-Abbrev}\\n' 'nvidia-driver-*' 'linux-modules-nvidia-*' 'linux-image-[0-9]*' 2>/dev/null; "
+    "echo \"SMI=$(nvidia-smi --query-gpu=name,driver_version --format=csv,noheader 2>&1 | head -1)\"; "
+    "m=$(findmnt -no TARGET /dev/disk/by-label/UPGV0 | head -1); "
+    "if [ -z \"$m\" ]; then mkdir -p /mnt/upgtest && mount -o ro /dev/disk/by-label/UPGV0 /mnt/upgtest && m=/mnt/upgtest; fi; "
+    "for f in nvidia.json late.json; do echo \"=== $f\"; cat \"$m/upgrade_/report/$f\" 2>/dev/null; echo; done; "
+    "echo '=== summary.json'; cat /var/lib/upgrade_-settle-in/summary.json 2>/dev/null; echo; "
+    "echo '=== kernel log'; journalctl -k -b --no-pager 2>/dev/null | grep -iE 'nvidia|nouveau|lockdown|module verification|taint' | tail -80")
+
+GRAPHICS_UPDATE = ("export DEBIAN_FRONTEND=noninteractive; echo \"KERNEL_BEFORE=$(uname -r)\"; "
+                   "apt-get update 2>&1 | tail -5; echo \"UPDATE_RC=$?\"; "
+                   "apt-get -y -o Dpkg::Options::=--force-confold dist-upgrade 2>&1 | tail -60; echo \"UPGRADE_RC=${PIPESTATUS[0]}\"; "
+                   "echo \"NEWEST_KERNEL=$(ls /boot/vmlinuz-* | sed 's#.*/vmlinuz-##' | sort -V | tail -1)\"")
+
+
+def graphics_section(text, name):
+    m = re.search(r"^=== " + re.escape(name) + r"\n(.*?)(?=^=== |\Z)", text, re.S | re.M)
+    try:
+        return json.loads(m.group(1)) if m else None
+    except ValueError:
+        return None
+
+
+def graphics_judge(text, expect, branch):
+    """(word, expected, notes) from what GRAPHICS_READ printed. Every source
+    must agree: the kernel's own list, the loaded module, the installer's
+    plan and its late check, and what settle-in tells the person (R47)."""
+    kv = kv_lines(text)
+    cards = [l[5:].split() for l in text.splitlines() if l.startswith("CARD=")]
+    drivers = {c[0]: (c[1] if len(c) > 1 else "") for c in cards}
+    plan, late, summary = (graphics_section(text, n) for n in ("nvidia.json", "late.json", "summary.json"))
+    said = ((summary or {}).get("graphics") or {}).get("result")
+    late_word = ((late or {}).get("nvidia") or {}).get("result")
+    facts = (f"Secure Boot: {kv.get('SECURE_BOOT', '?')}; kernel {kv.get('KERNEL', '?')}; cards {drivers or 'none'}; "
+             f"module {kv.get('MODULE_VERSION') or 'not loaded'} signed by '{kv.get('MODULE_SIGNER', '')}'; "
+             f"keys waiting for a person {kv.get('KEYS_WAITING', '?')}; the installer's late check '{late_word}'; settle-in says '{said}'")
+    if not cards:
+        return ("no-nvidia-card", expect == "no-card", facts)
+    if expect == "built-in":
+        ok = all(d != "nvidia" for d in drivers.values()) and said == "built-in" and late_word in ("not-asked", None)
+        return ("built-in-driver" if ok else "driver-unexpected", ok, facts)
+    if any(d != "nvidia" for d in drivers.values()):
+        return ("built-in-driver", False, facts)
+    if not kv.get("MODULE_VERSION", "").startswith(f"{branch}."):
+        return ("wrong-driver-branch", False, f"wanted branch {branch}; " + facts)
+    if kv.get("KEYS_WAITING") not in ("0", ""):
+        return ("key-step-waiting", False, facts)
+    if plan is None or not (plan.get("plan") or {}).get("install") or branch not in plan.get("branches", []):
+        return ("plan-disagrees", False, f"the stick's nvidia.json does not plan branch {branch}; " + facts)
+    if late_word != "installed":
+        return ("late-check-disagrees", False, facts)
+    if said != "nvidia":
+        return ("settle-in-disagrees", False, facts)
+    return ("nvidias-driver-running", True, facts)
+
+
+class Graphics:
+    """Which driver the NVIDIA card runs on in the installed Linux (R47):
+    read from the kernel, the loaded module, the installer's record on the
+    stick and settle-in's summary, and held to the plan's `expect`
+    (`nvidia` with a `branch`, `built-in`, or `no-card`). It changes nothing.
+
+    With update=True (the stage `graphics-after-update`) it first takes
+    every update the Linux offers, restarts, and reads again: the driver
+    must still be running, on a newer kernel if one came. A run where no
+    newer kernel came says so in its word and closes nothing."""
+    needs = ("password",)
+
+    def __init__(self, update=False):
+        self.update, self.writes = update, update
+
+    def run(self, ctx, args):
+        if ctx.link.probe() != "linux":
+            return untouched("wrong-system", "the graphics check starts in the installed Linux")
+        expect, branch = args.get("expect", "nvidia"), str(args.get("branch", ""))
+        kernel_before = None
+        if self.update:
+            if not args.get("online"):
+                return untouched("plan-incomplete", "graphics-after-update fetches from the internet: the plan must say \"online\": true")
+            before = boot_mark(ctx, "linux")
+            u = sudo(ctx, GRAPHICS_UPDATE, int(args.get("update_limit_s", 5400)))
+            ctx.save("update.out", u.out + u.err)
+            kv = kv_lines(u.out)
+            if kv.get("UPGRADE_RC") != "0":
+                return Outcome("update-failed", False, f"apt-get dist-upgrade ended {kv.get('UPGRADE_RC', '?')} (update.out)")
+            kernel_before = kv.get("KERNEL_BEFORE")
+            sudo(ctx, "systemd-run --on-active=5 systemctl reboot >/dev/null; echo REBOOTING", 60)
+            got = wait_new_boot(ctx, "Linux after its updates", before, int(args.get("limit_s", 1800)))
+            if got != "linux":
+                return Outcome("linux-not-reached", False, f"{got or 'nothing'} answered after the updates' restart")
+        r = sudo(ctx, GRAPHICS_READ, 300)
+        ctx.save("graphics.out", r.out + r.err)
+        word, ok, notes = graphics_judge(r.out, expect, branch)
+        if self.update and ok:
+            now = kv_lines(r.out).get("KERNEL")
+            if now == kernel_before:
+                word, notes = "updated-no-new-kernel", f"no newer kernel was offered (still {now}): this closes nothing; " + notes
+            else:
+                word, notes = "nvidias-driver-running-after-update", f"kernel {kernel_before} -> {now}; " + notes
+        collect_linux(ctx, "graphics")
+        return Outcome(word, ok, notes)
 
 
 BOGUS_HOME = {"role": "home", "serial_number": "NOSUCHDISK01", "unique_id": "60022480ffffffffffffffffffffffff",
@@ -2015,7 +2124,8 @@ class KitStick:
 STAGES = {"look": Look(), "keep-windows": KeepWindows(), "rollback": Rollback(),
           "stick-left-in": StickLeftIn(), "clean-slate": CleanSlate(), "stick-left-in-erased": StickLeftIn(),
           "walk-away": WalkAway(), "refused-before-countdown": RefusedBeforeCountdown(), "kit-stick": KitStick(),
-          "plant-files": PlantFiles(), "pull": Pull(), "reclaim-check": ReclaimCheck(), "reclaim-move": ReclaimMove(), "empty-second-disk": EmptySecondDisk()}
+          "plant-files": PlantFiles(), "pull": Pull(), "reclaim-check": ReclaimCheck(), "reclaim-move": ReclaimMove(), "empty-second-disk": EmptySecondDisk(),
+          "graphics": Graphics(), "graphics-after-update": Graphics(update=True)}
 
 
 def stage_impl(name):
