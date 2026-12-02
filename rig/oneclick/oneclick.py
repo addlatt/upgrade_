@@ -47,7 +47,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import transport as tr  # noqa: E402
 
-VERSION = "0.7.0"
+VERSION = "0.7.1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 
@@ -999,7 +999,7 @@ GRAPHICS_READ = (
     "echo '=== summary.json'; cat /var/lib/upgrade_-settle-in/summary.json 2>/dev/null; echo; "
     "echo '=== kernel log'; journalctl -k -b --no-pager 2>/dev/null | grep -iE 'nvidia|nouveau|lockdown|module verification|taint' | tail -80")
 
-GRAPHICS_UPDATE = ("export DEBIAN_FRONTEND=noninteractive; echo \"KERNEL_BEFORE=$(uname -r)\"; "
+GRAPHICS_UPDATE = ("exec > /var/tmp/upg-test-update.out 2>&1; export DEBIAN_FRONTEND=noninteractive; echo \"KERNEL_BEFORE=$(uname -r)\"; "
                    "apt-get update 2>&1 | tail -5; echo \"UPDATE_RC=$?\"; "
                    "apt-get -y -o Dpkg::Options::=--force-confold dist-upgrade 2>&1 | tail -60; echo \"UPGRADE_RC=${PIPESTATUS[0]}\"; "
                    "echo \"NEWEST_KERNEL=$(ls /boot/vmlinuz-* | sed 's#.*/vmlinuz-##' | sort -V | tail -1)\"")
@@ -1070,9 +1070,17 @@ class Graphics:
             if not args.get("online"):
                 return untouched("plan-incomplete", "graphics-after-update fetches from the internet: the plan must say \"online\": true")
             before = boot_mark(ctx, "linux")
-            u = sudo(ctx, GRAPHICS_UPDATE, int(args.get("update_limit_s", 5400)))
-            ctx.save("update.out", u.out + u.err)
-            kv = kv_lines(u.out)
+            # the update runs as a unit of the machine's own, so a dropped connection does not end it
+            # (the Aspire, 2026-11-30: the pipe broke mid-upgrade and the stage could say nothing)
+            sudo(ctx, "rm -f /var/tmp/upg-test-update.out; systemctl reset-failed upg-test-update 2>/dev/null; "
+                      f"systemd-run --unit=upg-test-update --collect bash -c \"$(echo {b64(GRAPHICS_UPDATE)} | base64 -d)\" "
+                      "> /dev/null 2>&1; echo STARTED", 120)
+            read = lambda: sudo(ctx, "cat /var/tmp/upg-test-update.out 2>/dev/null", 60).out
+            done = ctx.wait_for("Ubuntu's updates", lambda: (lambda t: t if "NEWEST_KERNEL=" in t else None)(read()), int(args.get("update_limit_s", 5400)), every_s=60)
+            ctx.save("update.out", done or read())
+            if not done:
+                return Outcome("hang-update", False, "the updates did not finish within the limit (update.out)")
+            kv = kv_lines(done)
             if kv.get("UPGRADE_RC") != "0":
                 return Outcome("update-failed", False, f"apt-get dist-upgrade ended {kv.get('UPGRADE_RC', '?')} (update.out)")
             kernel_before = kv.get("KERNEL_BEFORE")
