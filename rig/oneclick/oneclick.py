@@ -47,7 +47,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import transport as tr  # noqa: E402
 
-VERSION = "0.7.1"
+VERSION = "0.7.2"
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 
@@ -1071,9 +1071,11 @@ class Graphics:
                 return untouched("plan-incomplete", "graphics-after-update fetches from the internet: the plan must say \"online\": true")
             before = boot_mark(ctx, "linux")
             # the update runs as a unit of the machine's own, so a dropped connection does not end it
-            # (the Aspire, 2026-11-30: the pipe broke mid-upgrade and the stage could say nothing)
+            # (the Aspire, 2026-11-30: the pipe broke mid-upgrade and the stage could say nothing). The script goes in a
+            # file: systemd-run expands ${...} in its arguments (2026-12-02: the exit code came back empty)
             sudo(ctx, "rm -f /var/tmp/upg-test-update.out; systemctl reset-failed upg-test-update 2>/dev/null; "
-                      f"systemd-run --unit=upg-test-update --collect bash -c \"$(echo {b64(GRAPHICS_UPDATE)} | base64 -d)\" "
+                      f"echo {b64(GRAPHICS_UPDATE)} | base64 -d > /var/tmp/upg-test-update.sh; "
+                      "systemd-run --unit=upg-test-update --collect bash /var/tmp/upg-test-update.sh "
                       "> /dev/null 2>&1; echo STARTED", 120)
             read = lambda: sudo(ctx, "cat /var/tmp/upg-test-update.out 2>/dev/null", 60).out
             done = ctx.wait_for("Ubuntu's updates", lambda: (lambda t: t if "NEWEST_KERNEL=" in t else None)(read()), int(args.get("update_limit_s", 5400)), every_s=60)
