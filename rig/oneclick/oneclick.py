@@ -47,7 +47,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import transport as tr  # noqa: E402
 
-VERSION = "0.7.2"
+VERSION = "0.7.3"
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 
@@ -994,8 +994,11 @@ GRAPHICS_READ = (
     "dpkg-query -W -f='PACKAGE=${Package} ${Version} ${db:Status-Abbrev}\\n' 'nvidia-driver-*' 'linux-modules-nvidia-*' 'linux-image-[0-9]*' 2>/dev/null; "
     "echo \"SMI=$(nvidia-smi --query-gpu=name,driver_version --format=csv,noheader 2>&1 | head -1)\"; "
     "m=$(findmnt -no TARGET /dev/disk/by-label/UPGV0 | head -1); "
-    "if [ -z \"$m\" ]; then mkdir -p /mnt/upgtest && mount -o ro /dev/disk/by-label/UPGV0 /mnt/upgtest && m=/mnt/upgtest; fi; "
+    "mine=; if [ -z \"$m\" ]; then mkdir -p /mnt/upggfx && mount -o ro /dev/disk/by-label/UPGV0 /mnt/upggfx && m=/mnt/upggfx && mine=1; fi; "
     "for f in nvidia.json late.json; do echo \"=== $f\"; cat \"$m/upgrade_/report/$f\" 2>/dev/null; echo; done; "
+    # what this read mounted, it takes away again: left read-only at the path the other stages use, the
+    # stick made settle-in's rollback fail (the Aspire, 2026-12-02)
+    "[ -n \"$mine\" ] && umount /mnt/upggfx; "
     "echo '=== summary.json'; cat /var/lib/upgrade_-settle-in/summary.json 2>/dev/null; echo; "
     "echo '=== kernel log'; journalctl -k -b --no-pager 2>/dev/null | grep -iE 'nvidia|nouveau|lockdown|module verification|taint' | tail -80")
 
