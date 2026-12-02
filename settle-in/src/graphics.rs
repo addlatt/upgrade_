@@ -43,8 +43,29 @@ pub fn judge(cards: &[(String, String)]) -> Value {
     json!({ "result": result, "cards": list })
 }
 
+/// How long the first start waits for a driver to attach to an NVIDIA card
+/// that has none yet. On the Aspire (2026-12-02) settle-in read the card 11
+/// seconds into the start and NVIDIA's driver attached at 12: the person
+/// was told "built-in" on a computer running NVIDIA's own driver.
+pub const WAIT_S: u32 = 45;
+
+/// Reads until every NVIDIA card has a driver, or `tries` reads are used
+/// up. A card with a driver already (either one) is never waited for, so a
+/// computer with no NVIDIA card, or one on the built-in driver, loses no time.
+pub fn settled(tries: u32, mut read: impl FnMut() -> Vec<(String, String)>, mut pause: impl FnMut()) -> Vec<(String, String)> {
+    let mut c = read();
+    for _ in 1..tries.max(1) {
+        if c.iter().all(|(_, d)| !d.is_empty()) {
+            break;
+        }
+        pause();
+        c = read();
+    }
+    c
+}
+
 pub fn run(root: &str) -> Value {
-    judge(&cards(root))
+    judge(&settled(WAIT_S + 1, || cards(root), || std::thread::sleep(std::time::Duration::from_secs(1))))
 }
 
 /// The lines for the person (approved 2026-11-25, the owner).
@@ -76,6 +97,25 @@ mod tests {
         assert_eq!(judge(&[c("1c03", "")])["result"], "built-in", "no driver at all is not NVIDIA's");
         assert_eq!(judge(&[c("1c03", "nvidia"), c("1d10", "nouveau")])["result"], "built-in");
         assert_eq!(judge(&[c("1c03", "nouveau")])["cards"][0], json!({ "id": "10de:1c03", "driver": "nouveau" }));
+    }
+
+    #[test]
+    fn a_card_with_no_driver_yet_is_waited_for() {
+        // the Aspire, 2026-12-02: no driver at the first read, NVIDIA's a second later
+        let mut reads = vec![vec![c("1d10", "nvidia")], vec![c("1d10", "")], vec![c("1d10", "")]];
+        let mut pauses = 0;
+        let got = settled(46, || reads.pop().unwrap(), || pauses += 1);
+        assert_eq!((judge(&got)["result"].as_str(), pauses), (Some("nvidia"), 2));
+        // a driver already there, either one, and no card at all: one read, no wait
+        for first in [vec![c("1c03", "nouveau")], vec![c("1c03", "nvidia")], vec![]] {
+            let mut n = 0;
+            settled(46, || { n += 1; first.clone() }, || panic!("waited"));
+            assert_eq!(n, 1);
+        }
+        // a driver that never comes: the wait ends, and the cautious word stands
+        let mut pauses = 0;
+        let got = settled(46, || vec![c("1c03", "")], || pauses += 1);
+        assert_eq!((judge(&got)["result"].as_str(), pauses), (Some("built-in"), 45));
     }
 
     #[test]

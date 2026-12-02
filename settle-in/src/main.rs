@@ -284,10 +284,6 @@ fn first_start(root: &str, rtc: &str) -> i32 {
     report["ssh"] = ssh::run(root, &job);
     println!("settle-in: ssh: {} {}", report["ssh"]["result"], report["ssh"].get("why").map(|w| w.to_string()).unwrap_or_default());
 
-    // --- the graphics card: which driver an NVIDIA card is on (R47). Read only.
-    report["graphics"] = graphics::run(root);
-    println!("settle-in: graphics: {} {}", report["graphics"]["result"], report["graphics"]["cards"]);
-
     // --- our own one-time entry: removed automatically (the owner, 2026-09-27)
     report["own_boot_entry"] = bootentry::remove_ours(root, &outcome);
     println!("settle-in: own boot entry: {}", report["own_boot_entry"]["result"]);
@@ -300,6 +296,10 @@ fn first_start(root: &str, rtc: &str) -> i32 {
     // Placed here, not by the installer, so the installer's golden stays as it is.
     report["reclaim_entry"] = json!(reclaim_entry(root, &job));
     println!("settle-in: reclaim entry: {}", report["reclaim_entry"]);
+    // --- the graphics card: which driver an NVIDIA card is on (R47). Read only, and last:
+    // it may wait for a driver to attach (graphics::WAIT_S), and nothing above should wait with it.
+    report["graphics"] = graphics::run(root);
+    println!("settle-in: graphics: {} {}", report["graphics"]["result"], report["graphics"]["cards"]);
     if let Err(e) = save_public(root, &summary::build(root, &report, &job)) {
         eprintln!("settle-in: the summary for the window could not be written: {}", e);
     }
