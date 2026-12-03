@@ -16,11 +16,12 @@ is the one in that heading. "Line N" is the CSV's line as an editor shows
 it; line 1 is the header. One real machine is one data point, not proof:
 nearly every `[####]` below is the Acer Aspire A515-51G, Secure Boot on.
 
-## Right now (2026-11-25)
+## Right now (2026-12-02)
 
 **Decided (2026-11-20, the owner):** the project is pre-alpha, and people may try it at their own risk ([log](log/2026-11.md#2026-11-20-night-pre-alpha-the-owners-decision)).
 On the Aspire, each Linux has run whole from one kit on one stick with no hand (2026-11-19: Ubuntu, `oneclick-runs.csv` lines 163 to 176; Fedora 44, lines 177 to 190), and reclaim's move has run from each stick (2026-11-20, `r41-reclaim.csv` lines 7 and 8, on a failing drive).
 The kit moved to Fedora 45 on 2026-11-24 and has held on the rig only (`oneclick-runs.csv` lines 222 to 228, [log](log/2026-11.md#2026-11-24-the-kit-moves-to-fedora-45-and-the-installer-stops-reading-a-whole-image-into-memory-r46-v14-v3)).
+NVIDIA's own driver held on the Aspire for Ubuntu on 2026-12-02, one card in branch 580 (R47, `oneclick-runs.csv` lines 229 to 245, [log](log/2026-12.md#2026-12-02-nvidias-own-driver-on-the-aspire-and-settle-in-read-the-card-a-second-too-early-r47-roadmap-item-25)).
 Owed on the Aspire, in one run: Fedora 45, the sign-in name through the window, the file picker, the scan's Storage block ([log](log/2026-11.md#2026-11-25-the-scans-words-fit-the-kit-32-bit-refuses-the-kit-builder-reads-the-right-binaries-r13-r46)). Not written at all: the discard offer (R26), any automatic check (R9).
 The order of what comes next: `ROADMAP.md`.
 
@@ -97,6 +98,6 @@ The order of what comes next: `ROADMAP.md`.
 | R44 | the release fetch puts unmeasured bytes on the stick, or writes outside it | `[###.]` held-on-rig (a rehearsal, not a stick) | `v17-fetch.csv` line 17, `pass-plumbing` (2026-11-13 UTC, upgrade-fetch 0.2.0's code; Ubuntu's whole disc, lines 14 to 17, [log](log/2026-11.md#2026-11-13-ubuntu-the-rest-of-the-branch-its-record-its-download-the-products-stick-on-the-rig-r40-r45-r44-r22-r41-v17-v18-roadmap-item-23)) | a real FAT32 stick, the real internet, a stick pulled mid-download |
 | R45 | an Ubuntu stick erases the computer it starts on, and picks the disk itself | `[###.]` held-on-rig | `ubuntu-install.csv` line 16, `refused-two-spaces` (2026-11-13 UTC; lines 11 to 17 on a stick laid out as the product's: the erase, the hand-over, beside Windows, wrong machine, the fence, two free spaces, [log](log/2026-11.md#2026-11-13-ubuntu-the-rest-of-the-branch-its-record-its-download-the-products-stick-on-the-rig-r40-r45-r44-r22-r41-v17-v18-roadmap-item-23)) | a real machine |
 | R46 | the kit falls behind the newest Fedora and Ubuntu | `[#...]` planned | none yet (a known gap, decided 2026-11-24; Fedora 45 bumped by hand) | a watcher, a one-command bump, an end-of-support refusal, updates at first start |
-| R47 | an NVIDIA card left on the built-in driver, or the driver install breaking an install | `[##..]` built | none yet (tests only; the table measured from the ISO 2026-11-25) | the rig without a card (nothing changes); the Aspire (MX150, branch 580, Secure Boot on); a card in branch 595; a kernel update; Fedora's step, built and run |
+| R47 | an NVIDIA card left on the built-in driver, or the driver install breaking an install | `[####]` held-on-machine, one card, branch 580 | on the Aspire (MX150, Secure Boot on), Ubuntu: `oneclick-runs.csv` line 244, `nvidias-driver-running` after the erase, offline; line 232, `nvidias-driver-running` beside Windows; line 235, `nvidias-driver-running-after-update` (2026-12-02, [log](log/2026-12.md#2026-12-02-nvidias-own-driver-on-the-aspire-and-settle-in-read-the-card-a-second-too-early-r47-roadmap-item-25)); line 239, `settle-in-disagrees`, a fail fixed in settle-in 0.16.1 | a card in branch 595; a computer where the NVIDIA card drives the screen; the window's picker with an NVIDIA card; Fedora's step, built and run |
 
 Closed: F1 to F4, the four fixed defects of 2026-08-22; R38, closed by removal 2026-11-02 (the countdown it was about left the product). R3, closed by removal 2026-11-24 (the hand-typed kernel table left the product). `RISKS.md`, Closed.
