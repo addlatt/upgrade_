@@ -250,8 +250,8 @@ Decided (2026-11-24, the owner): on Fedora, settle-in offers it at first
 start, never by itself (it asks first: 2026-11-25, in R47). It fetches and
 builds it (RPM Fusion; the internet is needed), makes the key, and shows the
 one firmware screen where a person approves it; the next start checks the
-driver loaded. The key step is Bazzite's, built once. Waits on: the Aspire
-run for Ubuntu. Proves: R47, R10, R42, V16. Stands: see [STATUS.md](STATUS.md).
+driver loaded. The key step is Bazzite's, built once. Ubuntu's half held
+on the Aspire 2026-12-02. Waits on: Fedora's step, built. Proves: R47, R10, R42, V16. Stands: see [STATUS.md](STATUS.md).
 
 ## 26. Missing drivers: find them, and offer to get them
 

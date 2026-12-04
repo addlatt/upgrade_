@@ -1535,7 +1535,7 @@ refuses; and settle-in updates the system at first start.
 45 since 2026-11-24, bumped by hand.
 [log](log/2026-11.md#2026-11-24-the-kit-moves-to-fedora-45-and-the-installer-stops-reading-a-whole-image-into-memory-r46-v14-v3)
 
-## R47: An NVIDIA card is left on the slow built-in driver, or the driver install breaks an install · high · built
+## R47: An NVIDIA card is left on the slow built-in driver, or the driver install breaks an install · high · held-on-machine
 
 **What.** Linux starts an NVIDIA card on its built-in driver (nouveau): the
 desktop works, games and 3D are slow. Until 2026-11-25 nothing in the kit
@@ -1569,11 +1569,11 @@ card in each branch, and the card still is after a kernel update. And
 Fedora does the same by its own step, key step included, or its words say
 plainly that it does not.
 
-**Where it stands.** `[##..]` built, unfired. Ubuntu's half is built
-(installer 0.5.0, autoinstall 0.5.0, settle-in 0.16.0); tests only. Fedora's
-half is decided, not built. The rig has no NVIDIA card, so it can prove only that
-nothing changed without one.
-[log](log/2026-11.md#2026-11-25-nvidias-own-driver-ubuntu-installs-it-from-the-stick-fedora-is-prepared-r47)
+**Where it stands.** `[####]` held-on-machine, one card. On the Aspire
+(MX150, branch 580, Secure Boot on) Ubuntu installed the driver from the
+stick on both paths, and it held through a kernel update. Owed: a card in
+branch 595, a card that drives the screen, Fedora's half (decided, not built).
+[log](log/2026-12.md#2026-12-02-nvidias-own-driver-on-the-aspire-and-settle-in-read-the-card-a-second-too-early-r47-roadmap-item-25)
 
 # Closed
 

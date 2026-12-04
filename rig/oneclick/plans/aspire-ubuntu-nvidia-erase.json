@@ -1,0 +1,64 @@
+{
+  "plan": "aspire-ubuntu-nvidia-erase",
+  "version": 1,
+  "machine": "acer-aspire-a515-51g",
+  "desktop": "gnome",
+  "why_desktop": "the stick carries Ubuntu 26.04.1 LTS, which the kit offers with GNOME only (the full desktop, decided 2026-11-17)",
+  "linux": {
+    "release": "ubuntu-26.04.1",
+    "desktop": "gnome"
+  },
+  "why_linux": "the Linux the manager fetches onto the stick with the window's own call (upgrade-fetch get), at the start and again after the walk-away",
+  "heartbeat_s": 300,
+  "test_password": "password",
+  "why_test_password": "the owner, 2026-10-28: the test account's password is 'password' on a test machine, so the owner can sign in at the screen",
+  "test_autologon": true,
+  "windows_password": "test_password",
+  "why_test_autologon": "the owner, 2026-10-28 and 2026-10-31: signing in by hand after each restart is not one click; the test signs Windows in by itself, says so in every row, and switches it off when the run finishes",
+  "test_windows_awake": true,
+  "why_test_windows_awake": "the Aspire, 2026-11-18: Windows had sat idle past its sleep timer when the fetch ended, slept at that moment, and the run stopped. The product's programs each keep the computer awake while they work; the gaps between them have no person in a test. So the test switches idle sleep off in Windows, says so in every row, and puts it back at the end. These runs are therefore no evidence for R33 on the Windows side",
+  "why_data_loss": "the Aspire's scan is RED (its dying drive, R23): every stage that writes a job names the sentence, so the owner types it at kickoff, never added in silence",
+  "stick": "one stick for the whole run, never taken out (decided 2026-11-15, the owner). The kit is built once (./make-kit.sh --release none) and every kit-stick stage writes that same kit",
+  "why_retry": "a stage that stops is tried again in the same run (oneclick.py retry), with the approvals typed at kickoff",
+  "why_this_plan": "RISKS R47, the erase path again. Run acer-aspire-a515-51g-20261130T002207Z stopped at its second driver check: NVIDIA's driver was running, but settle-in 0.16.0 had read the card a second before the driver attached and told the person 'built-in'. settle-in 0.16.1 waits for a driver to attach. This run holds the fix on the same path",
+  "why_this_order": "it starts in the Ubuntu that run's erase left (a tail run: kickoff with --password-from that run), so the walk-away comes first to get a Windows to start from; then the new kit, the erase, the driver check, and the walk-away again so the next run finds a fresh Windows",
+  "stages": [
+    {
+      "stage": "walk-away",
+      "why": "from the erased Ubuntu back to a fresh Windows, written onto the kit stick itself"
+    },
+    {
+      "stage": "kit-stick",
+      "after_walkaway": true,
+      "fetch": true,
+      "why": "the kit with settle-in 0.16.1 onto the stick, and Ubuntu fetched onto it"
+    },
+    {
+      "stage": "look",
+      "expect": [
+        "GREEN",
+        "YELLOW",
+        "RED"
+      ],
+      "limit_s": 900,
+      "why": "the fresh Windows gets its own scan: the job writer reads it from the stick"
+    },
+    {
+      "stage": "clean-slate",
+      "needs": [
+        "data-loss"
+      ],
+      "why": "erase and install: the path where settle-in spoke too early"
+    },
+    {
+      "stage": "graphics",
+      "expect": "nvidia",
+      "branch": "580",
+      "why": "NVIDIA's driver running, and settle-in saying so"
+    },
+    {
+      "stage": "walk-away",
+      "why": "back to a fresh Windows for the next run"
+    }
+  ]
+}
