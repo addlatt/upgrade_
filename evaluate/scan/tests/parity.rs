@@ -383,3 +383,57 @@ fn every_recording_in_the_corpus_is_a_case() {
         }
     }
 }
+
+/// A machine with room on the disk and one file near its end (2026-12-04, the
+/// G16: 132 GB free, 1.6 GB shrinkable behind the change journal). The words
+/// must say what the converter does about that file, never "too little room"
+/// or "empty the Recycle Bin" for a file freeing space cannot move.
+#[test]
+fn a_blocker_near_the_end_of_a_roomy_disk_is_named_for_what_it_is() {
+    let disk = |last: &str, free_gb: f64, shrink: f64| {
+        let case = json!({"calls": [{"fn": "Test-UpgDisk", "args": {"IsAdmin": true, "Facts": {
+            "Disks": [{"Number": 0, "FriendlyName": "Test NVMe", "Size": 1024209543168u64, "PartitionStyle": "GPT", "BusType": "NVMe"}],
+            "SysVolume": {"Size": 992137445376u64, "SizeRemaining": free_gb * 1073741824.0},
+            "ShrinkGB": shrink, "Disk0PartCount": 4, "ShrinkSource": "storage-api", "LastUnmovable": last}}}]});
+        let (scan, _) = run_case(&case);
+        (statuses(&scan, "Room to keep Windows"), text_of(&scan, "Room to keep Windows"))
+    };
+    const BIN: &str = "Recycle Bin";
+    const TOO_LITTLE: &str = "Too little room";
+
+    // the G16's own answer: the journal, as Defrag 259 names it
+    let (st, text) = disk(r"\$Extend\$UsnJrnl:$J:$DATA", 132.0, 1.6);
+    assert_eq!(st, ["warn"], "a second number nobody knows yet is never ok or info");
+    for must in ["1.6 GB can be freed as things stand", "change journal is the file in the way", "132 GB are free", "decided on that second number", "stops before it shrinks or installs anything"] {
+        assert!(text.contains(must), "the journal's words lack '{must}':\n{text}");
+    }
+    assert!(!text.contains(BIN) && !text.contains(TOO_LITTLE) && !text.contains("erasing everything"), "the journal's words steer toward the erase:\n{text}");
+
+    // System Restore's storage
+    let (st, text) = disk(r"\System Volume Information\{9a1b2c3d-0000-0000-0000-000000000000}{3808876b-c176-4e48-b7ae-04046e6cc752}", 60.0, 7.2);
+    assert_eq!(st, ["warn"]);
+    for must in ["restore points are in the way", "cannot be undone", "decided on that second number"] {
+        assert!(text.contains(must), "the restore points' words lack '{must}':\n{text}");
+    }
+    assert!(!text.contains(BIN) && !text.contains(TOO_LITTLE));
+
+    // a file the converter has no step for, on a roomy disk (the Aspire's run 7)
+    let (st, text) = disk(r"\$Mft::$BITMAP", 60.0, 7.2);
+    assert_eq!(st, ["warn"]);
+    for must in ["60 GB are free", r"\$Mft::$BITMAP", "has no step for that file", "erasing everything, which keeps no files", "Freeing more space does not move this file"] {
+        assert!(text.contains(must), "the unhandled file's words lack '{must}':\n{text}");
+    }
+    assert!(!text.contains(BIN));
+
+    // a full disk is still a full disk, whatever file is last
+    let (st, text) = disk(r"\$Mft::$BITMAP", 12.0, 7.2);
+    assert_eq!(st, ["warn"]);
+    assert!(text.contains(TOO_LITTLE) && text.contains(BIN));
+
+    // the files turned off without asking keep their words, and enough room is ok
+    let (st, text) = disk(r"\pagefile.sys", 132.0, 1.6);
+    assert_eq!(st, ["info"]);
+    assert!(text.contains("the converter handles this itself"));
+    let (st, _) = disk(r"\$Extend\$UsnJrnl:$J:$DATA", 132.0, 40.0);
+    assert_eq!(st, ["ok"]);
+}

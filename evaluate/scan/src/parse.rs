@@ -140,6 +140,37 @@ pub fn shrink_mitigable(last_unmovable: &str) -> bool {
     matches(r"^\\?(hiberfil|pagefile|swapfile)\.sys$", last_unmovable)
 }
 
+/// What the converter does about the file Windows names as the last one it
+/// cannot move. The scanner's words follow this, so they never tell a person
+/// "too little room" about a file the converter clears (2026-12-04: the G16,
+/// 132 GB free, 1.6 GB shrinkable behind the change journal).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShrinkBlocker {
+    /// hibernation, page or swap file: turned off, no consent needed
+    TurnedOff,
+    /// NTFS's change journal: deleted and started again, on the consent given
+    ChangeJournal,
+    /// System Restore's storage: restore points deleted, on the consent given
+    RestorePoints,
+    /// anything else, or no name: the converter has no step for it
+    NoStep,
+}
+
+/// The patterns are the prologue's own (`judge::usn_journal_file`,
+/// `judge::shadow_storage_file`); its test `the_scanner_names_the_ladders_rungs`
+/// holds the two crates together.
+pub fn shrink_blocker(last_unmovable: &str) -> ShrinkBlocker {
+    if shrink_mitigable(last_unmovable) {
+        ShrinkBlocker::TurnedOff
+    } else if matches(r"^\\?\$Extend\\\$UsnJrnl(:\$J)?(:\$DATA|::\$DATA)?$", last_unmovable) {
+        ShrinkBlocker::ChangeJournal
+    } else if matches(r"^\\?System Volume Information\\[^\\]*\{3808876b-c176-4e48-b7ae-04046e6cc752\}", last_unmovable) {
+        ShrinkBlocker::RestorePoints
+    } else {
+        ShrinkBlocker::NoStep
+    }
+}
+
 /// NTFS asked for a full check (event 98) and no boot-time check has
 /// completed since.
 pub fn ntfs98_fresh(health: Option<&VolumeHealth>) -> bool {

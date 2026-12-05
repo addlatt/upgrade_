@@ -581,8 +581,8 @@ stopped), best 9.5 of 25 GB, three runs naming three different last unmovable
 files; keep-Windows was refused there, correctly. The fresh Windows 11 the way
 back installed shrank with room to spare (line 16, 2026-10-10; line 18,
 2026-10-11, 238.2 to 213.2 GB, both `pass-plumbing`). Owed: V4's rate from
-more machines; the pagefile read back; a documented way to move `$Mft::$BITMAP`
-([log](log/2026-09.md#2026-09-26-the-aspires-eighth-run-the-first-physical-job-with-the-folder-map-row-12-r18-r25)).
+more machines; the pagefile read back; a way to move `$Mft::$BITMAP` ([log](log/2026-09.md#2026-09-26-the-aspires-eighth-run-the-first-physical-job-with-the-folder-map-row-12-r18-r25));
+the G16's number after the ladder ([1.6 of 132 GB before it](log/2026-12.md#2026-12-04-the-g16-scanned-from-a-real-stick-and-the-scanners-words-for-a-file-in-the-way-of-the-shrink-r16-r18-v4-roadmap-item-27)).
 
 ## R19: cryptsetup BITLK read is a new trust dependency · medium · held-on-rig
 

@@ -644,7 +644,12 @@ pub fn summary_lines(j: &Value, facts: &Value, job_path: &Path, verify_only: boo
     l.push(format!("  verdict {}   disk health {}   shrinkable {} GB   ESP free {} MB   volume {}", st("scan.verdict"), st("storage.physical_disk.health_status"), st("storage.shrinkable_gb"), n1(vint(at(j, "storage.esp.free_bytes")) as f64 / mb), st("storage.volume_health.dirty")));
     let lu = st("storage.last_unmovable_file");
     if !lu.is_empty() {
-        let tail = if upgrade_scan::parse::shrink_mitigable(&lu) { " - the prologue turns it off and measures again" } else { "" };
+        use upgrade_scan::parse::{shrink_blocker, ShrinkBlocker};
+        let tail = match shrink_blocker(&lu) {
+            ShrinkBlocker::TurnedOff => " - the prologue turns it off and measures again",
+            ShrinkBlocker::ChangeJournal | ShrinkBlocker::RestorePoints => " - with the consent given, the prologue deletes it and measures again",
+            ShrinkBlocker::NoStep => "",
+        };
         l.push(format!("  Windows names the last unmovable file: {lu}{tail}"));
     }
     let stale = s(at(facts, "RepairStale"));
