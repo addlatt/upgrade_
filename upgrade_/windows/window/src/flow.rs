@@ -495,6 +495,15 @@ pub fn found(report: &Value) -> Option<Found> {
     Some(Found { level: v.level, summary: v.summary, rows })
 }
 
+/// The text report's bytes as the text the window shows: the scanner's lines
+/// unchanged, without the carriage returns and the byte-order mark Windows
+/// text carries. Bytes that are not UTF-8 are shown as the replacement mark,
+/// never dropped.
+pub fn report_text(bytes: &[u8]) -> String {
+    let t = String::from_utf8_lossy(bytes);
+    t.trim_start_matches('\u{feff}').replace("\r\n", "\n")
+}
+
 /// The text report beside the newest JSON one (the same name, .txt).
 pub fn report_text_path(dir: &Path) -> Option<PathBuf> {
     let p = newest_report(dir)?.with_extension("txt");
@@ -1040,6 +1049,8 @@ mod tests {
         assert_eq!((light("unknown"), light("something new"), light("ok"), light("fail"), light("info")), (Some(Light::Yellow), Some(Light::Yellow), Some(Light::Green), Some(Light::Red), None));
         // no verdict is no chart
         assert_eq!(found(&json!({"Checks": []})), None);
+        // the full report is shown as the scanner wrote it, line for line
+        assert_eq!(report_text(b"\xef\xbb\xbf  [ OK ] Memory   31.1 GB\r\n\r\n  VERDICT: YELLOW\r\n"), "  [ OK ] Memory   31.1 GB\n\n  VERDICT: YELLOW\n");
     }
 
     #[test]

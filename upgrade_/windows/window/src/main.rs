@@ -586,6 +586,8 @@ enum Screen {
     Picking,
     /// what the scan found, before any question (2026-12-05, the owner)
     Found,
+    /// the scanner's full report, shown in the window (2026-12-05, the owner)
+    Report,
     /// what happens to Windows: keep it or erase everything (decided 2026-11-23, the owner)
     Path,
     /// the picker: one release with one desktop
@@ -632,6 +634,8 @@ struct App {
     /// what the picker's scan found, and its text report on the stick
     found: Option<flow::Found>,
     report_txt: Option<PathBuf>,
+    /// the full report's text, read when the person asks for it
+    report_text: String,
     /// --developer --from <http folder>: the rig's local copy of the releases
     from: Option<String>,
     stick: String,
@@ -652,7 +656,7 @@ struct App {
 
 impl App {
     fn new(screen: Screen, stick: String, after: bool, accepting_data_loss: bool, rx: Option<Receiver<Msg>>, guard: Shared) -> App {
-        App { screen, choices: vec![], picked: None, fetched: None, split: None, found: None, report_txt: None, from: None, stick, after, arming: false, flow: Flow::Verify, accepting_data_loss, developer: false, setup: Setup { name: flow::first_linux_name(&std::env::var("USERNAME").unwrap_or_default()), ..Setup::default() }, word: String::new(), word_tx: None, log: vec![], rx, guard }
+        App { screen, choices: vec![], picked: None, fetched: None, split: None, found: None, report_txt: None, report_text: String::new(), from: None, stick, after, arming: false, flow: Flow::Verify, accepting_data_loss, developer: false, setup: Setup { name: flow::first_linux_name(&std::env::var("USERNAME").unwrap_or_default()), ..Setup::default() }, word: String::new(), word_tx: None, log: vec![], rx, guard }
     }
 
     fn channel(&mut self, ctx: &egui::Context) -> Sender<Msg> {
@@ -982,6 +986,8 @@ enum Press {
     /// on from what the scan found, to the question about Windows
     FoundNext,
     OpenReport,
+    /// back from the full report to the chart
+    ReportBack,
     /// back to the picker after a download stopped
     PickAgain,
     /// the sentence typed exactly on the RED screen (RISKS R23)
@@ -1008,7 +1014,7 @@ impl eframe::App for App {
         egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.add_space(6.0);
-                if self.accepting_data_loss && matches!(self.screen, Screen::Picking | Screen::Found | Screen::Path | Screen::Pick | Screen::Fetching { .. } | Screen::ConvertSetup | Screen::Running { .. } | Screen::Decide { .. } | Screen::ConvertRestarting | Screen::Stopped(_)) {
+                if self.accepting_data_loss && matches!(self.screen, Screen::Picking | Screen::Found | Screen::Report | Screen::Path | Screen::Pick | Screen::Fetching { .. } | Screen::ConvertSetup | Screen::Running { .. } | Screen::Decide { .. } | Screen::ConvertRestarting | Screen::Stopped(_)) {
                     banner(ui);
                 }
                 match &self.screen {
@@ -1065,6 +1071,25 @@ impl eframe::App for App {
                                 press = Press::Close;
                             }
                         });
+                    }
+                    Screen::Report => {
+                        heading(ui, words::REPORT_HEADING);
+                        let back = |ui: &mut egui::Ui, press: &mut Press| {
+                            if ui.add(egui::Button::new(egui::RichText::new(words::REPORT_BACK).size(17.0))).clicked() {
+                                *press = Press::ReportBack;
+                            }
+                        };
+                        back(ui, &mut press);
+                        ui.add_space(8.0);
+                        // the scanner's own text, in the fixed-width letters it was laid out for; small enough that
+                        // its 79-letter lines fit the window without folding
+                        ui.add(egui::Label::new(egui::RichText::new(&self.report_text).monospace().size(12.0)).selectable(true));
+                        ui.add_space(8.0);
+                        if let Some(p) = &self.report_txt {
+                            para(ui, &format!("{} {}", words::REPORT_SAVED, p.display()));
+                        }
+                        ui.add_space(8.0);
+                        back(ui, &mut press);
                     }
                     Screen::Path => {
                         heading(ui, words::PATH_HEADING);
@@ -1578,13 +1603,17 @@ impl eframe::App for App {
                 self.screen = Screen::Path;
             }
             Press::OpenReport => {
-                if let Some(p) = &self.report_txt {
-                    // Windows' own Notepad, reading only; a failure to open changes nothing
-                    if let Err(e) = std::process::Command::new("notepad.exe").arg(p).spawn() {
-                        log_line(&stick_root(&self.stick), &format!("could not open the report in Notepad: {e}"));
+                // read here, shown in this window: nothing else is started
+                let text = self.report_txt.as_ref().map(std::fs::read).and_then(Result::ok).map(|b| flow::report_text(&b));
+                match text {
+                    Some(t) => {
+                        self.report_text = t;
+                        self.screen = Screen::Report;
                     }
+                    None => log_line(&stick_root(&self.stick), "the full report could not be read from the stick; the chart stays"),
                 }
             }
+            Press::ReportBack => self.screen = Screen::Found,
             Press::Close => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
             Press::None => {}
         }
@@ -1654,6 +1683,11 @@ fn preview_picker(app: &mut App, name: &str) {
     let desktop_of = |c: &flow::Choice| flow::desktops_for(&c.desktop).first().copied();
     app.flow = Flow::Convert;
     match name {
+        "report" => {
+            app.report_txt = Some(PathBuf::from("D:\\upgrade_\\reports\\upgrade-report-EXAMPLE-20261205-1651.txt"));
+            app.report_text = flow::report_text(b"===============================================================================\r\n  upgrade_  preflight  v0.5.0\r\n  EXAMPLE COMPUTER\r\n===============================================================================\r\n\r\n-- FUNDAMENTALS ---------------------------------------------------------------\r\n\r\n  [ OK ] Memory                   31.1 GB\r\n\r\n  [ OK ] Firmware mode            UEFI\r\n\r\n-- STORAGE --------------------------------------------------------------------\r\n\r\n  [WARN] BitLocker                enabled on C:\r\n         This disk is encrypted. Any partition change without the recovery\r\n         key destroys the data irrecoverably.\r\n\r\n         WHAT TO DO:\r\n           Save your recovery key before doing anything.\r\n\r\n===============================================================================\r\n  VERDICT: YELLOW\r\n===============================================================================\r\n");
+            app.screen = Screen::Report;
+        }
         "found" | "found-green" | "found-red" => {
             // made-up rows in the scanner's shape; "found-red" only shows the red row's look
             // (a real RED scan stops on its own screen and never reaches this chart)
