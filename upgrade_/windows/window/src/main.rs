@@ -111,6 +111,8 @@ enum Msg {
     Arming,
     Armed,
     Result(flow::ResultView),
+    /// what the picker's scan found, and its text report on the stick
+    Found(Option<flow::Found>, Option<PathBuf>),
     /// the convert flow's job is written: the sign-in name, and the decision is the person's
     Decide(String),
     /// the prologue armed the handoff: the computer restarts in 15 s
@@ -467,6 +469,8 @@ fn pick(stick: String, acknowledged: bool, tx: Sender<Msg>, guard: Shared) {
     if !choices.iter().any(|c| c.starts == flow::Starts::Yes) {
         return stop(Stop::NoRelease(choices));
     }
+    let dir = root.join("upgrade_").join("reports");
+    let _ = tx.send(Msg::Found(report.as_ref().and_then(flow::found), flow::report_text_path(&dir)));
     let _ = tx.send(Msg::Split(flow::split(report.as_ref())));
     let _ = tx.send(Msg::Choices(choices));
 }
@@ -580,6 +584,8 @@ enum Screen {
     Choose,
     /// the picker's scan is running
     Picking,
+    /// what the scan found, before any question (2026-12-05, the owner)
+    Found,
     /// what happens to Windows: keep it or erase everything (decided 2026-11-23, the owner)
     Path,
     /// the picker: one release with one desktop
@@ -623,6 +629,9 @@ struct App {
     fetched: Option<flow::Choice>,
     /// the drive picture's numbers (None: the scan did not read the size, so nothing is drawn)
     split: Option<flow::Split>,
+    /// what the picker's scan found, and its text report on the stick
+    found: Option<flow::Found>,
+    report_txt: Option<PathBuf>,
     /// --developer --from <http folder>: the rig's local copy of the releases
     from: Option<String>,
     stick: String,
@@ -643,7 +652,7 @@ struct App {
 
 impl App {
     fn new(screen: Screen, stick: String, after: bool, accepting_data_loss: bool, rx: Option<Receiver<Msg>>, guard: Shared) -> App {
-        App { screen, choices: vec![], picked: None, fetched: None, split: None, from: None, stick, after, arming: false, flow: Flow::Verify, accepting_data_loss, developer: false, setup: Setup { name: flow::first_linux_name(&std::env::var("USERNAME").unwrap_or_default()), ..Setup::default() }, word: String::new(), word_tx: None, log: vec![], rx, guard }
+        App { screen, choices: vec![], picked: None, fetched: None, split: None, found: None, report_txt: None, from: None, stick, after, arming: false, flow: Flow::Verify, accepting_data_loss, developer: false, setup: Setup { name: flow::first_linux_name(&std::env::var("USERNAME").unwrap_or_default()), ..Setup::default() }, word: String::new(), word_tx: None, log: vec![], rx, guard }
     }
 
     fn channel(&mut self, ctx: &egui::Context) -> Sender<Msg> {
@@ -744,12 +753,17 @@ impl App {
                     None => self.log.push(l),
                 },
                 Msg::Split(s) => self.split = s,
+                Msg::Found(f, p) => {
+                    self.found = f;
+                    self.report_txt = p;
+                }
                 Msg::Choices(c) => {
                     // nothing chosen for the person, as the desktop never was
                     self.picked = None;
                     self.choices = c;
-                    // the question first, before anything is downloaded; neither answer is chosen for the person
-                    self.screen = Screen::Path;
+                    // what the scan found first (2026-12-05, the owner), then the question, before
+                    // anything is downloaded; neither answer is chosen for the person
+                    self.screen = if self.found.is_some() { Screen::Found } else { Screen::Path };
                 }
                 Msg::Fetched => {
                     let c = self.picked.and_then(|i| self.choices.get(i)).cloned();
@@ -937,6 +951,9 @@ enum Press {
     None,
     /// the picker's one button
     Fetch,
+    /// on from what the scan found, to the question about Windows
+    FoundNext,
+    OpenReport,
     /// back to the picker after a download stopped
     PickAgain,
     /// the sentence typed exactly on the RED screen (RISKS R23)
@@ -963,7 +980,7 @@ impl eframe::App for App {
         egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.add_space(6.0);
-                if self.accepting_data_loss && matches!(self.screen, Screen::Picking | Screen::Path | Screen::Pick | Screen::Fetching { .. } | Screen::ConvertSetup | Screen::Running { .. } | Screen::Decide { .. } | Screen::ConvertRestarting | Screen::Stopped(_)) {
+                if self.accepting_data_loss && matches!(self.screen, Screen::Picking | Screen::Found | Screen::Path | Screen::Pick | Screen::Fetching { .. } | Screen::ConvertSetup | Screen::Running { .. } | Screen::Decide { .. } | Screen::ConvertRestarting | Screen::Stopped(_)) {
                     banner(ui);
                 }
                 match &self.screen {
@@ -991,6 +1008,50 @@ impl eframe::App for App {
                             ui.label(words::PICKING_LINE);
                         });
                         details(ui, &self.log);
+                    }
+                    Screen::Found => {
+                        heading(ui, words::FOUND_HEADING);
+                        if let Some(f) = &self.found {
+                            let has = f.groups.iter().any(|(_, items)| !items.is_empty());
+                            para(ui, if has { words::FOUND_YELLOW } else { words::FOUND_GREEN });
+                            for (label, items) in f.groups.iter().filter(|(_, items)| !items.is_empty()) {
+                                ui.add_space(10.0);
+                                ui.label(egui::RichText::new(flow::found_label(label)).strong().size(17.0));
+                                for it in items {
+                                    ui.add_space(6.0);
+                                    ui.label(egui::RichText::new(format!("•  {}", it.line)).strong());
+                                    ui.indent(&it.line, |ui| {
+                                        if !it.note.is_empty() {
+                                            para(ui, &it.note);
+                                        }
+                                        if !it.remedy.is_empty() {
+                                            para(ui, &format!("{} {}", words::FOUND_TODO, it.remedy));
+                                        }
+                                    });
+                                }
+                            }
+                            ui.add_space(10.0);
+                            if f.passed > 0 {
+                                para(ui, &format!("{} {}.", words::FOUND_PASSED_A, f.passed));
+                            }
+                        }
+                        if let Some(p) = &self.report_txt {
+                            para(ui, &format!("{} {}", words::FOUND_REPORT, p.display()));
+                        }
+                        ui.add_space(6.0);
+                        para(ui, words::FOUND_NOTHING_CHANGED);
+                        ui.add_space(12.0);
+                        ui.horizontal(|ui| {
+                            if ui.add(egui::Button::new(egui::RichText::new(words::FOUND_NEXT).size(17.0))).clicked() {
+                                press = Press::FoundNext;
+                            }
+                            if self.report_txt.is_some() && ui.button(words::FOUND_OPEN).clicked() {
+                                press = Press::OpenReport;
+                            }
+                            if ui.button(words::CLOSE).clicked() {
+                                press = Press::Close;
+                            }
+                        });
                     }
                     Screen::Path => {
                         heading(ui, words::PATH_HEADING);
@@ -1499,6 +1560,18 @@ impl eframe::App for App {
                     self.start_pick(&ctx);
                 }
             }
+            Press::FoundNext => {
+                log_line(&stick_root(&self.stick), "the person read what the scan found and went on");
+                self.screen = Screen::Path;
+            }
+            Press::OpenReport => {
+                if let Some(p) = &self.report_txt {
+                    // Windows' own Notepad, reading only; a failure to open changes nothing
+                    if let Err(e) = std::process::Command::new("notepad.exe").arg(p).spawn() {
+                        log_line(&stick_root(&self.stick), &format!("could not open the report in Notepad: {e}"));
+                    }
+                }
+            }
             Press::Close => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
             Press::None => {}
         }
@@ -1568,6 +1641,23 @@ fn preview_picker(app: &mut App, name: &str) {
     let desktop_of = |c: &flow::Choice| flow::desktops_for(&c.desktop).first().copied();
     app.flow = Flow::Convert;
     match name {
+        "found" | "found-green" => {
+            let report = if name == "found" {
+                json!({"Verdict": {"Level": "YELLOW", "Summary": "Convertible, with specific steps to take first.", "Groups": [
+                    {"Label": "DO BEFORE YOU START", "Items": ["Room to keep Windows: 2.1 GB can be freed as things stand - Windows' restore points are in the way", "BitLocker: enabled on C:"]},
+                    {"Label": "EXPECT TO DEAL WITH", "Items": ["Audio: Cirrus Logic CS35L56 smart amplifier detected"]}]},
+                  "Checks": [
+                    {"Title": "Room to keep Windows", "Status": "warn", "Detail": "2.1 GB can be freed as things stand - Windows' restore points are in the way", "Note": "Windows keeps its restore points (its own undo history for system changes, not your files) wherever they landed on the disk, and nothing behind them can be released. If you choose to keep Windows, the converter deletes the restore points with your say, which cannot be undone, and measures again.", "Remedy": "Nothing to do now. Freeing space does not move these."},
+                    {"Title": "BitLocker", "Status": "warn", "Detail": "enabled on C:", "Note": "This disk is encrypted. Any partition change without the recovery key destroys the data irrecoverably.", "Remedy": "Save your recovery key before doing anything. Save it somewhere that is not this computer."},
+                    {"Title": "Audio", "Status": "warn", "Detail": "Cirrus Logic CS35L56 smart amplifier detected", "Note": "Laptop speakers are driven by Cirrus smart amps. Headphones work immediately; internal speakers may stay silent.", "Remedy": "Keep Windows on the first try, and test the built-in speakers in Linux, not just headphones."},
+                    {"Title": "Memory", "Status": "ok", "Detail": "31.1 GB"}, {"Title": "Firmware mode", "Status": "ok", "Detail": "UEFI"}]})
+            } else {
+                json!({"Verdict": {"Level": "GREEN", "Summary": "Ready to convert.", "Groups": []}, "Checks": [{"Title": "Memory", "Status": "ok", "Detail": "16 GB"}, {"Title": "Firmware mode", "Status": "ok", "Detail": "UEFI"}]})
+            };
+            app.found = flow::found(&report);
+            app.report_txt = Some(PathBuf::from("D:\\upgrade_\\reports\\upgrade-report-EXAMPLE-20261205-1651.txt"));
+            app.screen = Screen::Found;
+        }
         "pick" => {
             app.choices = yes;
             app.picked = Some(0);

@@ -1039,7 +1039,8 @@ the stick, the verify flow first; it must reopen after the restart. The
 rows. **Decided (2026-10-12, the owner):** fewer flows for the person:
 Verify and Probe move behind a developer flag; Erase becomes Convert's
 clean-slate answer, its sentence and drive list unchanged (R27;
-`ROADMAP.md` item 20).
+`ROADMAP.md` item 20). **Decided (2026-12-05, the owner):** a scan that goes
+on shows what it found, in the scanner's own words, before any question.
 
 **Closes when.** V12's rows: the rig, then the Aspire, then a machine on the
 basic display driver.
@@ -1051,8 +1052,7 @@ opengl 2.0+"), tried wgpu, and stopped at step 2. On the Aspire the window
 launched the Rust prologue on 2026-10-10 (`r18-prologue.csv` lines 15 and
 16, "from UPGRADE.exe --accepting-data-loss"), but no V12 row records that
 run or its reopening after the restart. The one click test drives the
-programs, not the window. Owed: a rig row that reaches the arm, the
-Aspire's row, the basic-display machine, and signing
+programs, not the window. Owed: a rig row that reaches the arm, the Aspire's row, the basic-display machine, and signing
 ([log](log/2026-11.md#2026-11-01-an-audit-of-the-code-against-the-docs-roadmap-items-2-4-16-17-19-20-21-r9-r31-r32-r33-r39-v10-v12-v13)).
 
 ## R32: The port from PowerShell to Rust · critical · held-on-machine

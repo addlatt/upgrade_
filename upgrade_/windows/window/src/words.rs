@@ -91,6 +91,15 @@ pub const CHOOSE_CONVERT_LINE: &str = "Keep Windows beside Linux, or erase every
 // asked on their own screen right after the scan, before anything is downloaded. Nothing
 // is chosen for the person. Erasing keeps its sentence and its drive list unchanged (R27).
 // No countdown since 2026-11-02 (the owner): the last click in this window is the commit line.
+pub const FOUND_HEADING: &str = "What the scan found";
+pub const FOUND_GREEN: &str = "This computer can be converted. The scan found nothing you need to deal with.";
+pub const FOUND_YELLOW: &str = "This computer can be converted. Read what is below first: these are the things to do or to expect.";
+pub const FOUND_TODO: &str = "What to do:";
+pub const FOUND_PASSED_A: &str = "Checks that found nothing wrong:";
+pub const FOUND_REPORT: &str = "The full report is saved on the stick:";
+pub const FOUND_OPEN: &str = "Open the full report";
+pub const FOUND_NEXT: &str = "Continue";
+pub const FOUND_NOTHING_CHANGED: &str = "The scan only read this computer. Nothing changes until you have typed your answer, later on.";
 pub const PATH_HEADING: &str = "What should happen to Windows?";
 pub const PATH_LEAD: &str = "Both are ordinary ways to do this. Nothing changes until you have typed your answer, later on.";
 pub const PATH_KEEP: &str = "Keep Windows beside Linux";

@@ -440,6 +440,72 @@ pub fn verdict(report: &Value) -> Option<Verdict> {
     Some(Verdict { level, summary, groups })
 }
 
+/// One thing the scan found that the person should read before going on:
+/// the scanner's own line, its explanation and what to do about it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FoundItem {
+    pub line: String,
+    pub note: String,
+    pub remedy: String,
+}
+
+/// What the scan found, for the screen shown after it (2026-12-05, the
+/// owner: a scan that went on showed the person nothing). Every word is the
+/// scanner's own, from the report it saved; this only arranges them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Found {
+    pub level: String,
+    pub summary: String,
+    /// the verdict's groups, in the scanner's order, each line with its check's words
+    pub groups: Vec<(String, Vec<FoundItem>)>,
+    /// how many checks said ok
+    pub passed: usize,
+}
+
+/// The scanner's JSON report as the "what we found" screen. A verdict line is
+/// "<Title>: <Detail>" of one check; the check's Note and Remedy are shown
+/// under it. A line with no check behind it is still shown, bare: nothing the
+/// verdict names is ever dropped. No verdict is no screen (the caller stops).
+pub fn found(report: &Value) -> Option<Found> {
+    let v = verdict(report)?;
+    let checks: Vec<&Value> = match report.get("Checks") {
+        Some(Value::Array(a)) => a.iter().collect(),
+        Some(o @ Value::Object(_)) => vec![o],
+        _ => vec![],
+    };
+    let text = |c: &Value, k: &str| c.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    let groups = v
+        .groups
+        .into_iter()
+        .map(|(label, lines)| {
+            let items = lines
+                .into_iter()
+                .map(|line| {
+                    let check = checks.iter().find(|c| format!("{}: {}", text(c, "Title"), text(c, "Detail")) == line);
+                    FoundItem { note: check.map(|c| text(c, "Note")).unwrap_or_default(), remedy: check.map(|c| text(c, "Remedy")).unwrap_or_default(), line }
+                })
+                .collect();
+            (label, items)
+        })
+        .collect();
+    let passed = checks.iter().filter(|c| c.get("Status").and_then(Value::as_str) == Some("ok")).count();
+    Some(Found { level: v.level, summary: v.summary, groups, passed })
+}
+
+/// The scanner's group labels are capitals for the console ("DO BEFORE YOU
+/// START"); the window says them as a sentence.
+pub fn found_label(label: &str) -> String {
+    let lower = label.to_lowercase();
+    let mut c = lower.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+/// The text report beside the newest JSON one (the same name, .txt).
+pub fn report_text_path(dir: &Path) -> Option<PathBuf> {
+    let p = newest_report(dir)?.with_extension("txt");
+    p.is_file().then_some(p)
+}
+
 /// Whether the run may go on after the scan. Only GREEN and YELLOW go on, as
 /// in the job writer; RED, a missing verdict or any other word stops here.
 pub fn verdict_allows(v: Option<&Verdict>) -> bool {
@@ -946,6 +1012,39 @@ mod tests {
         assert!(!sentence_may_lift(Some(&json!({}))));
         assert!(!sentence_may_lift(None), "no report: no offer");
         assert!(scan_stops(verdict(&json!({"Verdict":{"Level":"red"}})).as_ref(), true), "an unknown word stops even with the sentence");
+    }
+
+    /// The screen after the scan shows every line the verdict names, each with
+    /// its check's own explanation, and drops none (2026-12-05, the owner).
+    #[test]
+    fn what_the_scan_found_carries_every_verdict_line_with_its_checks_words() {
+        let report = json!({
+            "Verdict": {"Level": "YELLOW", "Summary": "Convertible, with specific steps to take first.", "Groups": [
+                {"Label": "DO BEFORE YOU START", "Items": ["BitLocker: enabled on C:", "A line: with no check behind it"]},
+                {"Label": "EXPECT TO DEAL WITH", "Items": "Audio: Cirrus Logic CS35L56 smart amplifier detected"}]},
+            "Checks": [
+                {"Title": "BitLocker", "Status": "warn", "Detail": "enabled on C:", "Note": "This disk is encrypted.", "Remedy": "Save your recovery key."},
+                {"Title": "Audio", "Status": "warn", "Detail": "Cirrus Logic CS35L56 smart amplifier detected", "Note": "Speakers may stay silent.", "Remedy": ""},
+                {"Title": "Memory", "Status": "ok", "Detail": "31.1 GB"}, {"Title": "Firmware mode", "Status": "ok", "Detail": "UEFI"},
+                {"Title": "Disk 0", "Status": "info", "Detail": "953.9 GB"}]});
+        let f = found(&report).unwrap();
+        assert_eq!((f.level.as_str(), f.passed), ("YELLOW", 2));
+        assert_eq!(f.groups.len(), 2);
+        let (label, items) = &f.groups[0];
+        assert_eq!(found_label(label), "Do before you start");
+        assert_eq!(items[0], FoundItem { line: "BitLocker: enabled on C:".into(), note: "This disk is encrypted.".into(), remedy: "Save your recovery key.".into() });
+        // a verdict line the checks do not explain is still shown, bare
+        assert_eq!(items[1], FoundItem { line: "A line: with no check behind it".into(), note: String::new(), remedy: String::new() });
+        // ConvertTo-Json's one-item flattening, as `verdict` reads it
+        assert_eq!(f.groups[1].1[0].note, "Speakers may stay silent.");
+        // the lines are exactly the verdict's: nothing added, nothing lost
+        let v = verdict(&report).unwrap();
+        let lines: Vec<Vec<String>> = f.groups.iter().map(|(_, i)| i.iter().map(|x| x.line.clone()).collect()).collect();
+        assert_eq!(lines, v.groups.iter().map(|(_, i)| i.clone()).collect::<Vec<_>>());
+        // GREEN with nothing to read, and no verdict is no screen
+        let g = found(&json!({"Verdict": {"Level": "GREEN", "Summary": "Ready.", "Groups": []}, "Checks": [{"Title": "Memory", "Status": "ok", "Detail": "16 GB"}]})).unwrap();
+        assert!(g.groups.is_empty() && g.passed == 1);
+        assert_eq!(found(&json!({"Checks": []})), None);
     }
 
     #[test]
