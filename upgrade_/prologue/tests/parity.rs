@@ -257,3 +257,21 @@ fn a_crossed_commit_never_says_nothing_was_erased() {
     let none = judge::erase_return(&Value::Null, &Value::Null);
     assert!(s(&none["Reason"]).contains("nothing was erased"), "{none}");
 }
+
+/// The scanner tells a person what the converter will do about the file in
+/// the way of the shrink. Its names for the rungs must be this crate's own,
+/// or its words promise a step the ladder does not take.
+#[test]
+fn the_scanner_names_the_ladders_rungs() {
+    use upgrade_scan::parse::{shrink_blocker, ShrinkBlocker};
+    for name in [
+        r"\$Extend\$UsnJrnl:$J:$DATA", r"\$Extend\$UsnJrnl:$J", r"$Extend\$UsnJrnl", r"\$Extend\$UsnJrnl::$DATA", r"\$Extend\$UsnJrnl:$Max",
+        r"\System Volume Information\{9a1b2c3d-0000-0000-0000-000000000000}{3808876b-c176-4e48-b7ae-04046e6cc752}", r"\System Volume Information\tracking.log",
+        r"\hiberfil.sys", r"\pagefile.sys", r"\swapfile.sys", r"\$Mft::$BITMAP", r"\$Mft", r"\Users\someone\big.iso", "",
+    ] {
+        let said = shrink_blocker(name);
+        assert_eq!(said == ShrinkBlocker::ChangeJournal, judge::usn_journal_file(name), "the change journal: '{name}'");
+        assert_eq!(said == ShrinkBlocker::RestorePoints, judge::shadow_storage_file(name), "the restore points: '{name}'");
+        assert_eq!(said == ShrinkBlocker::TurnedOff, upgrade_scan::parse::shrink_mitigable(name), "the files turned off: '{name}'");
+    }
+}

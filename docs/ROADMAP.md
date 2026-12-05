@@ -262,6 +262,17 @@ first start when the person says yes, or refuse. NVIDIA (item 25) is the
 first slice; each action needs a cited source and a real machine. Waits
 on: item 25. Proves: R47. Stands: see [STATUS.md](STATUS.md).
 
+## 27. Windows' unmovable files: be ready for them
+
+Files Windows will not move have cut the shrink on both real machines: the
+Aspire (four different files over runs 4 to 8) and the G16 (1.6 of 132 GB
+free, 2026-12-04). The owner (2026-12-04): the project must be ready for
+them. To do: measure the G16 after the ladder; record every file a machine
+names, so the commonest ones get steps first; a step for `$Mft::$BITMAP`
+or a plain refusal that names it. The scanner's words: done 2026-12-04.
+Proves: R18, V4. Waits on: reports from more machines. Stands: see
+[STATUS.md](STATUS.md).
+
 ## Decisions owed
 
 The owner's open calls, one line each, naming what waits on them. When one

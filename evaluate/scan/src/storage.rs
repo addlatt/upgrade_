@@ -6,7 +6,7 @@
 use crate::check::{Scan, Status};
 use crate::data::tables;
 use crate::facts::{BitLockerState, DiskFacts, EspFacts, PhysicalDiskFacts, Pnp, VolumeHealth};
-use crate::parse::{ntfs98_fresh, pci_id, shrink_mitigable};
+use crate::parse::{ntfs98_fresh, pci_id, shrink_blocker, shrink_mitigable, ShrinkBlocker};
 use crate::ps::{eq_ci, matches, n, num, round1, s, starts_with_ci, truthy};
 
 const GB: f64 = 1073741824.0;
@@ -109,6 +109,22 @@ pub fn disk(scan: &mut Scan, facts: &DiskFacts, is_admin: bool, repair_queued: b
             scan.add("Storage", RK, Status::Info, format!("{gbs} GB can be freed as things stand{via} - Windows names {last} as the file in the way"))
                 .note(format!("Windows keeps its hibernation, page and swap files wherever they landed, and nothing behind the last of them can be released - here that file is {last}. That is ordinary and says nothing about how full the disk is. The converter turns those files off, restarts once and measures again; whether Windows can be kept is decided on that second number, not this one."))
                 .remedy("Nothing to do now - the converter handles this itself.");
+        } else if shrink < 25.0 && shrink_blocker(last) == ShrinkBlocker::ChangeJournal {
+            // a file the converter clears, on the consent the window asks for (R18, 2026-09-22).
+            // Still a warn: the second number is not known yet.
+            scan.add("Storage", RK, Status::Warn, format!("{gbs} GB can be freed as things stand{via} - Windows' change journal is the file in the way"))
+                .note(format!("Windows keeps a running list of which files changed recently (its change journal, {last}) wherever it landed on the disk, and nothing behind it can be released. That is ordinary and says nothing about how full the disk is: {} GB are free. If you choose to keep Windows, the converter deletes that list with your say, Windows starts it again empty, and the converter measures again. Whether Windows can be kept is decided on that second number, not this one. If Linux still does not fit, the converter stops before it shrinks or installs anything.", num(free)))
+                .remedy("Nothing to do now. Freeing space does not move this file. Your files are not touched; search and sync programs will look through them again afterwards.");
+        } else if shrink < 25.0 && shrink_blocker(last) == ShrinkBlocker::RestorePoints {
+            scan.add("Storage", RK, Status::Warn, format!("{gbs} GB can be freed as things stand{via} - Windows' restore points are in the way"))
+                .note(format!("Windows keeps its restore points (its own undo history for system changes, not your files) wherever they landed on the disk, and nothing behind them can be released. That says nothing about how full the disk is: {} GB are free. If you choose to keep Windows, the converter deletes the restore points with your say, which cannot be undone, and measures again. Whether Windows can be kept is decided on that second number, not this one. If Linux still does not fit, the converter stops before it shrinks or installs anything.", num(free)))
+                .remedy("Nothing to do now. Freeing space does not move these.");
+        } else if shrink < 25.0 && !last.is_empty() && free >= 25.0 {
+            // room on the disk, behind a file the converter has no step for: say that,
+            // never "empty the Recycle Bin" (it would not help)
+            scan.add("Storage", RK, Status::Warn, format!("{gbs} GB can be freed by shrinking{via}"))
+                .note(format!("{} GB are free, but Windows only releases what lies behind the last file it will not move, and here that is {last}. The converter has no step for that file. If you choose to keep Windows, it measures again before it changes anything, and stops if Linux still does not fit. This machine can still convert by erasing everything, which keeps no files: copy what you cannot lose to another place first.", num(free)))
+                .remedy("Freeing more space does not move this file. Please report its name with this report: that is how the converter learns a new step.");
         } else if shrink < 25.0 {
             let pinned = if last.is_empty() { String::new() } else { format!(" Windows names the last unmovable file: {last}.") };
             scan.add("Storage", RK, Status::Warn, format!("{gbs} GB can be freed by shrinking{via}"))
