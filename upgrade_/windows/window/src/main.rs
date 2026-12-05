@@ -1074,12 +1074,10 @@ impl eframe::App for App {
                     }
                     Screen::Report => {
                         heading(ui, words::REPORT_HEADING);
-                        let back = |ui: &mut egui::Ui, press: &mut Press| {
-                            if ui.add(egui::Button::new(egui::RichText::new(words::REPORT_BACK).size(17.0))).clicked() {
-                                *press = Press::ReportBack;
-                            }
-                        };
-                        back(ui, &mut press);
+                        // one way back, at the top, where it shows without scrolling (the owner, 2026-12-05)
+                        if ui.add(egui::Button::new(egui::RichText::new(words::REPORT_BACK).size(17.0))).clicked() {
+                            press = Press::ReportBack;
+                        }
                         ui.add_space(8.0);
                         // the scanner's own text, in the fixed-width letters it was laid out for; small enough that
                         // its 79-letter lines fit the window without folding
@@ -1088,8 +1086,6 @@ impl eframe::App for App {
                         if let Some(p) = &self.report_txt {
                             para(ui, &format!("{} {}", words::REPORT_SAVED, p.display()));
                         }
-                        ui.add_space(8.0);
-                        back(ui, &mut press);
                     }
                     Screen::Path => {
                         heading(ui, words::PATH_HEADING);
