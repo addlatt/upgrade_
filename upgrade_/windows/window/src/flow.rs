@@ -440,32 +440,48 @@ pub fn verdict(report: &Value) -> Option<Verdict> {
     Some(Verdict { level, summary, groups })
 }
 
-/// One thing the scan found that the person should read before going on:
-/// the scanner's own line, its explanation and what to do about it.
+/// One row of the chart shown after the scan: one check, and its colour.
 #[derive(Debug, Clone, PartialEq)]
-pub struct FoundItem {
-    pub line: String,
-    pub note: String,
-    pub remedy: String,
+pub struct FoundRow {
+    pub light: Light,
+    pub title: String,
+    pub detail: String,
 }
 
-/// What the scan found, for the screen shown after it (2026-12-05, the
-/// owner: a scan that went on showed the person nothing). Every word is the
-/// scanner's own, from the report it saved; this only arranges them.
+/// A row's colour. Ordered worst first, which is the chart's order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Light {
+    Red,
+    Yellow,
+    Green,
+}
+
+/// What the scan found, for the chart shown after it (2026-12-05, the owner:
+/// a scan that went on showed the person nothing; then: a chart, green,
+/// yellow or red by row). Every word is the scanner's own, from the report
+/// it saved; this only arranges them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Found {
     pub level: String,
     pub summary: String,
-    /// the verdict's groups, in the scanner's order, each line with its check's words
-    pub groups: Vec<(String, Vec<FoundItem>)>,
-    /// how many checks said ok
-    pub passed: usize,
+    /// one row a check that judged something, worst first, the scanner's order within a colour
+    pub rows: Vec<FoundRow>,
 }
 
-/// The scanner's JSON report as the "what we found" screen. A verdict line is
-/// "<Title>: <Detail>" of one check; the check's Note and Remedy are shown
-/// under it. A line with no check behind it is still shown, bare: nothing the
-/// verdict names is ever dropped. No verdict is no screen (the caller stops).
+/// The colour of a check's status. A check that could not tell ("unknown")
+/// is yellow, never green (rule #1: the more cautious of two), and so is any
+/// word this window does not know. "info" judges nothing and has no row.
+pub fn light(status: &str) -> Option<Light> {
+    match status {
+        "ok" => Some(Light::Green),
+        "fail" => Some(Light::Red),
+        "info" => None,
+        _ => Some(Light::Yellow),
+    }
+}
+
+/// The scanner's JSON report as the chart. Every check that judged something
+/// is a row; none is dropped. No verdict is no chart (the caller stops).
 pub fn found(report: &Value) -> Option<Found> {
     let v = verdict(report)?;
     let checks: Vec<&Value> = match report.get("Checks") {
@@ -474,30 +490,9 @@ pub fn found(report: &Value) -> Option<Found> {
         _ => vec![],
     };
     let text = |c: &Value, k: &str| c.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-    let groups = v
-        .groups
-        .into_iter()
-        .map(|(label, lines)| {
-            let items = lines
-                .into_iter()
-                .map(|line| {
-                    let check = checks.iter().find(|c| format!("{}: {}", text(c, "Title"), text(c, "Detail")) == line);
-                    FoundItem { note: check.map(|c| text(c, "Note")).unwrap_or_default(), remedy: check.map(|c| text(c, "Remedy")).unwrap_or_default(), line }
-                })
-                .collect();
-            (label, items)
-        })
-        .collect();
-    let passed = checks.iter().filter(|c| c.get("Status").and_then(Value::as_str) == Some("ok")).count();
-    Some(Found { level: v.level, summary: v.summary, groups, passed })
-}
-
-/// The scanner's group labels are capitals for the console ("DO BEFORE YOU
-/// START"); the window says them as a sentence.
-pub fn found_label(label: &str) -> String {
-    let lower = label.to_lowercase();
-    let mut c = lower.chars();
-    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+    let mut rows: Vec<FoundRow> = checks.iter().filter_map(|c| Some(FoundRow { light: light(&text(c, "Status"))?, title: text(c, "Title"), detail: text(c, "Detail") })).collect();
+    rows.sort_by_key(|r| r.light); // stable: the scanner's order within a colour
+    Some(Found { level: v.level, summary: v.summary, rows })
 }
 
 /// The text report beside the newest JSON one (the same name, .txt).
@@ -1014,36 +1009,36 @@ mod tests {
         assert!(scan_stops(verdict(&json!({"Verdict":{"Level":"red"}})).as_ref(), true), "an unknown word stops even with the sentence");
     }
 
-    /// The screen after the scan shows every line the verdict names, each with
-    /// its check's own explanation, and drops none (2026-12-05, the owner).
+    /// The chart after the scan: one row a check that judged something, worst
+    /// first, and nothing the verdict names is missing (2026-12-05, the owner).
     #[test]
-    fn what_the_scan_found_carries_every_verdict_line_with_its_checks_words() {
+    fn the_chart_has_a_row_for_every_check_that_judged_something() {
         let report = json!({
             "Verdict": {"Level": "YELLOW", "Summary": "Convertible, with specific steps to take first.", "Groups": [
-                {"Label": "DO BEFORE YOU START", "Items": ["BitLocker: enabled on C:", "A line: with no check behind it"]},
+                {"Label": "DO BEFORE YOU START", "Items": ["BitLocker: enabled on C:"]},
                 {"Label": "EXPECT TO DEAL WITH", "Items": "Audio: Cirrus Logic CS35L56 smart amplifier detected"}]},
             "Checks": [
-                {"Title": "BitLocker", "Status": "warn", "Detail": "enabled on C:", "Note": "This disk is encrypted.", "Remedy": "Save your recovery key."},
-                {"Title": "Audio", "Status": "warn", "Detail": "Cirrus Logic CS35L56 smart amplifier detected", "Note": "Speakers may stay silent.", "Remedy": ""},
-                {"Title": "Memory", "Status": "ok", "Detail": "31.1 GB"}, {"Title": "Firmware mode", "Status": "ok", "Detail": "UEFI"},
-                {"Title": "Disk 0", "Status": "info", "Detail": "953.9 GB"}]});
+                {"Title": "Memory", "Status": "ok", "Detail": "31.1 GB"},
+                {"Title": "Disk 0", "Status": "info", "Detail": "953.9 GB"},
+                {"Title": "BitLocker", "Status": "warn", "Detail": "enabled on C:"},
+                {"Title": "Linux releases", "Status": "unknown", "Detail": "could not read which signing keys this computer trusts"},
+                {"Title": "Disk health", "Status": "fail", "Detail": "Unhealthy"},
+                {"Title": "Audio", "Status": "warn", "Detail": "Cirrus Logic CS35L56 smart amplifier detected"},
+                {"Title": "Firmware mode", "Status": "ok", "Detail": "UEFI"}]});
         let f = found(&report).unwrap();
-        assert_eq!((f.level.as_str(), f.passed), ("YELLOW", 2));
-        assert_eq!(f.groups.len(), 2);
-        let (label, items) = &f.groups[0];
-        assert_eq!(found_label(label), "Do before you start");
-        assert_eq!(items[0], FoundItem { line: "BitLocker: enabled on C:".into(), note: "This disk is encrypted.".into(), remedy: "Save your recovery key.".into() });
-        // a verdict line the checks do not explain is still shown, bare
-        assert_eq!(items[1], FoundItem { line: "A line: with no check behind it".into(), note: String::new(), remedy: String::new() });
-        // ConvertTo-Json's one-item flattening, as `verdict` reads it
-        assert_eq!(f.groups[1].1[0].note, "Speakers may stay silent.");
-        // the lines are exactly the verdict's: nothing added, nothing lost
-        let v = verdict(&report).unwrap();
-        let lines: Vec<Vec<String>> = f.groups.iter().map(|(_, i)| i.iter().map(|x| x.line.clone()).collect()).collect();
-        assert_eq!(lines, v.groups.iter().map(|(_, i)| i.clone()).collect::<Vec<_>>());
-        // GREEN with nothing to read, and no verdict is no screen
-        let g = found(&json!({"Verdict": {"Level": "GREEN", "Summary": "Ready.", "Groups": []}, "Checks": [{"Title": "Memory", "Status": "ok", "Detail": "16 GB"}]})).unwrap();
-        assert!(g.groups.is_empty() && g.passed == 1);
+        assert_eq!(f.level, "YELLOW");
+        let got: Vec<(Light, &str)> = f.rows.iter().map(|r| (r.light, r.title.as_str())).collect();
+        // worst first; the scanner's order inside a colour; "info" judges nothing and has no row
+        assert_eq!(got, [(Light::Red, "Disk health"), (Light::Yellow, "BitLocker"), (Light::Yellow, "Linux releases"), (Light::Yellow, "Audio"), (Light::Green, "Memory"), (Light::Green, "Firmware mode")]);
+        // every line the verdict names is a row that is not green
+        for (_, lines) in verdict(&report).unwrap().groups {
+            for line in lines {
+                assert!(f.rows.iter().any(|r| r.light != Light::Green && format!("{}: {}", r.title, r.detail) == line), "the chart lacks '{line}'");
+            }
+        }
+        // a check that could not tell, or a word this window does not know, is never green
+        assert_eq!((light("unknown"), light("something new"), light("ok"), light("fail"), light("info")), (Some(Light::Yellow), Some(Light::Yellow), Some(Light::Green), Some(Light::Red), None));
+        // no verdict is no chart
         assert_eq!(found(&json!({"Checks": []})), None);
     }
 

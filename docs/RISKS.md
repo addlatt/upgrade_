@@ -1040,7 +1040,7 @@ rows. **Decided (2026-10-12, the owner):** fewer flows for the person:
 Verify and Probe move behind a developer flag; Erase becomes Convert's
 clean-slate answer, its sentence and drive list unchanged (R27;
 `ROADMAP.md` item 20). **Decided (2026-12-05, the owner):** a scan that goes
-on shows what it found, in the scanner's own words, before any question.
+on shows what it found before any question, as a chart: green, yellow or red by row.
 
 **Closes when.** V12's rows: the rig, then the Aspire, then a machine on the
 basic display driver.

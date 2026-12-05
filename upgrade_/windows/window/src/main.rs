@@ -908,6 +908,34 @@ fn banner(ui: &mut egui::Ui) {
     ui.add_space(6.0);
 }
 
+/// One row of the chart after the scan: a band in the row's colour holding
+/// its word, what was checked and what the scanner said. The colours carry
+/// their own text colour, so the row reads the same on a light or dark theme.
+fn chart_row(ui: &mut egui::Ui, r: &flow::FoundRow) {
+    let (fill, ink, word) = match r.light {
+        flow::Light::Green => (egui::Color32::from_rgb(30, 122, 70), egui::Color32::WHITE, words::FOUND_LIGHT_GREEN),
+        flow::Light::Yellow => (egui::Color32::from_rgb(240, 196, 25), egui::Color32::BLACK, words::FOUND_LIGHT_YELLOW),
+        flow::Light::Red => (egui::Color32::from_rgb(196, 40, 40), egui::Color32::WHITE, words::FOUND_LIGHT_RED),
+    };
+    // the band stops short of the scroll bar; its two first columns are fixed, so the rows line up
+    let width = (ui.available_width() - 36.0).max(300.0);
+    egui::Frame::new().fill(fill).corner_radius(6.0).inner_margin(egui::Margin::symmetric(12, 7)).show(ui, |ui| {
+        ui.set_width(width);
+        ui.horizontal(|ui| {
+            let cell = |ui: &mut egui::Ui, w: f32, text: &str| {
+                ui.allocate_ui_with_layout(egui::vec2(w, 20.0), egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                    ui.set_min_width(w);
+                    ui.label(egui::RichText::new(text).strong().color(ink).size(15.0));
+                });
+            };
+            cell(ui, 56.0, word);
+            cell(ui, 215.0, &r.title);
+            ui.add(egui::Label::new(egui::RichText::new(&r.detail).color(ink).size(15.0)).wrap());
+        });
+    });
+    ui.add_space(3.0);
+}
+
 /// The small picture of the main drive on one path: a bar to scale, and under
 /// it what each colour is and how many GB it gets. The numbers are the scan's.
 fn drive_picture(ui: &mut egui::Ui, s: &flow::Split, erase: bool) {
@@ -1012,28 +1040,13 @@ impl eframe::App for App {
                     Screen::Found => {
                         heading(ui, words::FOUND_HEADING);
                         if let Some(f) = &self.found {
-                            let has = f.groups.iter().any(|(_, items)| !items.is_empty());
-                            para(ui, if has { words::FOUND_YELLOW } else { words::FOUND_GREEN });
-                            for (label, items) in f.groups.iter().filter(|(_, items)| !items.is_empty()) {
-                                ui.add_space(10.0);
-                                ui.label(egui::RichText::new(flow::found_label(label)).strong().size(17.0));
-                                for it in items {
-                                    ui.add_space(6.0);
-                                    ui.label(egui::RichText::new(format!("•  {}", it.line)).strong());
-                                    ui.indent(&it.line, |ui| {
-                                        if !it.note.is_empty() {
-                                            para(ui, &it.note);
-                                        }
-                                        if !it.remedy.is_empty() {
-                                            para(ui, &format!("{} {}", words::FOUND_TODO, it.remedy));
-                                        }
-                                    });
-                                }
+                            let worst = f.rows.iter().map(|r| r.light).min().unwrap_or(flow::Light::Green);
+                            para(ui, if worst == flow::Light::Green { words::FOUND_GREEN } else { words::FOUND_YELLOW });
+                            ui.add_space(8.0);
+                            for r in &f.rows {
+                                chart_row(ui, r);
                             }
                             ui.add_space(10.0);
-                            if f.passed > 0 {
-                                para(ui, &format!("{} {}.", words::FOUND_PASSED_A, f.passed));
-                            }
                         }
                         if let Some(p) = &self.report_txt {
                             para(ui, &format!("{} {}", words::FOUND_REPORT, p.display()));
@@ -1641,20 +1654,18 @@ fn preview_picker(app: &mut App, name: &str) {
     let desktop_of = |c: &flow::Choice| flow::desktops_for(&c.desktop).first().copied();
     app.flow = Flow::Convert;
     match name {
-        "found" | "found-green" => {
-            let report = if name == "found" {
-                json!({"Verdict": {"Level": "YELLOW", "Summary": "Convertible, with specific steps to take first.", "Groups": [
-                    {"Label": "DO BEFORE YOU START", "Items": ["Room to keep Windows: 2.1 GB can be freed as things stand - Windows' restore points are in the way", "BitLocker: enabled on C:"]},
-                    {"Label": "EXPECT TO DEAL WITH", "Items": ["Audio: Cirrus Logic CS35L56 smart amplifier detected"]}]},
-                  "Checks": [
-                    {"Title": "Room to keep Windows", "Status": "warn", "Detail": "2.1 GB can be freed as things stand - Windows' restore points are in the way", "Note": "Windows keeps its restore points (its own undo history for system changes, not your files) wherever they landed on the disk, and nothing behind them can be released. If you choose to keep Windows, the converter deletes the restore points with your say, which cannot be undone, and measures again.", "Remedy": "Nothing to do now. Freeing space does not move these."},
-                    {"Title": "BitLocker", "Status": "warn", "Detail": "enabled on C:", "Note": "This disk is encrypted. Any partition change without the recovery key destroys the data irrecoverably.", "Remedy": "Save your recovery key before doing anything. Save it somewhere that is not this computer."},
-                    {"Title": "Audio", "Status": "warn", "Detail": "Cirrus Logic CS35L56 smart amplifier detected", "Note": "Laptop speakers are driven by Cirrus smart amps. Headphones work immediately; internal speakers may stay silent.", "Remedy": "Keep Windows on the first try, and test the built-in speakers in Linux, not just headphones."},
-                    {"Title": "Memory", "Status": "ok", "Detail": "31.1 GB"}, {"Title": "Firmware mode", "Status": "ok", "Detail": "UEFI"}]})
-            } else {
-                json!({"Verdict": {"Level": "GREEN", "Summary": "Ready to convert.", "Groups": []}, "Checks": [{"Title": "Memory", "Status": "ok", "Detail": "16 GB"}, {"Title": "Firmware mode", "Status": "ok", "Detail": "UEFI"}]})
-            };
-            app.found = flow::found(&report);
+        "found" | "found-green" | "found-red" => {
+            // made-up rows in the scanner's shape; "found-red" only shows the red row's look
+            // (a real RED scan stops on its own screen and never reaches this chart)
+            let c = |title: &str, status: &str, detail: &str| json!({"Title": title, "Status": status, "Detail": detail});
+            let mut checks = vec![c("CPU architecture", "ok", "64-bit, 12 cores"), c("Memory", "ok", "31.1 GB"), c("Firmware mode", "ok", "UEFI"), c("Secure Boot", "ok", "enabled"), c("Disk 0", "info", "953.9 GB, GPT, NVMe"), c("Disk health", "ok", "Healthy (OK)")];
+            if name != "found-green" {
+                checks.extend([c("Room to keep Windows", "warn", "2.1 GB can be freed as things stand - Windows' restore points are in the way"), c("BitLocker", "warn", "enabled on C:"), c("Wi-Fi", "warn", "MediaTek MT7925 [14c3:7925] - driver mt7925e"), c("Audio", "warn", "Cirrus Logic CS35L56 smart amplifier detected"), c("Works differently", "warn", "Microsoft OneDrive")]);
+            }
+            if name == "found-red" {
+                checks.push(c("Storage controller mode", "fail", "Intel RST / VMD active"));
+            }
+            app.found = flow::found(&json!({"Verdict": {"Level": "YELLOW", "Summary": "", "Groups": []}, "Checks": checks}));
             app.report_txt = Some(PathBuf::from("D:\\upgrade_\\reports\\upgrade-report-EXAMPLE-20261205-1651.txt"));
             app.screen = Screen::Found;
         }
