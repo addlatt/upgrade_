@@ -25,6 +25,7 @@ fn usage() -> ExitCode {
     eprintln!("       upgrade-prologue resume|notify [--state-dir <dir>]");
     eprintln!("       upgrade-prologue abort [--stick <X:>] [--state-dir <dir>]   (--stick: the before-cancel capture onto the stick first)");
     eprintln!("       upgrade-prologue probe --stick <X:> [--state-dir <dir>]");
+    eprintln!("       upgrade-prologue pagefile-check                           (the pagefile switch by itself: off, read back, put back; no restart)");
     eprintln!("       upgrade-prologue verify-arm --stick <X:> [--payload shim|shell] [--auto] [--suspend-bitlocker] [--fail-mode NoFile|SecureBootUnsigned|NoSuspend] [--state-dir <dir>] [--results-csv <file>]");
     eprintln!("       upgrade-prologue verify-check [--auto] [--restore-bcd] [--state-dir <dir>] [--results-csv <file>]");
     eprintln!("       upgrade-prologue windows-slot [--stick <X:>] [--state-dir <dir>]   (shim in Windows' slot, by hand; architecture step 12)");
@@ -75,6 +76,9 @@ fn run(args: &[String]) -> ExitCode {
     if mode == "notify" {
         flow::notify(&state_dir);
         return ExitCode::SUCCESS;
+    }
+    if mode == "pagefile-check" {
+        return ExitCode::from(flow::pagefile_check() as u8);
     }
     if mode == "storage-mode" {
         // the V5 both-modes harness (Test-StorageMode.ps1): its own state directory and its own elevation rules

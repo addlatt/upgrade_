@@ -275,3 +275,45 @@ fn the_scanner_names_the_ladders_rungs() {
         assert_eq!(said == ShrinkBlocker::TurnedOff, upgrade_scan::parse::shrink_mitigable(name), "the files turned off: '{name}'");
     }
 }
+
+/// The G16's stop of 2026-12-06, as cases. The pagefile was never turned off,
+/// the restart went ahead anyway, hibernation could not be put back, and the
+/// stop's notice waited for a sign-in that had already happened.
+#[test]
+fn a_restart_is_only_taken_for_a_pagefile_that_is_known_to_be_off() {
+    // Windows, asked again after the change, holds no pagefile of either kind
+    assert!(judge::pagefile_off_confirmed(Some((false, 0))));
+    // the G16's conversion: Windows still managed the pagefile by itself, and the restart was taken anyway
+    assert!(!judge::pagefile_off_confirmed(Some((true, 0))));
+    // every other reading, and no reading at all, is not off
+    for now in [Some((false, 1)), Some((true, 2)), None] {
+        assert!(!judge::pagefile_off_confirmed(now), "{now:?} is not off");
+    }
+    // the reason says what Windows holds and what the write answered, for the log and the record
+    assert_eq!(judge::pagefile_not_off_reason(Some("AutomaticManagedPagefile = false: WMI error 0x8004100f"), Ok((true, 0))), "Windows still holds: managed by itself true, 0 set by hand; the write said: AutomaticManagedPagefile = false: WMI error 0x8004100f");
+    assert_eq!(judge::pagefile_not_off_reason(None, Ok((false, 1))), "Windows still holds: managed by itself false, 1 set by hand; the write reported no error");
+    assert_eq!(judge::pagefile_not_off_reason(None, Err("WMI: gone")), "Windows could not be asked what it holds now (WMI: gone); the write reported no error");
+}
+
+#[test]
+fn hibernation_is_recorded_even_when_the_registry_has_no_value() {
+    // the registry value decides when it is there
+    assert!(judge::hibernate_before(Some(1), false));
+    assert!(!judge::hibernate_before(Some(0), true));
+    // the G16: no value at all, hibernation on; the file is the witness
+    assert!(judge::hibernate_before(None, true));
+    assert!(!judge::hibernate_before(None, false));
+    // and so a stop puts it back, where before it said "no record of how it was set"
+    let shrink = |before: bool| json!({"HibernationDisabled": true, "Before": {"HibernateEnabled": before, "AutoPagefile": true, "PagefileSettings": []}});
+    assert_eq!(judge::restore_plan(&shrink(judge::hibernate_before(None, true)), false), ["hibernation-on"]);
+    assert!(judge::restore_plan(&shrink(judge::hibernate_before(None, false)), false).is_empty());
+}
+
+#[test]
+fn a_stops_notice_leaves_the_queue_only_when_the_person_answered_it() {
+    assert_eq!(judge::notice_after_session(Some(1)), "shown");
+    // nobody signed in, nobody answered in time, or any other answer: still queued for the next sign-in
+    for a in [None, Some(32000), Some(0), Some(2), Some(7)] {
+        assert_eq!(judge::notice_after_session(a), "queued", "{a:?}");
+    }
+}
