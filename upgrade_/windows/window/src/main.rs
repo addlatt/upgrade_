@@ -586,6 +586,8 @@ enum Screen {
     Picking,
     /// what the scan found, before any question (2026-12-05, the owner)
     Found,
+    /// the scanner's full report, shown in the window (2026-12-05, the owner)
+    Report,
     /// what happens to Windows: keep it or erase everything (decided 2026-11-23, the owner)
     Path,
     /// the picker: one release with one desktop
@@ -632,6 +634,8 @@ struct App {
     /// what the picker's scan found, and its text report on the stick
     found: Option<flow::Found>,
     report_txt: Option<PathBuf>,
+    /// the full report's text, read when the person asks for it
+    report_text: String,
     /// --developer --from <http folder>: the rig's local copy of the releases
     from: Option<String>,
     stick: String,
@@ -652,7 +656,7 @@ struct App {
 
 impl App {
     fn new(screen: Screen, stick: String, after: bool, accepting_data_loss: bool, rx: Option<Receiver<Msg>>, guard: Shared) -> App {
-        App { screen, choices: vec![], picked: None, fetched: None, split: None, found: None, report_txt: None, from: None, stick, after, arming: false, flow: Flow::Verify, accepting_data_loss, developer: false, setup: Setup { name: flow::first_linux_name(&std::env::var("USERNAME").unwrap_or_default()), ..Setup::default() }, word: String::new(), word_tx: None, log: vec![], rx, guard }
+        App { screen, choices: vec![], picked: None, fetched: None, split: None, found: None, report_txt: None, report_text: String::new(), from: None, stick, after, arming: false, flow: Flow::Verify, accepting_data_loss, developer: false, setup: Setup { name: flow::first_linux_name(&std::env::var("USERNAME").unwrap_or_default()), ..Setup::default() }, word: String::new(), word_tx: None, log: vec![], rx, guard }
     }
 
     fn channel(&mut self, ctx: &egui::Context) -> Sender<Msg> {
@@ -908,6 +912,34 @@ fn banner(ui: &mut egui::Ui) {
     ui.add_space(6.0);
 }
 
+/// One row of the chart after the scan: a band in the row's colour holding
+/// its word, what was checked and what the scanner said. The colours carry
+/// their own text colour, so the row reads the same on a light or dark theme.
+fn chart_row(ui: &mut egui::Ui, r: &flow::FoundRow) {
+    let (fill, ink, word) = match r.light {
+        flow::Light::Green => (egui::Color32::from_rgb(30, 122, 70), egui::Color32::WHITE, words::FOUND_LIGHT_GREEN),
+        flow::Light::Yellow => (egui::Color32::from_rgb(240, 196, 25), egui::Color32::BLACK, words::FOUND_LIGHT_YELLOW),
+        flow::Light::Red => (egui::Color32::from_rgb(196, 40, 40), egui::Color32::WHITE, words::FOUND_LIGHT_RED),
+    };
+    // the band stops short of the scroll bar; its two first columns are fixed, so the rows line up
+    let width = (ui.available_width() - 36.0).max(300.0);
+    egui::Frame::new().fill(fill).corner_radius(6.0).inner_margin(egui::Margin::symmetric(12, 7)).show(ui, |ui| {
+        ui.set_width(width);
+        ui.horizontal(|ui| {
+            let cell = |ui: &mut egui::Ui, w: f32, text: &str| {
+                ui.allocate_ui_with_layout(egui::vec2(w, 20.0), egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                    ui.set_min_width(w);
+                    ui.label(egui::RichText::new(text).strong().color(ink).size(15.0));
+                });
+            };
+            cell(ui, 56.0, word);
+            cell(ui, 215.0, &r.title);
+            ui.add(egui::Label::new(egui::RichText::new(&r.detail).color(ink).size(15.0)).wrap());
+        });
+    });
+    ui.add_space(3.0);
+}
+
 /// The small picture of the main drive on one path: a bar to scale, and under
 /// it what each colour is and how many GB it gets. The numbers are the scan's.
 fn drive_picture(ui: &mut egui::Ui, s: &flow::Split, erase: bool) {
@@ -954,6 +986,8 @@ enum Press {
     /// on from what the scan found, to the question about Windows
     FoundNext,
     OpenReport,
+    /// back from the full report to the chart
+    ReportBack,
     /// back to the picker after a download stopped
     PickAgain,
     /// the sentence typed exactly on the RED screen (RISKS R23)
@@ -980,7 +1014,7 @@ impl eframe::App for App {
         egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.add_space(6.0);
-                if self.accepting_data_loss && matches!(self.screen, Screen::Picking | Screen::Found | Screen::Path | Screen::Pick | Screen::Fetching { .. } | Screen::ConvertSetup | Screen::Running { .. } | Screen::Decide { .. } | Screen::ConvertRestarting | Screen::Stopped(_)) {
+                if self.accepting_data_loss && matches!(self.screen, Screen::Picking | Screen::Found | Screen::Report | Screen::Path | Screen::Pick | Screen::Fetching { .. } | Screen::ConvertSetup | Screen::Running { .. } | Screen::Decide { .. } | Screen::ConvertRestarting | Screen::Stopped(_)) {
                     banner(ui);
                 }
                 match &self.screen {
@@ -1012,28 +1046,13 @@ impl eframe::App for App {
                     Screen::Found => {
                         heading(ui, words::FOUND_HEADING);
                         if let Some(f) = &self.found {
-                            let has = f.groups.iter().any(|(_, items)| !items.is_empty());
-                            para(ui, if has { words::FOUND_YELLOW } else { words::FOUND_GREEN });
-                            for (label, items) in f.groups.iter().filter(|(_, items)| !items.is_empty()) {
-                                ui.add_space(10.0);
-                                ui.label(egui::RichText::new(flow::found_label(label)).strong().size(17.0));
-                                for it in items {
-                                    ui.add_space(6.0);
-                                    ui.label(egui::RichText::new(format!("•  {}", it.line)).strong());
-                                    ui.indent(&it.line, |ui| {
-                                        if !it.note.is_empty() {
-                                            para(ui, &it.note);
-                                        }
-                                        if !it.remedy.is_empty() {
-                                            para(ui, &format!("{} {}", words::FOUND_TODO, it.remedy));
-                                        }
-                                    });
-                                }
+                            let worst = f.rows.iter().map(|r| r.light).min().unwrap_or(flow::Light::Green);
+                            para(ui, if worst == flow::Light::Green { words::FOUND_GREEN } else { words::FOUND_YELLOW });
+                            ui.add_space(8.0);
+                            for r in &f.rows {
+                                chart_row(ui, r);
                             }
                             ui.add_space(10.0);
-                            if f.passed > 0 {
-                                para(ui, &format!("{} {}.", words::FOUND_PASSED_A, f.passed));
-                            }
                         }
                         if let Some(p) = &self.report_txt {
                             para(ui, &format!("{} {}", words::FOUND_REPORT, p.display()));
@@ -1052,6 +1071,21 @@ impl eframe::App for App {
                                 press = Press::Close;
                             }
                         });
+                    }
+                    Screen::Report => {
+                        heading(ui, words::REPORT_HEADING);
+                        // one way back, at the top, where it shows without scrolling (the owner, 2026-12-05)
+                        if ui.add(egui::Button::new(egui::RichText::new(words::REPORT_BACK).size(17.0))).clicked() {
+                            press = Press::ReportBack;
+                        }
+                        ui.add_space(8.0);
+                        // the scanner's own text, in the fixed-width letters it was laid out for; small enough that
+                        // its 79-letter lines fit the window without folding
+                        ui.add(egui::Label::new(egui::RichText::new(&self.report_text).monospace().size(12.0)).selectable(true));
+                        ui.add_space(8.0);
+                        if let Some(p) = &self.report_txt {
+                            para(ui, &format!("{} {}", words::REPORT_SAVED, p.display()));
+                        }
                     }
                     Screen::Path => {
                         heading(ui, words::PATH_HEADING);
@@ -1565,13 +1599,17 @@ impl eframe::App for App {
                 self.screen = Screen::Path;
             }
             Press::OpenReport => {
-                if let Some(p) = &self.report_txt {
-                    // Windows' own Notepad, reading only; a failure to open changes nothing
-                    if let Err(e) = std::process::Command::new("notepad.exe").arg(p).spawn() {
-                        log_line(&stick_root(&self.stick), &format!("could not open the report in Notepad: {e}"));
+                // read here, shown in this window: nothing else is started
+                let text = self.report_txt.as_ref().map(std::fs::read).and_then(Result::ok).map(|b| flow::report_text(&b));
+                match text {
+                    Some(t) => {
+                        self.report_text = t;
+                        self.screen = Screen::Report;
                     }
+                    None => log_line(&stick_root(&self.stick), "the full report could not be read from the stick; the chart stays"),
                 }
             }
+            Press::ReportBack => self.screen = Screen::Found,
             Press::Close => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
             Press::None => {}
         }
@@ -1641,20 +1679,23 @@ fn preview_picker(app: &mut App, name: &str) {
     let desktop_of = |c: &flow::Choice| flow::desktops_for(&c.desktop).first().copied();
     app.flow = Flow::Convert;
     match name {
-        "found" | "found-green" => {
-            let report = if name == "found" {
-                json!({"Verdict": {"Level": "YELLOW", "Summary": "Convertible, with specific steps to take first.", "Groups": [
-                    {"Label": "DO BEFORE YOU START", "Items": ["Room to keep Windows: 2.1 GB can be freed as things stand - Windows' restore points are in the way", "BitLocker: enabled on C:"]},
-                    {"Label": "EXPECT TO DEAL WITH", "Items": ["Audio: Cirrus Logic CS35L56 smart amplifier detected"]}]},
-                  "Checks": [
-                    {"Title": "Room to keep Windows", "Status": "warn", "Detail": "2.1 GB can be freed as things stand - Windows' restore points are in the way", "Note": "Windows keeps its restore points (its own undo history for system changes, not your files) wherever they landed on the disk, and nothing behind them can be released. If you choose to keep Windows, the converter deletes the restore points with your say, which cannot be undone, and measures again.", "Remedy": "Nothing to do now. Freeing space does not move these."},
-                    {"Title": "BitLocker", "Status": "warn", "Detail": "enabled on C:", "Note": "This disk is encrypted. Any partition change without the recovery key destroys the data irrecoverably.", "Remedy": "Save your recovery key before doing anything. Save it somewhere that is not this computer."},
-                    {"Title": "Audio", "Status": "warn", "Detail": "Cirrus Logic CS35L56 smart amplifier detected", "Note": "Laptop speakers are driven by Cirrus smart amps. Headphones work immediately; internal speakers may stay silent.", "Remedy": "Keep Windows on the first try, and test the built-in speakers in Linux, not just headphones."},
-                    {"Title": "Memory", "Status": "ok", "Detail": "31.1 GB"}, {"Title": "Firmware mode", "Status": "ok", "Detail": "UEFI"}]})
-            } else {
-                json!({"Verdict": {"Level": "GREEN", "Summary": "Ready to convert.", "Groups": []}, "Checks": [{"Title": "Memory", "Status": "ok", "Detail": "16 GB"}, {"Title": "Firmware mode", "Status": "ok", "Detail": "UEFI"}]})
-            };
-            app.found = flow::found(&report);
+        "report" => {
+            app.report_txt = Some(PathBuf::from("D:\\upgrade_\\reports\\upgrade-report-EXAMPLE-20261205-1651.txt"));
+            app.report_text = flow::report_text(b"===============================================================================\r\n  upgrade_  preflight  v0.5.0\r\n  EXAMPLE COMPUTER\r\n===============================================================================\r\n\r\n-- FUNDAMENTALS ---------------------------------------------------------------\r\n\r\n  [ OK ] Memory                   31.1 GB\r\n\r\n  [ OK ] Firmware mode            UEFI\r\n\r\n-- STORAGE --------------------------------------------------------------------\r\n\r\n  [WARN] BitLocker                enabled on C:\r\n         This disk is encrypted. Any partition change without the recovery\r\n         key destroys the data irrecoverably.\r\n\r\n         WHAT TO DO:\r\n           Save your recovery key before doing anything.\r\n\r\n===============================================================================\r\n  VERDICT: YELLOW\r\n===============================================================================\r\n");
+            app.screen = Screen::Report;
+        }
+        "found" | "found-green" | "found-red" => {
+            // made-up rows in the scanner's shape; "found-red" only shows the red row's look
+            // (a real RED scan stops on its own screen and never reaches this chart)
+            let c = |title: &str, status: &str, detail: &str| json!({"Title": title, "Status": status, "Detail": detail});
+            let mut checks = vec![c("CPU architecture", "ok", "64-bit, 12 cores"), c("Memory", "ok", "31.1 GB"), c("Firmware mode", "ok", "UEFI"), c("Secure Boot", "ok", "enabled"), c("Disk 0", "info", "953.9 GB, GPT, NVMe"), c("Disk health", "ok", "Healthy (OK)")];
+            if name != "found-green" {
+                checks.extend([c("Room to keep Windows", "warn", "2.1 GB can be freed as things stand - Windows' restore points are in the way"), c("BitLocker", "warn", "enabled on C:"), c("Wi-Fi", "warn", "MediaTek MT7925 [14c3:7925] - driver mt7925e"), c("Audio", "warn", "Cirrus Logic CS35L56 smart amplifier detected"), c("Works differently", "warn", "Microsoft OneDrive")]);
+            }
+            if name == "found-red" {
+                checks.push(c("Storage controller mode", "fail", "Intel RST / VMD active"));
+            }
+            app.found = flow::found(&json!({"Verdict": {"Level": "YELLOW", "Summary": "", "Groups": []}, "Checks": checks}));
             app.report_txt = Some(PathBuf::from("D:\\upgrade_\\reports\\upgrade-report-EXAMPLE-20261205-1651.txt"));
             app.screen = Screen::Found;
         }
