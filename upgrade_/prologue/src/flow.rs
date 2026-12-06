@@ -177,7 +177,7 @@ pub fn stop(ctx: &mut Ctx, st: &mut Value, root: &str, job: Option<&Value>, stop
     let _ = std::fs::remove_file(sd.join("state.json"));
     if !ctx.started_here {
         let sentence = judge::stop_sentence(&restored);
-        live::show_or_queue(&ctx.state_dir, "upgrade_ - stopped", &format!("The conversion stopped at: {stopped_at}\n\n{reason}\n\n{sentence} Nothing was installed. The record is on the USB stick (upgrade_\\outcome.json)."), 600, 48);
+        live::show_or_queue_stop(&ctx.state_dir, "upgrade_ - stopped", &format!("The conversion stopped at: {stopped_at}\n\n{reason}\n\n{sentence} Nothing was installed. The record is on the USB stick (upgrade_\\outcome.json)."), 600, 48);
     }
     std::process::exit(2)
 }
@@ -487,8 +487,31 @@ fn continue_stage(ctx: &mut Ctx, st: &mut Value, root: &str, job: &Value) {
                 save_state(ctx, st);
             }
             st["Shrink"]["HibernationDisabled"] = json!(live::hibernation_off(&mut ctx.rec));
-            st["Shrink"]["PagefileDisabled"] = json!(live::pagefile_off());
+            // never a restart for a pagefile that is still set (the G16, 2026-12-06): the change is
+            // made, then read back on a new connection, and only a confirmed change restarts
+            let asked = live::pagefile_off();
+            let now = live::pagefile_settings_now();
+            let off = judge::pagefile_off_confirmed(now.as_ref().ok().copied());
+            // what the write itself answered, or why it could not be tried: for the record, never the decision
+            let said: Option<String> = match &asked {
+                Ok(note) => note.clone(),
+                Err(e) => Some(e.clone()),
+            };
+            st["Shrink"]["PagefileDisabled"] = json!(off);
             st["Shrink"]["Mitigated"] = json!(true);
+            if let (true, Some(e)) = (off, &said) {
+                ctx.log(&format!("      (Windows answered the write with an error and made the change all the same: {e})"));
+            }
+            if !off {
+                let why = judge::pagefile_not_off_reason(said.as_deref(), now.as_ref().map(|n| *n).map_err(String::as_str));
+                st["Shrink"]["PagefileError"] = json!(why);
+                ctx.log(&format!("      ! the pagefile could not be turned off: {why}"));
+                ctx.log("      no restart for it; measuring again with hibernation off");
+                save_state(ctx, st);
+                write_record(ctx, st, root);
+                return continue_stage(ctx, st, root, job);
+            }
+            ctx.log("      pagefile: off, read back from Windows (it goes at the restart)");
             st["Restarts"] = json!(int(&st["Restarts"]) + 1);
             st["Stage"] = json!("mitigated");
             save_state(ctx, st);
@@ -1015,6 +1038,47 @@ fn probe_return(ctx: &mut Ctx, st: &mut Value, root: &str) {
     let sd = Path::new(&ctx.state_dir);
     let _ = std::fs::copy(sd.join("state.json"), sd.join("state-probe.json"));
     let _ = std::fs::remove_file(sd.join("state.json"));
+}
+
+/// `pagefile-check`: the pagefile switch by itself, on a real machine, with no
+/// restart and nothing left changed (the G16, 2026-12-06: the switch failed
+/// inside a conversion, and a conversion is a dear way to find out why). It
+/// turns the pagefile off the way the conversion does, reads Windows back,
+/// puts it back, and reads again. The setting only acts at a restart, and
+/// none follows. It runs only where Windows manages the pagefile by itself
+/// and none is set by hand, so putting it back is one switch. 0 = the switch
+/// works here; 1 = it does not, or it could not be put back; 2 = not run.
+pub fn pagefile_check() -> i32 {
+    println!("\n  upgrade_  prologue  -  PAGEFILE CHECK  ({})", version_line());
+    let before = live::pagefile_settings_now();
+    println!("  before: {}", pagefile_words(&before));
+    if before != Ok((true, 0)) {
+        println!("  not run: this check needs Windows managing the pagefile by itself, with none set by hand. Nothing was changed.");
+        return 2;
+    }
+    println!("  SeCreatePagefilePrivilege: {}", live::pagefile_privilege());
+    let asked = live::pagefile_off();
+    let now = live::pagefile_settings_now();
+    let off = judge::pagefile_off_confirmed(now.as_ref().ok().copied());
+    println!("  turned off: {}", match &asked { Ok(None) => "the write reported no error".to_string(), Ok(Some(e)) => format!("the write said: {e}"), Err(e) => format!("could not be tried: {e}") });
+    println!("  read back:  {}  ->  {}", pagefile_words(&now), if off { "off, confirmed" } else { "NOT off" });
+    let back = live::pagefile_auto_on();
+    let after = live::pagefile_settings_now();
+    println!("  put back:   {}", match &back { Ok(()) => "on again, read back".to_string(), Err(e) => format!("NOT put back: {e}") });
+    println!("  after:      {}", pagefile_words(&after));
+    if after != Ok((true, 0)) {
+        println!("\n  ! THE PAGEFILE SETTING WAS NOT PUT BACK. In System Properties > Advanced > Performance > Virtual memory, tick \"Automatically manage paging file size\".");
+        return 1;
+    }
+    println!("\n  {}  Nothing is left changed, and no restart is needed.", if off { "The pagefile switch works on this computer." } else { "The pagefile switch does NOT work on this computer." });
+    if off { 0 } else { 1 }
+}
+
+fn pagefile_words(now: &Result<(bool, usize), String>) -> String {
+    match now {
+        Ok((auto, n)) => format!("managed by Windows itself: {auto}; set by hand: {n}"),
+        Err(e) => format!("could not be read ({e})"),
+    }
 }
 
 /// Invoke-NotifyPhase: RunOnce at sign-in, as the person.

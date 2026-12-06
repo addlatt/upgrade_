@@ -449,6 +449,50 @@ pub fn usn_journal_step(fits: bool, last_unmovable: &str, consented: bool, done_
     "delete"
 }
 
+/// Whether hibernation was on before this run touched it. The registry value
+/// decides when it is there; when it is not (the G16, 2026-12-06: hibernation
+/// on, no `HibernateEnabled` value), the hibernation file itself does.
+pub fn hibernate_before(registry: Option<i64>, hiberfil_exists: bool) -> bool {
+    match registry {
+        Some(v) => v != 0,
+        None => hiberfil_exists,
+    }
+}
+
+/// Whether the pagefile is really set to go at the next restart: Windows,
+/// asked again after the change, manages none by itself and holds none set
+/// by hand. Only that reading counts. The write's own answer does not: the
+/// G16 (2026-12-06) answered "failed" to a change it had made, and a bare
+/// "ok" proves nothing either. Anything else, an unreadable answer included,
+/// is "not off" (rule #1): a restart is only taken for a change known made.
+pub fn pagefile_off_confirmed(now: Option<(bool, usize)>) -> bool {
+    now == Some((false, 0))
+}
+
+/// Why the pagefile is not off, for the log and the record: what Windows
+/// holds now, and what it answered to the write when it answered an error.
+pub fn pagefile_not_off_reason(write_said: Option<&str>, now: Result<(bool, usize), &str>) -> String {
+    let held = match now {
+        Err(e) => format!("Windows could not be asked what it holds now ({e})"),
+        Ok((auto, n)) => format!("Windows still holds: managed by itself {auto}, {n} set by hand"),
+    };
+    match write_said {
+        Some(e) => format!("{held}; the write said: {e}"),
+        None => format!("{held}; the write reported no error"),
+    }
+}
+
+/// What became of a stop's notice sent to the signed-in person's screen:
+/// `shown` only when that person answered it (1 = OK). Nobody signed in, a
+/// box Windows would not show, or one nobody answered in time all leave it
+/// queued for the next sign-in.
+pub fn notice_after_session(answer: Option<i64>) -> &'static str {
+    match answer {
+        Some(1) => "shown",
+        _ => "queued",
+    }
+}
+
 /// Get-PrologueRestorePlan: what a stop (or the return after an install)
 /// puts back. Only what this run turned off, and only to what it was.
 pub fn restore_plan(shrink: &Value, keep_hibernation_off: bool) -> Vec<&'static str> {

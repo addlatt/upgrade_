@@ -389,9 +389,10 @@ pub fn update_facts() -> Value {
 /// Get-PrologueMemoryFilesBefore, read-only.
 pub fn memory_files_before() -> Value {
     let mut b = json!({"HibernateEnabled": null, "AutoPagefile": null, "PagefileSettings": []});
-    if let Some(h) = registry::dword(&Hive::LocalMachine, r"SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled") {
-        b["HibernateEnabled"] = json!(h != 0);
-    }
+    // the G16, 2026-12-06: Windows had hibernation on with no HibernateEnabled value at all, so
+    // the record said "unknown" and a stop could not put it back. The file is the second witness.
+    let reg = registry::dword(&Hive::LocalMachine, r"SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled");
+    b["HibernateEnabled"] = json!(judge::hibernate_before(reg.map(|h| h as i64), Path::new("C:\\hiberfil.sys").exists()));
     if let Ok(w) = Wmi::connect(CIMV2) {
         if let Some(cs) = w.query("Win32_ComputerSystem", &["AutomaticManagedPagefile"]).ok().and_then(|l| l.into_iter().next()) {
             b["AutoPagefile"] = json!(truthy(&cs["AutomaticManagedPagefile"]));
@@ -409,19 +410,66 @@ pub fn hibernation_off(rec: &mut Recorder) -> bool {
     !Path::new("C:\\hiberfil.sys").exists()
 }
 
-/// Invoke-ProloguePagefileOff (takes effect at the next restart).
-pub fn pagefile_off() -> bool {
-    let Ok(w) = Wmi::connect(CIMV2) else { return false };
-    let Some(cs) = w.query("Win32_ComputerSystem", &["AutomaticManagedPagefile"]).ok().and_then(|l| l.into_iter().next()) else { return false };
-    if truthy(&cs["AutomaticManagedPagefile"]) && w.put_property(&text(&cs["__RELPATH"]), "AutomaticManagedPagefile", &json!(false)).is_err() {
-        return false;
-    }
-    if let Ok(l) = w.query("Win32_PageFileSetting", &["Name"]) {
-        for p in l {
-            let _ = w.delete_instance(&text(&p["__RELPATH"]));
+/// WMI's pagefile settings need `SeCreatePagefilePrivilege` turned on in this
+/// process's token before the connection is made (Microsoft, "Executing
+/// Privileged Operations Using C++": adjust the token before calling WMI;
+/// Win32_PageFileSetting carries Privileges("SeCreatePagefilePrivilege")).
+/// An administrator holds it switched off, and the CIM cmdlets the script
+/// used switched it on by themselves. What Windows said, for the log.
+pub fn pagefile_privilege() -> String {
+    upgrade_scan::collect::win::privilege_status(windows::core::w!("SeCreatePagefilePrivilege"))
+}
+
+/// Invoke-ProloguePagefileOff (takes effect at the next restart). Err: it
+/// could not be tried at all. Ok(Some(words)): Windows answered a write with
+/// an error, in its words. That answer does not decide anything: on the G16
+/// (2026-12-06, `pagefile-check`) Windows answered the write with 0x80041001,
+/// "failed", and had made the change all the same, in both directions. Only
+/// `pagefile_settings_now`, asked afterwards, says whether the pagefile is off.
+pub fn pagefile_off() -> Result<Option<String>, String> {
+    let privilege = pagefile_privilege();
+    let w = Wmi::connect(CIMV2).map_err(|e| format!("WMI: {e}"))?;
+    // "Name" is asked for because it is the class's key: without it the object's address is
+    // incomplete and the write is refused with 0x8004100f, "invalid object path". That is what
+    // stopped the G16's conversion (2026-12-06), found with `pagefile-check`.
+    let cs = w.query("Win32_ComputerSystem", &["Name", "AutomaticManagedPagefile"]).map_err(|e| format!("Win32_ComputerSystem: {e}"))?.into_iter().next().ok_or("Win32_ComputerSystem: no instance")?;
+    let mut said = Vec::new();
+    if truthy(&cs["AutomaticManagedPagefile"]) {
+        if let Err(e) = w.put_property(&text(&cs["__RELPATH"]), "AutomaticManagedPagefile", &json!(false)) {
+            said.push(format!("AutomaticManagedPagefile = false: {e}"));
         }
     }
-    true
+    // read after the write: with its own management off, Windows lists the pagefile it had as one set by hand
+    for p in w.query("Win32_PageFileSetting", &["Name"]).map_err(|e| format!("Win32_PageFileSetting: {e}"))? {
+        if let Err(e) = w.delete_instance(&text(&p["__RELPATH"])) {
+            said.push(format!("removing the setting for {}: {e}", text(&p["Name"])));
+        }
+    }
+    Ok((!said.is_empty()).then(|| format!("{} (SeCreatePagefilePrivilege: {privilege})", said.join("; "))))
+}
+
+/// Windows manages the pagefile by itself again (it returns at the next
+/// restart). Read back, for the same reason as above: the write's own answer
+/// is not the truth.
+pub fn pagefile_auto_on() -> Result<(), String> {
+    pagefile_privilege();
+    let w = Wmi::connect(CIMV2)?;
+    let cs = w.query("Win32_ComputerSystem", &["Name", "AutomaticManagedPagefile"])?.into_iter().next().ok_or("no Win32_ComputerSystem")?;
+    let said = w.put_property(&text(&cs["__RELPATH"]), "AutomaticManagedPagefile", &json!(true)).err();
+    match pagefile_settings_now() {
+        Ok((true, _)) => Ok(()),
+        Ok((false, n)) => Err(format!("Windows still does not manage the pagefile by itself ({n} set by hand){}", said.map(|e| format!("; the write said: {e}")).unwrap_or_default())),
+        Err(e) => Err(format!("could not be read back ({e}){}", said.map(|e| format!("; the write said: {e}")).unwrap_or_default())),
+    }
+}
+
+/// What Windows now holds for the pagefile, read again on a new connection:
+/// whether it manages one by itself, and how many are set by hand.
+pub fn pagefile_settings_now() -> Result<(bool, usize), String> {
+    let w = Wmi::connect(CIMV2).map_err(|e| format!("WMI: {e}"))?;
+    let cs = w.query("Win32_ComputerSystem", &["AutomaticManagedPagefile"]).map_err(|e| format!("Win32_ComputerSystem: {e}"))?.into_iter().next().ok_or("Win32_ComputerSystem: no instance")?;
+    let n = w.query("Win32_PageFileSetting", &["Name"]).map_err(|e| format!("Win32_PageFileSetting: {e}"))?.len();
+    Ok((truthy(&cs["AutomaticManagedPagefile"]), n))
 }
 
 /// Invoke-PrologueRestoreMemoryFiles: act on the plan; what was done, in words.
@@ -441,10 +489,7 @@ pub fn restore_memory_files(rec: &mut Recorder, st: &mut Value, keep_hibernation
             }
             "usn-journal" => done.push(recreate_usn_journal(rec, st)),
             "hibernation-unknown" => done.push("! hibernation left off: no record of how it was set (powercfg /h on turns it back on)".to_string()),
-            "pagefile-auto" => match Wmi::connect(CIMV2).and_then(|w| {
-                let cs = w.query("Win32_ComputerSystem", &["AutomaticManagedPagefile"])?.into_iter().next().ok_or("no Win32_ComputerSystem")?;
-                w.put_property(&text(&cs["__RELPATH"]), "AutomaticManagedPagefile", &json!(true))
-            }) {
+            "pagefile-auto" => match pagefile_auto_on() {
                 Ok(()) => {
                     st["Shrink"]["PagefileDisabled"] = json!(false);
                     done.push("pagefile back to automatic (returns at the next restart)".to_string());
@@ -453,7 +498,7 @@ pub fn restore_memory_files(rec: &mut Recorder, st: &mut Value, keep_hibernation
             },
             "pagefile-settings" => {
                 let settings: Vec<Value> = items(&st["Shrink"]["Before"]["PagefileSettings"]).into_iter().cloned().collect();
-                match Wmi::connect(CIMV2).and_then(|w| {
+                match { pagefile_privilege(); Wmi::connect(CIMV2) }.and_then(|w| {
                     for p in &settings {
                         w.create_instance("Win32_PageFileSetting", &[("Name", json!(text(&p["Name"]))), ("InitialSize", json!(int(&p["InitialSize"]))), ("MaximumSize", json!(int(&p["MaximumSize"])))])?;
                     }
@@ -753,6 +798,63 @@ pub fn show_or_queue(state: &str, title: &str, text_: &str, seconds: i64, button
     }
     show_popup(text_, title, seconds, buttons);
     "shown"
+}
+
+/// The session at the computer's own screen, when somebody is signed in there.
+fn console_session_with_a_person() -> Option<u32> {
+    use windows::Win32::System::RemoteDesktop::{WTSFreeMemory, WTSGetActiveConsoleSessionId, WTSQuerySessionInformationW, WTSUserName, WTS_CURRENT_SERVER_HANDLE};
+    unsafe {
+        let id = WTSGetActiveConsoleSessionId();
+        if id == 0xFFFF_FFFF {
+            return None;
+        }
+        let mut buf = windows::core::PWSTR::null();
+        let mut bytes: u32 = 0;
+        if WTSQuerySessionInformationW(Some(WTS_CURRENT_SERVER_HANDLE), id, WTSUserName, &mut buf, &mut bytes).is_err() || buf.is_null() {
+            return None;
+        }
+        let name = buf.to_string().unwrap_or_default();
+        WTSFreeMemory(buf.0 as *mut _);
+        (!name.is_empty()).then_some(id)
+    }
+}
+
+/// A message box on the signed-in person's own screen, sent from the resume
+/// (SYSTEM, session 0, no screen of its own). Waits for the answer: 1 = OK,
+/// 32000 = nobody answered in time. None when nobody is signed in or Windows
+/// would not show it.
+fn show_in_console_session(title: &str, text_: &str, seconds: i64, buttons: i64) -> Option<i64> {
+    use windows::Win32::System::RemoteDesktop::{WTSSendMessageW, WTS_CURRENT_SERVER_HANDLE};
+    use windows::Win32::UI::WindowsAndMessaging::{MESSAGEBOX_RESULT, MESSAGEBOX_STYLE};
+    let id = console_session_with_a_person()?;
+    let t: Vec<u16> = title.encode_utf16().collect();
+    let x: Vec<u16> = text_.encode_utf16().collect();
+    let mut answer = MESSAGEBOX_RESULT(0);
+    // MB_SETFOREGROUND | MB_TOPMOST, as show_popup
+    let style = MESSAGEBOX_STYLE(buttons as u32 | 0x00010000 | 0x00040000);
+    unsafe { WTSSendMessageW(Some(WTS_CURRENT_SERVER_HANDLE), id, windows::core::PCWSTR(t.as_ptr()), (t.len() * 2) as u32, windows::core::PCWSTR(x.as_ptr()), (x.len() * 2) as u32, style, seconds.max(1) as u32, &mut answer, true) }.ok()?;
+    Some(answer.0 as i64)
+}
+
+/// A stop's notice, from a resume with no screen (the G16, 2026-12-06: the
+/// person had signed in before the resume finished, RunOnce had already run
+/// for that sign-in, and the stop was never shown). It is queued for the next
+/// sign-in as before, and then also shown now to whoever is signed in. The
+/// queue is emptied only when that person has answered it.
+pub fn show_or_queue_stop(state: &str, title: &str, text_: &str, seconds: i64, buttons: i64) -> &'static str {
+    if !truthy(&live_resume_context()["Unattended"]) {
+        show_popup(text_, title, seconds, buttons);
+        return "shown";
+    }
+    set_notice(state, title, text_, buttons);
+    match judge::notice_after_session(show_in_console_session(title, text_, seconds, buttons)) {
+        "shown" => {
+            clear_notice_runonce();
+            let _ = std::fs::remove_file(Path::new(state).join("notice.json"));
+            "shown-in-session"
+        }
+        _ => "queued",
+    }
 }
 
 /// Restart-Machine: in 15 s, with the reason on the screen.
