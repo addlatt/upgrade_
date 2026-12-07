@@ -38,7 +38,11 @@ ignores it; keep it true.
   `alternative` (a different program does the job), `web` (use it in the
   browser), `built-in` (the desktop already does it), `not-needed` (a
   driver, a maker's tool or a part of Windows: counted, not listed).
-  `Linux` names what to use; `Flathub` is its Flathub id, `Web` its address.
+  `Linux` names what to use; `Flathub` is its Flathub id, `Snap` its Snap
+  Store name (what Ubuntu's App Center installs; only a snap whose publisher
+  the store has verified), `Web` its address. settle-in shows the one link
+  the installed system can use: a snap where snapd is, Flathub where
+  Flatpak is, else `Web`.
   `settle-in` installs nothing (decided 2026-11-07, the owner).
 - `Source`: how we know. A kernel commit, the driver's supported-hardware
   list, a distribution's release notes, or a machine capture in
@@ -59,9 +63,10 @@ above, a pattern that is not a regular expression, an id that is not
 `Verified` date that is not a date. A wrong `ok` is not caught by any
 check; that is what the source is for.
 
-`programs.json`'s Flathub entries are checked against Flathub's own
-catalog by `data/tools/check-programs.py`, which sets `Verified` to the day
-Flathub listed the id and not as end-of-life, and clears it otherwise. Run
+`programs.json`'s Flathub ids and Snap names are checked against each
+store's own catalog by `data/tools/check-programs.py`, which sets `Verified`
+to the day every store the entry names listed it (Flathub: not end-of-life;
+the Snap Store: from a verified publisher), and clears it otherwise. Run
 it before a pull request that touches the table; never type the date. Its
 first run (2026-11-07) found `org.mozilla.Thunderbird` end-of-life on
 Flathub (now `org.mozilla.thunderbird_esr`).

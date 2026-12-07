@@ -281,6 +281,15 @@ Ubuntu support, alternative required" (this Linux's name) where it has not.
 Links per Linux: Ubuntu has no Flatpak, so Flathub links fail there ([log](log/2026-12.md#2026-12-06-later-the-g16-converted-ubuntu-beside-windows-and-the-owners-word-on-settle-in-r13-r18-r20-r28-r43-r47-v2-v8-v10-roadmap-items-27-and-28)).
 Proves: R28. Stands: see [STATUS.md](STATUS.md).
 
+## 29. A live driver report: what this computer runs, and how it is doing
+
+Next, one of the big ones (the owner, 2026-12-06): on the G16 nothing shows
+how NVIDIA's driver, the keyboard or the speakers are doing. A live scan in
+settle-in, any time from the menu: each device, the driver and firmware it
+runs, and whether that is the one the scan expected for this machine. Its
+captures feed the corpus (rule #5). Proves: R28, V2. Stands: see
+[STATUS.md](STATUS.md).
+
 ## Decisions owed
 
 The owner's open calls, one line each, naming what waits on them. When one

@@ -389,6 +389,43 @@ fn s<'a>(v: &'a Value, p: &str) -> &'a str {
     v.pointer(p).and_then(Value::as_str).unwrap_or("")
 }
 
+/// The disks of the person's WSL Linuxes (the owner, 2026-12-06: they are
+/// not offered in the pull, so say so plainly). Each WSL Linux keeps its files
+/// in one disk image, `ext4.vhdx`: under the Store package that installed it
+/// (`AppData/Local/Packages/<package>/LocalState`), or, for one installed by
+/// `wsl --install` since 2024, under `AppData/Local/wsl/<id>`. Docker's own
+/// disk is elsewhere and is not the person's. Only read, never a reason to
+/// refuse: a folder that cannot be listed adds nothing.
+pub fn wsl_disks(win: &Path, user: &str) -> Vec<Value> {
+    let local = win.join(user).join("AppData").join("Local");
+    let mut found: Vec<(String, PathBuf)> = Vec::new();
+    let dirs = |p: PathBuf| std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>();
+    for d in dirs(local.join("Packages")) {
+        let disk = d.join("LocalState").join("ext4.vhdx");
+        if disk.is_file() {
+            // CanonicalGroupLimited.Ubuntu24.04LTS_79rhkp1fndgsc: the name between the publisher and the id
+            let pkg = d.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let mid = pkg.rsplit_once('_').map_or(pkg.as_str(), |(a, _)| a);
+            let name = mid.split_once('.').map_or(mid, |(_, b)| b).to_string();
+            found.push((name, disk));
+        }
+    }
+    for d in dirs(local.join("wsl")) {
+        let disk = d.join("ext4.vhdx");
+        if disk.is_file() {
+            found.push((String::new(), disk));
+        }
+    }
+    found.sort_by(|a, b| a.1.cmp(&b.1));
+    found
+        .into_iter()
+        .map(|(name, disk)| {
+            let rel = disk.strip_prefix(win).map(|r| r.to_string_lossy().replace('/', "\\")).unwrap_or_default();
+            json!({ "name": name, "path": format!("C:\\{rel}"), "bytes": std::fs::metadata(&disk).map_or(0, |m| m.len()) })
+        })
+        .collect()
+}
+
 /// The plan: what is copied where, what is not and why, or every reason to
 /// refuse. Writes nothing.
 pub fn plan(f: &Facts, probe: &dyn Probe, raw: Option<&crate::ntfsread::Volume>) -> Value {
@@ -515,10 +552,11 @@ pub fn plan(f: &Facts, probe: &dyn Probe, raw: Option<&crate::ntfsread::Volume>)
     }
     // the browsers' bookmarks, read only (R20, decided 2026-11-07): never a reason to refuse
     let bookmarks = crate::bookmarks::user_dir(f.job).map(|u| crate::bookmarks::summary(&crate::bookmarks::find(&win, &u))).unwrap_or(json!([]));
+    let wsl = crate::bookmarks::user_dir(f.job).map(|u| wsl_disks(&win, &u)).unwrap_or_default();
     if !no.is_empty() {
-        return json!({ "result": "refused", "why": no, "folders": out, "bookmarks": bookmarks });
+        return json!({ "result": "refused", "why": no, "folders": out, "bookmarks": bookmarks, "wsl": wsl });
     }
-    json!({ "result": "plan", "folders": out, "bytes": total, "free": f.free, "bookmarks": bookmarks,
+    json!({ "result": "plan", "folders": out, "bytes": total, "free": f.free, "bookmarks": bookmarks, "wsl": wsl,
             "chosen": if all { "all" } else { "some" }, "only": f.only, "short": short, "margin": MARGIN, "already_home": f.already_home })
 }
 
@@ -687,6 +725,27 @@ mod tests {
 
     fn cloud_doc() -> HashMap<&'static str, Ntfs> {
         HashMap::from([("Users/Ann/Documents/cloud.docx", Ntfs { reparse_tag: Some(0x9000_601A), attrib: Some(0x0040_0020) })])
+    }
+
+    #[test]
+    fn finds_the_wsl_disks_and_nothing_else() {
+        // the G16 had a WSL Ubuntu (2026-12-06); both places WSL keeps a disk, and Docker's, which is not the person's
+        let w = std::env::temp_dir().join(format!("settle-in-wsl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&w);
+        let local = w.join("Users/Ann/AppData/Local");
+        for d in ["Packages/CanonicalGroupLimited.Ubuntu24.04LTS_79rhkp1fndgsc/LocalState", "Packages/Microsoft.WindowsCalculator_8wekyb3d8bbwe/LocalState", "wsl/{6c3a1b2e-0000-4000-8000-000000000001}", "Docker/wsl/disk"] {
+            std::fs::create_dir_all(local.join(d)).unwrap();
+        }
+        std::fs::write(local.join("Packages/CanonicalGroupLimited.Ubuntu24.04LTS_79rhkp1fndgsc/LocalState/ext4.vhdx"), vec![0u8; 3000]).unwrap();
+        std::fs::write(local.join("wsl/{6c3a1b2e-0000-4000-8000-000000000001}/ext4.vhdx"), vec![0u8; 10]).unwrap();
+        std::fs::write(local.join("Docker/wsl/disk/docker_data.vhdx"), b"x").unwrap();
+        let found = wsl_disks(&w, "Users/Ann");
+        assert_eq!(found, json!([
+            { "name": "Ubuntu24.04LTS", "path": "C:\\Users\\Ann\\AppData\\Local\\Packages\\CanonicalGroupLimited.Ubuntu24.04LTS_79rhkp1fndgsc\\LocalState\\ext4.vhdx", "bytes": 3000 },
+            { "name": "", "path": "C:\\Users\\Ann\\AppData\\Local\\wsl\\{6c3a1b2e-0000-4000-8000-000000000001}\\ext4.vhdx", "bytes": 10 },
+        ]).as_array().unwrap().clone());
+        assert!(wsl_disks(&w, "Users/Nobody").is_empty(), "no profile, nothing found, no error");
+        let _ = std::fs::remove_dir_all(&w);
     }
 
     #[test]

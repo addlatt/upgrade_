@@ -129,8 +129,13 @@ impl eframe::App for App {
                 for s in self.screen["sections"].as_array().cloned().unwrap_or_default() {
                     ui.add_space(10.0);
                     ui.label(egui::RichText::new(s["heading"].as_str().unwrap_or("")).strong().size(17.0));
-                    for l in s["lines"].as_array().cloned().unwrap_or_default() {
-                        ui.label(l.as_str().unwrap_or(""));
+                    // a section with a table (the programs, roadmap item 28) is drawn as one; its lines are the console's
+                    if s["table"].is_object() {
+                        table(ui, &s["table"]);
+                    } else {
+                        for l in s["lines"].as_array().cloned().unwrap_or_default() {
+                            ui.label(l.as_str().unwrap_or(""));
+                        }
                     }
                     if let Some(b) = s["button"].as_str() {
                         ui.add_space(4.0);
@@ -168,6 +173,60 @@ impl eframe::App for App {
                 }
             });
         });
+    }
+}
+
+/// The programs as a table (the owner, 2026-12-06: each program's state at a
+/// glance, a link where this Linux has a version). The words are the core's;
+/// this only lays them out. A link opens in the person's own browser.
+fn table(ui: &mut egui::Ui, t: &Value) {
+    let s = |v: &Value| v.as_str().unwrap_or("").to_string();
+    ui.add_space(4.0);
+    egui::Grid::new("programs-table").striped(true).num_columns(3).spacing([18.0, 8.0]).max_col_width(300.0).show(ui, |ui| {
+        for c in t["columns"].as_array().cloned().unwrap_or_default() {
+            ui.label(egui::RichText::new(s(&c)).strong());
+        }
+        ui.end_row();
+        for r in t["rows"].as_array().cloned().unwrap_or_default() {
+            ui.add(egui::Label::new(s(&r["program"])).wrap());
+            let state = s(&r["state"]);
+            let colour = if state.starts_with("Runs on") && !state.starts_with("Runs on Linux") {
+                Some(egui::Color32::from_rgb(40, 140, 60))
+            } else if state.contains("alternative required") {
+                Some(egui::Color32::from_rgb(190, 110, 20))
+            } else {
+                None
+            };
+            ui.vertical(|ui| {
+                let mut text = egui::RichText::new(state);
+                if let Some(c) = colour {
+                    text = text.color(c);
+                }
+                ui.add(egui::Label::new(text).wrap());
+                let note = s(&r["note"]);
+                if !note.is_empty() {
+                    ui.add(egui::Label::new(egui::RichText::new(note).weak().small()).wrap());
+                }
+            });
+            let url = s(&r["link"]);
+            if url.is_empty() {
+                ui.add(egui::Label::new(egui::RichText::new(s(&r["plain"])).weak()).wrap());
+            } else if ui.link(url.trim_start_matches("https://")).on_hover_text(&url).clicked() {
+                let _ = Command::new("xdg-open").arg(&url).spawn();
+            }
+            ui.end_row();
+        }
+    });
+    if t["fold"].is_object() {
+        ui.add_space(6.0);
+        egui::CollapsingHeader::new(s(&t["fold"]["title"])).id_salt("programs-unknown").show(ui, |ui| {
+            for l in t["fold"]["lines"].as_array().cloned().unwrap_or_default() {
+                ui.label(egui::RichText::new(s(&l)).weak());
+            }
+        });
+    }
+    for n in t["notes"].as_array().cloned().unwrap_or_default() {
+        ui.label(egui::RichText::new(s(&n)).weak());
     }
 }
 
