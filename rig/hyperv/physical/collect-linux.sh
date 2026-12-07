@@ -42,7 +42,7 @@ nmcli -t -f UUID,FILENAME connection show 2>/dev/null | while IFS=: read -r cu f
     printf '%s|%s|%s|%s|%s|%s\n' "$(basename "$f")" "$(nmcli -g 802-11-wireless.ssid connection show "$cu")" "$(nmcli -g 802-11-wireless.hidden connection show "$cu")" \
         "$(nmcli -g connection.autoconnect connection show "$cu")" "$(nmcli -g 802-11-wireless-security.key-mgmt connection show "$cu")" "$(stat -c %a "$f")" >> "$C/nm-parsed.txt"
 done
-journalctl -b -o short-monotonic --no-pager | grep -E 'Starting Wayland user session|Started plasma-kwin_wayland|pam_unix\(gdm-password:session\): session opened|Started org.gnome.Shell@(wayland|user)|sddm-helper exited|settle-in-window: ' > "$C/sessions.txt" 2>&1
+journalctl -b -o short-monotonic --no-pager | grep -E 'Starting Wayland user session|Started plasma-kwin_wayland|pam_unix\(gdm-password:session\): session opened|Started org.gnome.Shell@(wayland|user|ubuntu)|sddm-helper exited|settle-in-window: ' > "$C/sessions.txt" 2>&1
 nmcli -t -f NAME,UUID,TYPE,FILENAME connection show > "$C/nm-all.txt" 2>&1
 ls -la /var/lib/upgrade_ /var/lib/upgrade_/artifacts/credentials > "$C/handoff-ls.txt" 2>&1
 { date -u +%s; cat /sys/class/rtc/rtc0/since_epoch; timedatectl show 2>&1; tail -1 /etc/adjtime; } > "$C/clock.txt" 2>&1
@@ -64,17 +64,21 @@ if [ "$WANT_ESP" = 1 ]; then
 fi
 
 # --- the stick, read-only ---
-M=$(mktemp -d)
-if [ -e /dev/disk/by-label/UPGV0 ] && mount -o ro /dev/disk/by-label/UPGV0 "$M"; then
+# a desktop mounts the stick by itself when it is plugged in (the G16, 2026-12-06), and a
+# second mount of it is refused: read it where it already is, and unmount only our own
+M=$(mktemp -d); OWN=1
+AT=$( [ -e /dev/disk/by-label/UPGV0 ] && findmnt -no TARGET "$(readlink -f /dev/disk/by-label/UPGV0)" 2>/dev/null | head -1 )
+if [ -n "$AT" ]; then rmdir "$M"; M=$AT; OWN=0; fi
+if [ "$OWN" = 0 ] || { [ -e /dev/disk/by-label/UPGV0 ] && mount -o ro /dev/disk/by-label/UPGV0 "$M"; }; then
     (cd "$M" && find . -type f -printf '%s %TY-%Tm-%TdT%TH:%TM:%TS %p\n' | sort -k3) > "$O/stick-files.txt"
     ls -la "$M/upgrade_" > "$O/stick-upgrade-dir.txt"
     ls -la "$M/upgrade_/artifacts/credentials" > "$O/stick-credentials-dir.txt" 2>&1
     for f in KIT-MANIFEST.txt SHA256SUMS release.json machine-capture.json stick.json; do cp "$M/$f" "$O/stick/" 2>/dev/null; done
     cp "$M/EFI/BOOT/grubenv" "$M/EFI/BOOT/grub.cfg" "$O/stick/EFI/BOOT/" 2>/dev/null
     (cd "$M" && tar --exclude=upgrade_/LiveOS --exclude=upgrade_/settle-in --exclude=upgrade_/boot-chain -cf - upgrade_) | tar -C "$O/stick" -xf -
-    umount "$M"
+    [ "$OWN" = 1 ] && umount "$M"
 else echo "the stick UPGV0 is not in, or could not be read" > "$O/stick-not-read.txt"; fi
-rmdir "$M" 2>/dev/null
+[ "$OWN" = 1 ] && rmdir "$M" 2>/dev/null
 
 (cd "$O" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + > SHA256SUMS)
 chown -R "$U": "/home/$U/upgrade-evidence"

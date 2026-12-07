@@ -273,6 +273,14 @@ or a plain refusal that names it. The scanner's words: done 2026-12-04.
 Proves: R18, V4. Waits on: reports from more machines. Stands: see
 [STATUS.md](STATUS.md).
 
+## 28. The programs screen as a table, with links for this Linux
+
+The owner, 2026-12-06: the "your programs" screen is hard to read. A table,
+one row per program: a download link where this Linux has a version, "no
+Ubuntu support, alternative required" (this Linux's name) where it has not.
+Links per Linux: Ubuntu has no Flatpak, so Flathub links fail there ([log](log/2026-12.md#2026-12-06-later-the-g16-converted-ubuntu-beside-windows-and-the-owners-word-on-settle-in-r13-r18-r20-r28-r43-r47-v2-v8-v10-roadmap-items-27-and-28)).
+Proves: R28. Stands: see [STATUS.md](STATUS.md).
+
 ## Decisions owed
 
 The owner's open calls, one line each, naming what waits on them. When one
@@ -318,3 +326,5 @@ is decided, the dated line goes in its home and the item here is removed.
   the window "must reopen after the restart"; since item 20 only the
   developer's Verify flow does, and Convert leaves it to the prologue.
   Reopen Convert too, or amend the decision (R31, V12).
+- WSL files (the owner, 2026-12-06): they sit in a disk image outside the
+  six folders. Offer them in the pull, or say plainly they stay behind.
