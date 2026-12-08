@@ -23,8 +23,8 @@ come back it's a working Linux machine, already on your Wi-Fi.
 > [!IMPORTANT]
 > **Pre-alpha. Feel free to try it at your own risk.** It's probably smart to
 > back up anything you absolutely cannot lose. Every step has run on one
-> real laptop, for Fedora and for Ubuntu. One machine is not proof for
-> yours. Nothing is signed, and there is no download yet: you build the kit
+> real laptop, for Fedora and for Ubuntu, and a second laptop has converted
+> to Ubuntu with Windows kept. Two machines are not proof for yours. Nothing is signed, and there is no download yet: you build the kit
 > from this source. Every step, failures included: [docs/STATUS.md](docs/STATUS.md).
 
 ---
@@ -68,7 +68,7 @@ flowchart LR
 |---|---|---|
 | **`evaluate`** | Windows, read-only | Looks the machine over and asks what you want. Grabs the stuff only Windows knows (where your folders are, the BitLocker key and so on), writes the stick, and says no to anything it can't do safely. |
 | **`upgrade_`** | Windows → Linux | Does the actual move. Normally it shrinks Windows and puts Linux next to it. It only erases the disk if you ask it to. |
-| **`settle-in`** | Linux | Makes sure the hardware works, sets up Wi-Fi and the clock, then gets out of your way. If you kept Windows, it copies your files and browser bookmarks over from the Windows side, and can later delete Windows to give Linux the whole disk. |
+| **`settle-in`** | Linux | Makes sure the hardware works, sets up Wi-Fi and the clock, then gets out of your way. If you kept Windows, it copies your files and browser bookmarks over from the Windows side, and can later delete Windows to give Linux the whole disk. It lists the programs you had on Windows, with the Linux version of each and where to get it. |
 
 > [!NOTE]
 > **Right now it only works from Windows.** Nothing about the idea (look,
@@ -104,9 +104,14 @@ done every step for real, for Fedora and for Ubuntu: one click on Windows, nobod
 at the keyboard, a Linux desktop at the end with the clock set and Wi-Fi joined.
 It has erased the disk, kept Windows beside Linux, copied files over, deleted
 Windows to give Linux the whole disk, and gone back to a fresh Windows. Runs
-failed on the way; every one is in the record. Not shown yet: a second machine, a
-healthy drive, files that live only in OneDrive. One machine is one data point,
-not proof. Every step, with the test row behind each bar:
+failed on the way; every one is in the record.
+
+A second laptop converted on 2026-12-06: an ASUS ROG Zephyrus G16 with a
+healthy drive, BitLocker on and an NVIDIA card, from its owner's own click in
+the window to Ubuntu beside Windows in about an hour. Wi-Fi, the speakers and
+NVIDIA's driver worked, the chosen files came over, and the files that live
+only in OneDrive stayed in OneDrive. Not shown yet on it: Fedora, deleting
+Windows, the way back. Two machines are two data points, not proof. Every step, with the test row behind each bar:
 [docs/STATUS.md](docs/STATUS.md). The story, run by run: [docs/log/](docs/log/).
 
 ---
@@ -229,8 +234,8 @@ on purpose. The hardware list only gets good when lots of people add to it,
 and it's what makes every future report better.
 
 **The best thing you can do right now: run the scanner on your machine and
-send the report.** Apart from the Aspire, every "no" has only ever been
-tested with made-up machines.
+send the report.** Apart from the Aspire and the G16, every "no" has only
+ever been tested with made-up machines.
 
 ## Licence
 
