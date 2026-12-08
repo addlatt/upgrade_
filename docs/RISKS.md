@@ -946,8 +946,9 @@ keys only, the own entry removed, the window in front. Lines 18 and 19 (run
 10, GNOME) fail on Wi-Fi only (R35). Rig passes from line 4 on. Findings not
 fixed: the old-entry button was never offered on real firmware (nothing named
 Windows was left), a stale "upgrade_ go back to Windows" entry nothing
-removes, the window opening again at the second sign-in (not decided). Owed:
-GNOME's physical pass, a non-Fedora distribution, an older glibc baseline
+removes, the window opening again at the second sign-in (not decided). Ubuntu 26.04.1 GNOME
+on the G16 passed (`settle-in-first-start.csv` line 22, 2026-12-06,
+[log](log/2026-12.md#2026-12-06-later-the-g16-converted-ubuntu-beside-windows-and-the-owners-word-on-settle-in-r13-r18-r20-r28-r43-r47-v2-v8-v10-roadmap-items-27-and-28)). Owed: an older glibc baseline
 ([log](log/2026-10.md#2026-10-04-settle-ins-first-physical-pass-run-11-r28-v10)).
 
 ## R29: The Microsoft third-party UEFI CA is off on Secured-core PCs · high · planned

@@ -456,13 +456,14 @@ carried SSH. Residue the rig cannot close: Hyper-V's hardware clock
 already holds UTC, so the correction itself is proven only on bare metal;
 real Wi-Fi; a real firmware's boot entries; a non-Fedora distribution.
 
-**Where it stands.** `[####]` held-on-machine, one machine, Fedora only.
+**Where it stands.** `[####]` held-on-machine, Fedora and Ubuntu. The G16,
+Ubuntu 26.04.1 GNOME beside Windows (`settle-in-first-start.csv` line 22,
+`pass`, 2026-12-06, [log](log/2026-12.md#2026-12-06-later-the-g16-converted-ubuntu-beside-windows-and-the-owners-word-on-settle-in-r13-r18-r20-r28-r43-r47-v2-v8-v10-roadmap-items-27-and-28)).
 The Aspire's run 11: the clock corrected, Wi-Fi connected by itself, SSH
 carried, KDE (`settle-in-first-start.csv` line 20, `pass`, 2026-10-04;
 lines 18 and 19 are run 10's `fail`, R35). The rig holds KDE, GNOME and
-the console (latest line 17, `pass`, 2026-10-04). Owed: a non-Fedora
-distribution as a row here (settle-in has run on Ubuntu on the Aspire in
-the one click runs), the old-entry button on real firmware
+the console (latest line 17, `pass`, 2026-10-04). Owed: the old-entry
+button on real firmware
 ([log](log/2026-10.md#2026-10-04-the-aspires-run-11-passed-the-first-clean-conversion-v9-v10-r27-r35)).
 
 ## V11: The way back to Windows · RISKS R30 · held-on-machine

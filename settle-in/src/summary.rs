@@ -53,7 +53,7 @@ pub fn build(root: &str, report: &Value, job: &Value) -> Value {
         "windows_erased": windows_erased(root),
         // "you had these; here is the Linux version" (decided 2026-11-07, the
         // owner): the person's own program names on their own machine, no secret
-        "programs": crate::programs::list(job),
+        "programs": crate::programs::list(job, root),
     })
 }
 
@@ -155,7 +155,12 @@ pub fn sections(s: &Value) -> Value {
     }
     // --- the programs (2026-11-07; words are a draft for the owner): not for a job from before the inventory
     if s.pointer("/programs/result").and_then(Value::as_str).is_some_and(|r| r != "not-in-job") {
-        out.push(json!({ "heading": "Your programs", "lines": crate::programs::lines(&s["programs"]) }));
+        // the lines for the text console; the window draws the table (the owner, 2026-12-06: roadmap item 28)
+        let mut sec = json!({ "heading": "Your programs", "lines": crate::programs::lines(&s["programs"]) });
+        if let Some(t) = crate::programs::table_of(&s["programs"]) {
+            sec["table"] = t;
+        }
+        out.push(sec);
     }
     // --- the old boot entry (approved 2026-09-27): only when offered
     let b = &s["old_boot_entry"];
@@ -269,6 +274,12 @@ pub fn pull_words(p: &Value) -> Value {
             let cloud: u64 = p["folders"].as_array().into_iter().flatten().map(|f| f["in_onedrive"].as_u64().unwrap_or(0)).sum();
             if cloud > 0 {
                 l.push(format!("{} files live only in OneDrive, not on this computer; they stay there (onedrive.live.com).", cloud));
+            }
+            // the owner, 2026-12-06: a WSL Linux's files are not offered, so say so plainly
+            for w in p["wsl"].as_array().cloned().unwrap_or_default() {
+                let which = w["name"].as_str().filter(|n| !n.is_empty()).map(|n| format!("Your WSL Linux \"{n}\"")).unwrap_or_else(|| "A WSL Linux".to_string());
+                l.push(format!("{which} ({}) stays inside Windows and is not copied: its files are in one disk image, {}. To bring them, copy them into Documents from that Linux in Windows first.",
+                    gb(&w["bytes"]), w["path"].as_str().unwrap_or("")));
             }
             if skipped > 0 {
                 l.push(format!("{} things are not copied: links to other places, Windows' own system files and folder settings. The list is below.", skipped));
@@ -426,6 +437,16 @@ The old Windows startup entry
         s["files"]["result"] = json!("stopped");
         s["files"]["why"] = json!("this Linux's drive is full");
         assert!(text(&sections(&s)).contains("Stopped: this Linux's drive is full. Nothing already copied is lost"));
+    }
+
+    #[test]
+    fn the_plan_says_a_wsl_linux_stays_behind() {
+        let p = json!({ "result": "plan", "bytes": 4u64, "folders": [{ "name": "Documents", "files": 1, "bytes": 4u64, "to": "/home/ann/Documents", "not_copied": [], "in_onedrive": 0 }],
+            "wsl": [{ "name": "Ubuntu24.04LTS", "path": "C:\\Users\\Ann\\AppData\\Local\\Packages\\X\\LocalState\\ext4.vhdx", "bytes": 4_200_000_000u64 }, { "name": "", "path": "C:\\w\\ext4.vhdx", "bytes": 0 }] });
+        let w = pull_words(&p);
+        let t: Vec<&str> = w["notes"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+        assert!(t.iter().any(|l| l.starts_with("Your WSL Linux \"Ubuntu24.04LTS\" (4.2 GB) stays inside Windows and is not copied: its files are in one disk image, C:\\Users\\Ann\\")), "{t:#?}");
+        assert!(t.iter().any(|l| l.starts_with("A WSL Linux (")), "{t:#?}");
     }
 
     #[test]

@@ -142,7 +142,8 @@ for i, l in enumerate(jl):
         starts += 1
         nxt = jl[i + 1:]
         end = next((k for k, x in enumerate(nxt) if re.search(start_re, x)), len(nxt))
-        if not any(re.search(r"Started plasma-kwin_wayland|Started org\.gnome\.Shell@(wayland|user)", x) for x in nxt[:end]): hung += 1
+        # Ubuntu 26.04 names the signed-in shell org.gnome.Shell@ubuntu (the G16, 2026-12-06); @gdm is the login screen
+        if not any(re.search(r"Started plasma-kwin_wayland|Started org\.gnome\.Shell@(wayland|user|ubuntu)", x) for x in nxt[:end]): hung += 1
 # --- the window: shown in the first desktop sign-in?
 chose = o.get("cutover", {}).get("install", {}).get("start_at") or (load(D / "job.json") or {}).get("intent", {}).get("start_at")
 first = next((i for i, l in enumerate(jl) if re.search(start_re, l)), None)
