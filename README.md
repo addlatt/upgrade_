@@ -107,8 +107,9 @@ The full design is in [docs/architecture.md](docs/architecture.md).
   the end with the clock set and Wi-Fi joined. It has erased the disk, kept
   Windows beside Linux, copied files over, deleted Windows to give Linux the
   whole disk, and gone back to a fresh Windows.
-- **ASUS ROG Zephyrus G16** (a healthy drive, BitLocker and Secure Boot on): Ubuntu beside Windows, files copied over, then Windows deleted to give
-  Linux the whole disk. It is the machine this project is now written on.
+- **ASUS ROG Zephyrus G16** (a healthy drive, BitLocker and Secure Boot on):
+  Ubuntu beside Windows, files copied over, then Windows deleted to give Linux
+  the whole disk. It is the machine this project is now written on.
 
 Runs failed on the way; every one is in the record. Not shown yet: Fedora on a
 healthy drive, a third maker's laptop, files that live only in OneDrive. Two
