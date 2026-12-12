@@ -280,6 +280,10 @@ pub fn precheck(o: &Value, s: &OnStick) -> Vec<String> {
         windows,
         rolled_back: s.rolled_back,
         reclaimed: s.reclaimed,
+        labels: vec![],
+        // the person's choice among the other partitions, as the order recorded it; an order
+        // from before the choice (2026-12-12) has none, and is held to the recommendation
+        delete_also: chosen_others(&o["plan"]),
     };
     let p = reclaim::plan(&f);
     if p["result"] != "plan" {
@@ -288,6 +292,13 @@ pub fn precheck(o: &Value, s: &OnStick) -> Vec<String> {
         no.push("the plan made again on the stick is not the plan that was agreed to".into());
     }
     no
+}
+
+/// The other partitions a plan deletes with Windows: the person's choice,
+/// read back from the plan's `others`. None when the plan has no `others`.
+pub fn chosen_others(plan: &Value) -> Option<Vec<u32>> {
+    let others = plan.get("others")?.as_array()?;
+    Some(others.iter().filter(|x| x["delete"] == json!(true)).filter_map(|x| x["number"].as_u64().map(|n| n as u32)).collect())
 }
 
 /// Two alternating files in a folder on the stick, each with its sequence
@@ -618,6 +629,17 @@ pub fn files_line(pull: &Value) -> &'static str {
 /// owed). Pure. The plan names the folders that are lost.
 pub fn words(plan: &Value) -> Value {
     let gb = |b: &Value| b.as_u64().unwrap_or(0) as f64 / 1e9;
+    let others: Vec<Value> = plan["others"].as_array().into_iter().flatten().map(|x| {
+        let kind = match x["type"].as_str().unwrap_or("") {
+            reclaim::MSR => "Windows' reserved space",
+            reclaim::WINRE => "A recovery partition",
+            reclaim::MSDATA => "A Windows data partition",
+            _ => "A partition",
+        };
+        let name = match x["label"].as_str() { Some(l) if !l.is_empty() => format!("{} (\"{}\")", kind, l), _ => kind.to_string() };
+        let rec = if x["recommended"] == "delete" { "Recommended: delete it." } else { "Recommended: keep it." };
+        json!({ "number": x["number"], "delete": x["delete"], "line": format!("{}, {:.1} GB: {} {}", name, gb(&x["bytes"]), x["why"].as_str().unwrap_or(""), rec) })
+    }).collect();
     let folders: Vec<String> = plan["folders_lost"].as_array().into_iter().flatten()
         .map(|f| format!("{}: {} files, {:.1} GB", f["name"].as_str().unwrap_or("?"), f["files"].as_u64().unwrap_or(0), gb(&f["bytes"])))
         .collect();
@@ -636,6 +658,11 @@ pub fn words(plan: &Value) -> Value {
             "heading": format!("Linux gets {:.0} GB more room.", gb(&plan["deleted_bytes"])),
             "folders_heading": "These Windows folders, and everything else on Windows, will be deleted:",
             "folders": folders,
+            // every other partition is the person's choice, with a recommendation (decided 2026-12-12, the owner)
+            "others_heading": "Other partitions on this disk. A ticked one is deleted with Windows, and its space goes to Linux too:",
+            "others": others,
+            "others_again": "Check again with these choices",
+            "others_note": "Your choice has changed. Check again, so the next page shows exactly what will be deleted.",
             // every screen after the data-loss sentence says so (CLAUDE.md rule #1, RISKS R23)
             "data_loss": if plan["data_loss_accepted"] == true { json!([
                 "DATA LOSS ACCEPTED",
@@ -737,7 +764,7 @@ pub mod live {
 
     /// The plan, with the Windows partition mounted read-only by us
     /// (ntfs-3g) for as long as it is read, then unmounted.
-    fn checked_plan(root: &str) -> (Value, Value) {
+    fn checked_plan(root: &str, delete_also: Option<Vec<u32>>) -> (Value, Value) {
         let r = root.trim_end_matches('/');
         let refused = |why: String| (json!({ "result": "refused", "why": [why] }), Value::Null);
         let outcome = crate::read_json(&format!("{}/{}/outcome.json", r, crate::HANDOFF)).unwrap_or(Value::Null);
@@ -751,7 +778,7 @@ pub mod live {
         let mp = format!("{}{}", r, rel);
         let Some(dev) = crate::reclaim::live::windows_device(r, &disk, &table, &outcome) else {
             // the plan names why (the recorded partition is not on the disk)
-            return crate::reclaim::live::plan_with(root, None);
+            return crate::reclaim::live::plan_with(root, None, delete_also);
         };
         let _ = std::fs::create_dir_all(&mp);
         // A fresh Windows 11 keeps its drive encrypted with BitLocker but unlocked, the key on
@@ -798,7 +825,7 @@ pub mod live {
             close(mapped);
             return refused(format!("Windows' drive could not be opened read-only ({}). If it is open in the file manager, close it there and try again. Nothing is deleted unseen", e));
         }
-        let out = crate::reclaim::live::plan_with(root, Some(rel));
+        let out = crate::reclaim::live::plan_with(root, Some(rel), delete_also);
         let _ = run("umount", &[&mp]);
         close(mapped);
         out
@@ -806,11 +833,11 @@ pub mod live {
 
     /// `settle-in reclaim check` (root): the plan with Windows read, read-only,
     /// and the words for it. Writes nothing.
-    pub fn check(root: &str) -> Value {
+    pub fn check(root: &str, delete_also: Option<Vec<u32>>) -> Value {
         if root == "/" && !is_root() {
             return json!({ "result": "refused", "why": ["this needs administrator rights (run it through pkexec)"] });
         }
-        let (mut p, _) = checked_plan(root);
+        let (mut p, _) = checked_plan(root, delete_also);
         if p["result"] == "plan" && on_battery(root.trim_end_matches('/')) {
             p = json!({ "result": "refused", "why": ["the computer is running on its battery: plug in the charger first, and leave it in"] });
         }
@@ -833,7 +860,7 @@ pub mod live {
     /// `settle-in reclaim arm --typed S` (root, through pkexec), inside the
     /// window's last click. Writes only to the stick and the firmware's
     /// one-time start; the window restarts the computer straight after.
-    pub fn arm(root: &str, typed: &str, now_utc: &str) -> Value {
+    pub fn arm(root: &str, typed: &str, delete_also: Option<Vec<u32>>, now_utc: &str) -> Value {
         let r = root.trim_end_matches('/');
         let refuse = |why: Vec<String>| json!({ "result": "refused", "why": why, "computer_changed": false });
         if root == "/" && !is_root() {
@@ -845,7 +872,7 @@ pub mod live {
         if on_battery(r) {
             return refuse(vec!["the computer is running on its battery: plug in the charger first, and leave it in".into()]);
         }
-        let (plan, facts) = checked_plan(root);
+        let (plan, facts) = checked_plan(root, delete_also);
         if plan["result"] != "plan" {
             return refuse(plan["why"].as_array().into_iter().flatten().filter_map(|w| w.as_str().map(str::to_string)).collect());
         }
@@ -1609,7 +1636,8 @@ mod tests {
     fn order_for(t: &Table, win_bytes: u64) -> Value {
         let (job, out) = (job(), outcome(win_bytes));
         let f = reclaim::Facts { job: &job, outcome: &out, table: Ok(t.clone()), root_number: Some(5), boot_number: Some(4),
-            other_disks_in_use: vec![], windows: Ok(reclaim::WindowsRead { has_system32: true, users: vec!["Sam".into()] }), rolled_back: false, reclaimed: false };
+            other_disks_in_use: vec![], windows: Ok(reclaim::WindowsRead { has_system32: true, users: vec!["Sam".into()] }), rolled_back: false, reclaimed: false,
+            labels: vec![], delete_also: None };
         let p = reclaim::plan(&f);
         let facts = json!({ "table": table_json(t), "root_number": 5, "boot_number": 4, "windows": { "has_system32": true, "users": ["Sam"] }, "job": job, "outcome": out });
         order("j1", reclaim::SENTENCE, &p, &facts, &json!({ "entry": "Boot0007", "boot_next": "0007" }), "2026-11-06T00:00:00Z")
@@ -1994,6 +2022,11 @@ mod tests {
         assert!(w["ready"]["lines"][0].as_str().unwrap().contains("no turning back"));
         assert_eq!(w["what"]["heading"], "Linux gets 120 GB more room.");
         assert!(w["what"]["data_loss"].is_null());
+        let p2 = json!({ "deleted_bytes": 1u64, "folders_lost": [], "others": [
+            { "number": 7, "type": reclaim::MSDATA, "bytes": 28_000_000_000u64, "label": "RESTORE", "recommended": "delete", "why": "marked as the computer maker's own partition.", "delete": true } ] });
+        let o = &words(&p2)["what"]["others"][0];
+        assert_eq!(o["line"], "A Windows data partition (\"RESTORE\"), 28.0 GB: marked as the computer maker's own partition. Recommended: delete it.");
+        assert_eq!((o["number"].clone(), o["delete"].clone()), (json!(7), json!(true)));
         assert!(w["intro"]["lines"][1].as_str().unwrap().ends_with("Your files were not copied into Linux."));
     }
 
