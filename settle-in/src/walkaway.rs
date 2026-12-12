@@ -653,7 +653,8 @@ pub fn words(plan: &Value) -> Value {
             "lines": [
                 "Plug in a USB stick of 16 GB or more. Everything on it will be deleted.",
                 "Use a name-brand stick (for example SanDisk, Kingston or Samsung). Some no-name sticks cannot start a computer.",
-                "Only a USB stick can be chosen. This computer's own drives, USB hard drives and the upgrade_ stick are never offered.",
+                "Only a USB stick can be chosen. This computer's own drives and USB hard drives are never offered.",
+                "The upgrade_ stick can be used too, once this computer no longer needs it: everything on it is erased, the Linux installer too, and it becomes the Windows installer.",
             ],
         },
         "consent": {

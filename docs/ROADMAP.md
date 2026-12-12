@@ -73,7 +73,7 @@ on). Stands: see [STATUS.md](STATUS.md).
 data-loss path, the rollback's pointer to Linux (the "Cancel a
 conversion in progress" button left 2026-11-02, the owner); Verify and
 Probe behind `--developer`. Owed: a row past the arm, what Convert shows
-after the restart (decision owed below), the owner's approval of its words.
+after the restart (decision owed below), the owner's approval of the screens rewritten 2026-12-12.
 Proves: V12, R31. Stands: see [STATUS.md](STATUS.md).
 
 ## 5. More brands
@@ -303,10 +303,9 @@ is decided, the dated line goes in its home and the item here is removed.
 - R8's closing clause named a download step, and R4's a clean-slate stick
   gate; both left the code on 2026-11-26. Close them, or what replaces each.
 - R12's "What" still describes imaging a disk, a design that is gone; the wording.
-- The words shown to people are drafts awaiting approval: the erase
-  launcher's "If you change your mind later", `UPGRADE.exe`'s screens (R31),
-  the go-back screen, its Wi-Fi sentence, the SSH line, "Your programs" (R30, R33),
-  the picker's and the download's (R31, R44).
+- Words still drafts (the rest approved 2026-12-12, R31): six screens
+  rewritten that day (R33, R41, R44), the reclaim move's screen (held for
+  a website), and Verify and Probe.
 - The pull: a folder changed in Windows since `evaluate` is refused for good (R8); the stick's key kept (R13).
 - Whether a wimlib-made `install.swm` split installs cleanly with Secure
   Boot on (R30).

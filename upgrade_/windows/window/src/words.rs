@@ -126,14 +126,19 @@ pub const SPLIT_SHORT_B: &str = "GB of room. The converter tries to make more. I
 // a heading says which of the two is happening, from the set-up to the restart.
 pub const CONVERT_HEADING: &str = "Install Linux beside Windows";
 pub const ERASE_HEADING: &str = "Erase this computer and install Linux";
-pub const CONVERT_LEAD: &str = "Windows is kept. This changes the internal drive: it may run Windows' own disk check (with a restart), it shrinks the Windows partition to make room, and it restarts into the Linux installer from this stick. Windows is kept and stays bootable from the boot menu until you choose to reclaim it later, in Linux.";
+pub const CONVERT_LEAD: &str = "Windows stays on this computer, with everything in it. To make room for Linux, Windows is made smaller, and Linux is installed in the space beside it. You can still start Windows from the computer's startup menu, until you choose, later and from Linux, to delete it and give its space to Linux.";
 pub const CONVERT_ORDER: [&str; 6] = [
     "It looks at this computer (nothing is changed).",
     "You choose what the computer shows when it starts, and the password for your Linux account.",
-    "It writes the plan for this computer and the instructions for Linux. It refuses on a RED scan, legacy BIOS, an unknown BitLocker state or an unmapped locale.",
+    "It makes the plan for this computer. If anything on this computer would make the install unsafe, it stops here and says why.",
     "It asks you to type CONVERT.",
-    "The prologue: it re-checks the plan against this computer, runs the disk check if Windows flagged C: (restart), re-measures the room, shrinks C:, pauses BitLocker for one restart, sets up the one-time restart onto the stick and restarts.",
-    "Every refusal happens before anything is changed. A restart in the middle is normal: leave the stick in and walk away, it continues by itself before anyone signs in. If it stops, a window says so at your next sign-in.",
+    "It makes room for Linux: it checks the plan against this computer once more, runs Windows' own disk check if Windows asks for one (with a restart), makes Windows smaller, pauses BitLocker for one restart, and restarts into the Linux installer on this stick.",
+    "Everything that could stop it is checked before anything is changed. A restart in the middle is normal: leave the stick in and walk away, it continues by itself before anyone signs in. If it stops, a window says so at your next sign-in.",
+];
+// the time it takes (the G16, 2026-12-06: about an hour from the word to the desktop, the
+// shrink alone 45 minutes with only Windows on screen; draft words, the owner's approval owed)
+pub const CONVERT_TIME: [&str; 1] = [
+    "This takes about an hour, sometimes more. For most of it the screen shows only Windows, or goes dark, and looks as if nothing is happening. That is normal: leave the computer alone, and do not switch it off.",
 ];
 pub const CONVERT_WIFI: &str = "Your saved Wi-Fi networks and their passwords are copied onto this stick, so Linux can connect to them on its own. They are removed from the stick at the end of the install and from Linux once it has set them up.";
 // item 16 (R33): the programs keep an idle computer awake; a closed lid and a flat battery they cannot stop (draft words, the owner's approval owed)
@@ -176,11 +181,11 @@ pub const CONVERT_STEPS: [&str; 5] = [
     "Look at this computer",
     "Write the plan for this computer and the instructions for Linux",
     "Your decision",
-    "The prologue: the disk check, the shrink, the one-time restart",
+    "Making room: the disk check, making Windows smaller, the restart",
 ];
 pub const CONVERT_RUNNING_HEADING: &str = "Getting ready to install Linux beside Windows";
 pub const ERASE_RUNNING_HEADING: &str = "Getting ready to erase this computer and install Linux";
-pub const CONVERT_RUNNING_PROLOGUE: &str = "The prologue is running. It stops by itself if anything is not as it should be, and nothing is changed until it says so. The window cannot be closed now.";
+pub const CONVERT_RUNNING_PROLOGUE: &str = "Getting this computer ready. It stops by itself if anything is not as it should be, and nothing is changed until it says so. The window cannot be closed now.";
 
 pub const SIGN_IN_HEADING: &str = "Your Linux sign-in";
 pub const SIGN_IN_USER: &str = "user";
@@ -188,8 +193,8 @@ pub const SIGN_IN_PASSWORD: &str = "password: the one you just chose";
 pub const DECIDE_HEADING: &str = "Your decision";
 pub const ERASE_DECIDE_HEADING: &str = "Your decision: erase this computer";
 pub const DECIDE_LINES: [&str; 3] = [
-    "This will change the internal disk of this computer: Windows' disk check may run (with a restart), the Windows partition will be shrunk, and Linux will be installed beside it. Windows stays bootable from the boot menu until you reclaim it later. If the disk check runs it may be slow: do not switch the computer off while it runs. If Windows has an update waiting to finish, the computer restarts first to let it finish, then carries on by itself.",
-    "If Windows' restore points are what stops the partition shrinking, they will be deleted. Restore points are Windows' own undo history for system changes, not your files, and deleting them cannot be undone. The same goes for Windows' change journal, its running list of which files changed recently: if it is what stops the shrinking, it is deleted and started again empty. Your files are not touched, but search and sync programs will look through them again afterwards.",
+    "This will change this computer's drive: Windows' disk check may run (with a restart), Windows will be made smaller, and Linux will be installed beside it. Windows can still be started from the computer's startup menu until you give its space to Linux later. If the disk check runs it may be slow: do not switch the computer off while it runs. If Windows has an update waiting to finish, the computer restarts first to let it finish, then carries on by itself.",
+    "If Windows' restore points are what stops Windows being made smaller, they will be deleted. Restore points are Windows' own undo history for system changes, not your files, and deleting them cannot be undone. The same goes for Windows' change journal, its running list of which files changed recently: if it is what stops it, it is deleted and started again empty. Your files are not touched, but search and sync programs will look through them again afterwards.",
     "Nothing else is deleted before Linux is installed. Your files stay on the Windows side. Once Linux has started, it can copy them into your folders there.",
 ];
 pub const DECIDE_TYPE: &str = "Type CONVERT (in capitals) to continue. Anything else stops.";
@@ -228,7 +233,7 @@ pub const ERASE_STEPS: [&str; 5] = [
     "Look at this computer",
     "Write the plan for this computer: it names every drive that will be erased",
     "Your decision",
-    "The prologue: the one-time restart into the installer",
+    "The restart into the installer",
 ];
 pub const ERASE_DECIDE_LINES: [&str; 2] = [
     "This is the last moment to stop. When you click the button below, the computer restarts and the drives are erased. There is no countdown and no turning back after this click. Leave the USB stick in.",
@@ -269,7 +274,7 @@ pub const PICKING_HEADING: &str = "Looking at this computer";
 pub const PICKING_LINE: &str = "Checking which Linux this computer can start. Nothing is changed. This takes a minute or two.";
 pub const PICK_HEADING: &str = "Choose your Linux";
 pub const PICK_LEAD: &str = "This window downloads the one you choose onto this USB stick, checks every byte of it, and then shows the next step. Nothing on this computer changes while it downloads.";
-pub const PICK_SIZE: &str = "The download is about 4 GB. On a fast connection that takes about 10 minutes; on a slow one, longer. Leave the stick in.";
+pub const PICK_SIZE: &str = "The download is large: several gigabytes, and the next screen shows its exact size. On a fast connection it takes 10 to 20 minutes; on a slow one, longer. Leave the stick in.";
 pub const PICK_CANNOT: &str = "This computer cannot use it:";
 pub const PICK_UNKNOWN: &str = "The check could not tell whether this computer can start it, so it is not offered.";
 pub const PICK_NONE_HEADING: &str = "This computer cannot start the Linux this stick can fetch";

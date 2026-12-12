@@ -1203,7 +1203,7 @@ impl eframe::App for App {
                             self.setup.erase.clear();
                         }
                         ui.add_space(8.0);
-                        let (lead, order, after): (&str, &[&str], &[&str]) = if self.flow == Flow::Erase { (words::ERASE_LEAD, &words::ERASE_ORDER, &words::ERASE_AFTER) } else { (words::CONVERT_LEAD, &words::CONVERT_ORDER, &[]) };
+                        let (lead, order, after): (&str, &[&str], &[&str]) = if self.flow == Flow::Erase { (words::ERASE_LEAD, &words::ERASE_ORDER, &words::ERASE_AFTER) } else { (words::CONVERT_LEAD, &words::CONVERT_ORDER, &words::CONVERT_TIME) };
                         para(ui, lead);
                         if let Some(s) = &self.split {
                             drive_picture(ui, s, self.flow == Flow::Erase);

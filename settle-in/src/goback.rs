@@ -143,7 +143,9 @@ pub fn screen(before: &Value, pc: &Value, off: &Value) -> Value {
         Some("10") => {
             ol.push("Windows 10.".to_string());
             ol.push(format!("Why not Windows 11: {}.", off["why"].as_str().unwrap_or("")));
-            ol.push("Windows 10 stopped getting free security updates in October 2025. Microsoft's paid extension for home users ends in October 2026. After that, it gets no security fixes at all.".to_string());
+            // Microsoft's own pages, read 2026-12-12: consumer ESU runs to October 12, 2027, three ways to enrol
+            // (microsoft.com/en-us/windows/extended-security-updates; the old "October 2026" was out of date)
+            ol.push("Windows 10's free support ended in October 2025. Until October 12, 2027, home users can still get its security updates through Microsoft's Extended Security Updates: free if Windows syncs your settings to a Microsoft account, for 1,000 Microsoft Rewards points, or for a one-time payment ($30 in the US). After that, Windows 10 gets no security fixes at all.".to_string());
             ol.push("Going back is your choice. We want you to make it knowing this.".to_string());
         }
         _ => ol.push(format!("None that this program can make: {}.", off["why"].as_str().unwrap_or(""))),
@@ -174,7 +176,8 @@ pub fn stick_words() -> Value {
         "heading": "The USB stick",
         "lines": [
             "Plug in a USB stick of 16 GB or more (Windows 11 does not fit on 8 GB). Everything on it will be deleted.",
-            "Only a USB stick can be chosen. This computer's own drives, USB hard drives and the upgrade_ stick are never offered.",
+            "Only a USB stick can be chosen. This computer's own drives and USB hard drives are never offered.",
+            "The upgrade_ stick can be used too, once this computer no longer needs it: everything on it is erased, the Linux installer too, and it becomes the Windows installer.",
         ],
         "none": "No USB stick that can be used is plugged in.",
         "refused_heading": "Not offered:",
@@ -260,7 +263,7 @@ mod tests {
         assert!(secs[0]["lines"][1].as_str().unwrap().contains("will be deleted"));
         assert_eq!(secs[1]["lines"][0], "Before Linux, this computer had Windows 10 Home.");
         let which = secs[2]["lines"].to_string();
-        assert!(which.contains("October 2025") && which.contains("October 2026"));
+        assert!(which.contains("October 2025") && which.contains("October 12, 2027"));
         // the guided stick's download step is gone (roadmap item 20)
         assert_eq!(secs.len(), 3);
         assert!(!s.to_string().contains("microsoft.com/software-download"));
