@@ -1382,6 +1382,10 @@ pub mod live {
     /// happen, wait here for ever (an installer a few keys from an install
     /// over this disk is the one place it must not go back to).
     fn reboot_never_return() -> ! {
+        // on Ubuntu's live system, the stop script would otherwise wait for a key
+        // and ask for the stick to come out (the early step writes it too; this
+        // run may be started another way). Harmless where nothing reads it.
+        let _ = std::fs::write("/run/casper-no-prompt", "");
         let _ = run("sync", &[]);
         let _ = run("systemctl", &["reboot"]);
         std::thread::sleep(std::time::Duration::from_secs(60));
