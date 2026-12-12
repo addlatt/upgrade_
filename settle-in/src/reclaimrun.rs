@@ -39,7 +39,8 @@
 //!     (RISKS R21, R22: on the Acer Aspire, shim sits in Windows' own slot,
 //!     and deleting it would leave nothing that starts); GRUB's 'Windows
 //!     (kept)' entry removed; the firmware's order as it was before, without
-//!     the stick and without Windows; `upgrade_/reclaimed.json` on the ESP.
+//!     the stick and without Windows; `upgrade_/reclaimed.json` on the ESP;
+//!     the BitLocker key deleted from Linux and from the stick (`spend_keys`).
 //!
 //! The clock is left as it is (local time, R36; switching it to UTC is a
 //! decision owed). The judging halves are pure and tested here; the run is
@@ -64,6 +65,23 @@ pub const ESP_DONE_REL: &str = "upgrade_/reclaimed.json";
 /// The recovery key file under the stick's `upgrade_` folder, as the job
 /// writer names it (`evaluate/job/src/recovery.rs`, `KEY_FILE`).
 pub const KEY_ON_STICK: &str = "artifacts/credentials/bitlocker-C.txt";
+
+/// The BitLocker key, spent once Windows is deleted: nothing it opens is left
+/// (decided 2026-12-12, the owner). The copy in Linux (`root`, the moved `/`)
+/// and the stick's (`stick`, its mount) are deleted. Never fatal: Windows is
+/// already gone, so a key left behind stops nothing, and the record says so.
+pub fn spend_keys(root: &str, stick: &str) -> Value {
+    let one = |base: &str, rel: &str| -> Value {
+        match crate::rollback::live::find_ci(std::path::Path::new(base), rel) {
+            None => json!("not there"),
+            Some(p) => match std::fs::remove_file(&p) {
+                Ok(()) => json!("deleted"),
+                Err(e) => json!(format!("not deleted: {}", e)),
+            },
+        }
+    };
+    json!({ "linux": one(root, crate::pullrun::KEY_REL), "stick": one(stick, &format!("upgrade_/{}", KEY_ON_STICK)) })
+}
 /// The firmware entry the arm makes for the stick.
 pub const ENTRY_LABEL: &str = "upgrade_ reclaim";
 /// In the installed Linux, the file the installer wrote (`post.rs`).
@@ -1323,6 +1341,7 @@ pub mod live {
                 let m = Mount::new(&lp.0, &format!("{}/root", WORK), "ext4", false)?;
                 let p = format!("{}/{}", m.0, KEPT_GRUB_D);
                 done["grub_d"] = json!(if Path::new(&p).exists() { std::fs::remove_file(&p).map(|_| "removed").map_err(|e| format!("{}: {}", p, e))? } else { "not there" });
+                done["key"] = spend_keys(&m.0, &self.stick);
             }
             // the firmware, last: the order from before (which never held the
             // entry the arm made), without that entry, and without Windows'
@@ -1664,6 +1683,28 @@ mod tests {
         let (_, t, _) = disk();
         assert_eq!(table_from_json(&table_json(&t)).unwrap(), t);
         assert_eq!(table_from_json(&table_json(&big())).unwrap(), big());
+    }
+
+    #[test]
+    fn the_key_is_spent_from_linux_and_the_stick() {
+        let base = std::env::temp_dir().join(format!("upg-reclaim-key-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (root, stick) = (base.join("root"), base.join("stick"));
+        let here = root.join(crate::pullrun::KEY_REL);
+        // the stick is FAT: its folder names may come back in another case
+        let there = stick.join("UPGRADE_").join(KEY_ON_STICK.replace("credentials", "Credentials"));
+        for p in [&here, &there] {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, "key").unwrap();
+        }
+        let (r, k) = (root.to_string_lossy().to_string(), stick.to_string_lossy().to_string());
+        assert_eq!(spend_keys(&r, &k), json!({ "linux": "deleted", "stick": "deleted" }));
+        assert!(!here.exists() && !there.exists());
+        // a finish cut and run again: nothing left, nothing fails
+        assert_eq!(spend_keys(&r, &k), json!({ "linux": "not there", "stick": "not there" }));
+        // nothing carried a key (no BitLocker): the same, never an error
+        assert_eq!(spend_keys(&base.join("none").to_string_lossy(), &k), json!({ "linux": "not there", "stick": "not there" }));
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

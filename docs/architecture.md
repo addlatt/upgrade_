@@ -933,7 +933,7 @@ The modules talk to each other only through files on the stick:
 
 `settle-in` reads `job.json` too: on the keep-Windows path it needs the folder
 map and the BitLocker recovery key to pull the files. So `job.json` outlives
-cutover, and the recovery key can only be scrubbed **after** the pull. **The
+cutover, and the recovery key can only be scrubbed **after** the pull. **Decided (2026-12-12, the owner): reclaim deletes it, in Linux and on the stick, once Windows is gone.** **The
 handoff folder** (the outcome step; since `outcome.sh` 0.4.0): at the end of the install the adapter
 copies `job.json` and `outcome.json` into `/var/lib/upgrade_/` on the installed
 system, root-only (folders 0700, files 0600), laid out like the stick's
