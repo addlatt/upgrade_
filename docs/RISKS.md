@@ -1355,17 +1355,17 @@ while it sits in Windows' slot (R21), so nothing starts; the R22 guard, the
 starting after the move. Critical.
 
 **Decided (2026-11-02, the owner):** reclaim deletes everything on Windows,
-the person's files with it, after a typed sentence that names what is lost,
-in the erase's style; the commit line is the window's last click (rule #3).
-It refuses while other profiles are on the disk (R5), on any drive-health
+the person's files with it, after a typed sentence that names what is lost, in
+the erase's style; the commit line is the window's last click (rule #3). It
+refuses while other profiles are on the disk (R5), on any drive-health
 warning, and while anything is unreadable. **Decided (2026-11-19, the
 owner):** R23's sentence covers reclaim; its screens say DATA LOSS ACCEPTED.
-
-**Decided (2026-11-02, the owner):** Linux is moved to the front so `/`
-grows into all the space; not a second partition, not left empty. The move
-runs from the kit stick, records its progress off the disk being moved, and
-resumes after a power cut; it never copies a chunk whose source a write
-could already have reached.
+**Decided (2026-12-12, the owner):** BitLocker is read with the carried key,
+never a typed one (log 2026-12-12). **Decided (2026-11-02, the owner):** Linux
+is moved to the front so `/` grows into all the space; not a second partition,
+not left empty. The move runs from the kit stick, records its progress off the
+disk being moved, and resumes after a power cut; it never copies a chunk whose
+source a write could already have reached.
 
 **Closes when.** On the rig, every planted fault refuses; then a
 healthy-drive machine reclaims (no power cut on a machine: 2026-11-20)

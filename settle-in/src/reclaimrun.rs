@@ -61,6 +61,9 @@ pub const RECORD_REL: &str = "upgrade_/reclaim/record.json";
 pub const KS_REL: &str = "upgrade_/ks-reclaim.cfg";
 /// On the ESP: reclaim has run on this computer.
 pub const ESP_DONE_REL: &str = "upgrade_/reclaimed.json";
+/// The recovery key file under the stick's `upgrade_` folder, as the job
+/// writer names it (`evaluate/job/src/recovery.rs`, `KEY_FILE`).
+pub const KEY_ON_STICK: &str = "artifacts/credentials/bitlocker-C.txt";
 /// The firmware entry the arm makes for the stick.
 pub const ENTRY_LABEL: &str = "upgrade_ reclaim";
 /// In the installed Linux, the file the installer wrote (`post.rs`).
@@ -758,12 +761,32 @@ pub mod live {
         const MAPPER: &str = "upgrade_-reclaim-windows";
         let mut source = dev.clone();
         let mut mapped = false;
+        // A locked one is opened with the recovery key the conversion carried (the owner,
+        // 2026-12-12: never one the person types): this Linux's copy, which the pull deletes once
+        // everything is copied, else the stick's. It is read-only either way.
         if crate::pullrun::live::is_bitlocker(&format!("{}{}", r, dev)).unwrap_or(false) {
             let _ = run("cryptsetup", &["close", MAPPER]);
-            if let Err(e) = crate::pullrun::live::open_bitlk(&dev, MAPPER, "") {
-                return refused(format!("Windows' drive is locked with BitLocker: what is on it cannot be read, so it cannot be shown before it is deleted ({})", e));
+            let here = std::fs::read_to_string(format!("{}/{}", r, crate::pullrun::KEY_REL)).ok();
+            let on_stick = crate::rollback::live::read_from_stick(root, &format!("upgrade_/{}", KEY_ON_STICK));
+            let keys = match crate::pullrun::carried_keys(&[here, on_stick]) {
+                Ok(k) if k.is_empty() => vec![String::new()],
+                Ok(k) => k,
+                Err(e) => return refused(e),
+            };
+            let mut last = String::new();
+            for k in &keys {
+                match crate::pullrun::live::open_bitlk(&dev, MAPPER, k) {
+                    Ok(()) => {
+                        mapped = true;
+                        break;
+                    }
+                    Err(e) => last = e,
+                }
             }
-            mapped = true;
+            if !mapped {
+                let which = if keys.iter().all(String::is_empty) { "no recovery key was carried on this computer or on the stick" } else { "the recovery key carried on this computer and on the stick did not open it" };
+                return refused(format!("Windows' drive is locked with BitLocker, and {}: what is on it cannot be read, so it cannot be shown before it is deleted ({})", which, last));
+            }
             source = format!("/dev/mapper/{}", MAPPER);
         }
         let close = |mapped: bool| {
