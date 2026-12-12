@@ -22,10 +22,11 @@ come back it's a working Linux machine, already on your Wi-Fi.
 
 > [!IMPORTANT]
 > **Pre-alpha. Feel free to try it at your own risk.** It's probably smart to
-> back up anything you absolutely cannot lose. Every step has run on one
-> real laptop, for Fedora and for Ubuntu. One machine is not proof for
-> yours. Nothing is signed, and there is no download yet: you build the kit
-> from this source. Every step, failures included: [docs/STATUS.md](docs/STATUS.md).
+> back up anything you absolutely cannot lose. Two real laptops have been
+> converted so far, one of them through every step, for Fedora and for
+> Ubuntu. Two machines are not proof for yours. Nothing is signed, and there
+> is no download yet: you build the kit from this source. Every step,
+> failures included: [docs/STATUS.md](docs/STATUS.md).
 
 ---
 
@@ -99,15 +100,22 @@ The full design is in [docs/architecture.md](docs/architecture.md).
 
 ## Where it stands
 
-**Pre-alpha.** One real laptop, an Acer Aspire A515-51G with a dying drive, has
-done every step for real, for Fedora and for Ubuntu: one click on Windows, nobody
-at the keyboard, a Linux desktop at the end with the clock set and Wi-Fi joined.
-It has erased the disk, kept Windows beside Linux, copied files over, deleted
-Windows to give Linux the whole disk, and gone back to a fresh Windows. Runs
-failed on the way; every one is in the record. Not shown yet: a second machine, a
-healthy drive, files that live only in OneDrive. One machine is one data point,
-not proof. Every step, with the test row behind each bar:
-[docs/STATUS.md](docs/STATUS.md). The story, run by run: [docs/log/](docs/log/).
+**Pre-alpha.** Two real laptops have been converted.
+
+- **Acer Aspire A515-51G** (a dying drive): every step, for Fedora and
+  for Ubuntu. One click on Windows, nobody at the keyboard, a Linux desktop at
+  the end with the clock set and Wi-Fi joined. It has erased the disk, kept
+  Windows beside Linux, copied files over, deleted Windows to give Linux the
+  whole disk, and gone back to a fresh Windows.
+- **ASUS ROG Zephyrus G16** (a healthy drive, BitLocker and Secure Boot on):
+  Ubuntu beside Windows, files copied over, then Windows deleted to give Linux
+  the whole disk. It is the machine this project is now written on.
+
+Runs failed on the way; every one is in the record. Not shown yet: Fedora on a
+healthy drive, a third maker's laptop, files that live only in OneDrive. Two
+machines are two data points, not proof. Every step, with the test row behind
+each bar: [docs/STATUS.md](docs/STATUS.md). The story, run by run:
+[docs/log/](docs/log/).
 
 ---
 
@@ -144,14 +152,14 @@ The scanner is `upgrade-scan.exe`, one of the programs on the kit
 stick (`./make-kit.sh` builds the kit). Run it in PowerShell from the stick:
 
 ```powershell
-.\upgrade-scan.exe scan --json --out upgrade_\reports --kit .
+.\upgrade_\programs\upgrade-scan.exe scan --json --out upgrade_\reports
 ```
 
 ```text
 --json         also save a JSON copy
 --no-file      just print it, don't save
 --out <dir>    save it somewhere other than the Desktop
---kit <dir>    where the stick's boot files are (default: beside the program)
+--kit <dir>    where the stick's boot files are (default: the stick it runs from)
 ```
 
 > [!TIP]
@@ -229,8 +237,8 @@ on purpose. The hardware list only gets good when lots of people add to it,
 and it's what makes every future report better.
 
 **The best thing you can do right now: run the scanner on your machine and
-send the report.** Apart from the Aspire, every "no" has only ever been
-tested with made-up machines.
+send the report.** Apart from the two laptops above, every "no" has only ever
+been tested with made-up machines.
 
 ## Licence
 

@@ -182,10 +182,11 @@ P
     mcopy -o -i "$P" "$S/autoinstall.yaml" "$S/SHA256SUMS" ::/
     mcopy -o -i "$P" "$S/efi/grub.cfg" "$S/efi/grubenv" ::/EFI/boot/; mcopy -o -i "$P" "$S/release.json" ::/
     mcopy -s -o -i "$P" "$S/upgrade_" ::/
-    mdel -i "$P" ::/upgrade-prologue.exe ::/upgrade-job.exe 2>/dev/null || true
     if [ "$arm" = W ] || [ "$arm" = V ] || [ "$arm" = R ]; then
         [ -f "$WINEXE/upgrade-prologue.exe" ] && [ -f "$WINEXE/upgrade-job.exe" ] || { echo "ubuntu-arms: run ./build-rust.sh first (arm W needs the Windows programs)" >&2; exit 1; }
-        mcopy -o -i "$P" "$WINEXE/upgrade-prologue.exe" "$WINEXE/upgrade-job.exe" ::/
+        # where the kit keeps its programs (evaluate/scan/src/kit.rs)
+        mmd -D s -i "$P" ::/upgrade_/programs 2>/dev/null || true
+        mcopy -o -i "$P" "$WINEXE/upgrade-prologue.exe" "$WINEXE/upgrade-job.exe" ::/upgrade_/programs/
     fi
     off
     rm -f "$HV/vm/ubu-stick.vhdx"; qemu-img convert -f raw -O vhdx "$BASE_IMG" "$HV/vm/ubu-stick.vhdx"
@@ -248,10 +249,10 @@ P
     PS copy "$(wslpath -w "$A/$T/job.json")" "${L}:\\upgrade_\\job.json" > /dev/null
     guest "Remove-Item ${L}:\\upgrade_\\ks.cfg -Force -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force 'C:\\ProgramData\\upgrade_\\prologue' -ErrorAction SilentlyContinue; 'stick_upgrade_dir=' + ((Get-ChildItem ${L}:\\upgrade_ -Name) -join ',')" >> "$A/$T/windows-side.txt"
     case "$ARM" in
-    W)  guest "& ${L}:\\upgrade-prologue.exe start --stick ${L}: --erase-consent '$ERASE_SENTENCE'" > "$A/$T/prologue-start.log" 2>&1 || true ;;
-    R)  guest "& ${L}:\\upgrade-prologue.exe start --stick ${L}: --confirm-word CONVERT" > "$A/$T/prologue-start.log" 2>&1 || true ;;
+    W)  guest "& ${L}:\\upgrade_\\programs\\upgrade-prologue.exe start --stick ${L}: --erase-consent '$ERASE_SENTENCE'" > "$A/$T/prologue-start.log" 2>&1 || true ;;
+    R)  guest "& ${L}:\\upgrade_\\programs\\upgrade-prologue.exe start --stick ${L}: --confirm-word CONVERT" > "$A/$T/prologue-start.log" 2>&1 || true ;;
     V)  # the window writes this marker before it arms (window/src/main.rs); here the harness does
-        guest "Set-Content -Path ${L}:\\upgrade_\\boot-verify -Value 'v1'; Remove-Item -Recurse -Force 'C:\\ProgramData\\upgrade_\\verify' -ErrorAction SilentlyContinue; & ${L}:\\upgrade-prologue.exe verify-arm --stick ${L}: --auto --payload shim" > "$A/$T/prologue-start.log" 2>&1 || true ;;
+        guest "Set-Content -Path ${L}:\\upgrade_\\boot-verify -Value 'v1'; Remove-Item -Recurse -Force 'C:\\ProgramData\\upgrade_\\verify' -ErrorAction SilentlyContinue; & ${L}:\\upgrade_\\programs\\upgrade-prologue.exe verify-arm --stick ${L}: --auto --payload shim" > "$A/$T/prologue-start.log" 2>&1 || true ;;
     esac
     tail -5 "$A/$T/prologue-start.log"
     if ! grep -q 'restarting in\|ARMED. Rebooting' "$A/$T/prologue-start.log"; then

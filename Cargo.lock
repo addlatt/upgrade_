@@ -3203,7 +3203,7 @@ dependencies = [
 
 [[package]]
 name = "upgrade-fetch"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde_json",
  "sha2",
@@ -3282,7 +3282,7 @@ dependencies = [
 
 [[package]]
 name = "upgrade-stick"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "serde_json",
  "sha2",
@@ -3292,7 +3292,7 @@ dependencies = [
 
 [[package]]
 name = "upgrade-window"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "eframe",
  "serde_json",

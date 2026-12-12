@@ -4,11 +4,12 @@ Four small `.cmd` files a person can double-click on the stick, plus one
 helper for the bench. Each `.cmd` asks for administrator rights itself (the
 blue User Account Control prompt, one "Yes"), runs one of the kit's Rust
 programs from the stick, and pauses so the result stays readable. Nothing is
-typed. They are not the product's front door: that is `UPGRADE.cmd` and the
-window (`upgrade_/windows/handoff-payload/`).
+typed. They are not the product's front door: that is `UPGRADE.exe`, the
+window, the one program that shows at the stick's root.
 
-`./make-kit.sh` copies the four `.cmd` files to the root of the stick
-layout (`dist/kit/stick/`), beside the programs they run, and checks first
+`./make-kit.sh` copies the four `.cmd` files to `upgrade_\tools\` in the
+stick layout (`dist/kit/stick/`). They run the programs in
+`upgrade_\programs\` beside it. It checks first
 that no `if` block in them carries an unescaped parenthesis. No PowerShell
 script ships on the stick (since 2026-10-14).
 

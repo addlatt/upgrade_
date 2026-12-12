@@ -14,7 +14,7 @@ if %errorlevel% neq 0 (
   exit /b
 )
 cd /d "%~dp0"
-"%~dp0upgrade-scan.exe" diag secureboot
+"%~dp0..\programs\upgrade-scan.exe" diag secureboot
 echo.
 echo   Done. Bring the stick back.
 pause

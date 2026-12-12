@@ -40,8 +40,8 @@ fn scan(args: &[String]) -> ExitCode {
     let value_of = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned();
     let json = args.iter().any(|a| a == "--json");
     let no_file = args.iter().any(|a| a == "--no-file");
-    // the kit's boot files sit beside the scanner, as $PSScriptRoot
-    let kit = value_of("--kit").map(std::path::PathBuf::from).or_else(|| std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())));
+    // the kit's boot files are on the stick this scanner runs from (`kit::own_root`)
+    let kit = value_of("--kit").map(std::path::PathBuf::from).or_else(upgrade_scan::kit::own_root);
     println!();
     println!("  scanning...");
     let r = match product::scan_this_machine(kit.as_deref()) {
@@ -89,7 +89,7 @@ fn scan(args: &[String]) -> ExitCode {
 /// from), or where `--out` says. Changes nothing on the computer.
 fn diag(args: &[String]) -> ExitCode {
     let value_of = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned();
-    let root = value_of("--kit").map(std::path::PathBuf::from).or_else(|| std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()))).unwrap_or_default();
+    let root = value_of("--kit").map(std::path::PathBuf::from).or_else(upgrade_scan::kit::own_root).unwrap_or_default();
     let out = value_of("--out").map(std::path::PathBuf::from);
     let (lines, path, text, done) = match args.first().map(String::as_str) {
         Some("secureboot") => {
@@ -172,7 +172,7 @@ fn dump_machine(path: Option<&String>) -> ExitCode {
     }
     let (now, _) = collect::now();
     let doc = product::machine_capture(&c, &format!("{:04}-{:02}-{:02}", now.year, now.month, now.day));
-    if let Err(e) = std::fs::write(path, serde_json::to_string_pretty(&doc).unwrap_or_default() + "\n") {
+    if let Err(e) = upgrade_scan::kit::write(std::path::Path::new(path), serde_json::to_string_pretty(&doc).unwrap_or_default() + "\n") {
         eprintln!("upgrade-scan: cannot write {path}: {e}");
         return ExitCode::from(2);
     }

@@ -217,6 +217,7 @@ fn write_cleared(w: &Wmi, live: &Value, id: &str, source: &str, boot_label: &str
         }
         std::fs::copy(f, &dest).map_err(|e| format!("{} -> {}: {e}", f.display(), dest.display()))?;
     }
+    hide_root(&root, result);
     let lines: Vec<String> = std::fs::read_to_string(src.join("SHA256SUMS")).map_err(|e| e.to_string())?.lines().map(|l| l.trim_end_matches('\r').to_string()).collect();
     let sums = sha256sums(&lines);
     for (rel, want) in &sums {
@@ -234,6 +235,18 @@ fn write_cleared(w: &Wmi, live: &Value, id: &str, source: &str, boot_label: &str
         "friendly_name": text(&live["FriendlyName"]), "label": boot_label, "manifest": "SHA256SUMS",
     });
     Ok(())
+}
+
+/// The kit's one layout (`upgrade_scan::kit`): what must sit at the stick's root is hidden
+/// there, before the read-back, so the files are verified as they will be left. A name
+/// that would not hide is a note on the row, not a failed write.
+fn hide_root(root: &Path, result: &mut WriteResult) {
+    let notes = upgrade_scan::kit::hide(root);
+    let strays = upgrade_scan::kit::strays(root);
+    result.notes.extend(notes);
+    if !strays.is_empty() {
+        result.notes.push(format!("shows at the stick's root beside the window: {}", strays.join(" ")));
+    }
 }
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -328,7 +341,8 @@ impl Live for WinLive {
         }
     }
     fn out_file(&mut self, path: &str, text: &str) {
-        let _ = std::fs::write(path, text.replace('\n', "\r\n"));
+        // stick.json is the last file onto the stick: hidden with the rest of the root
+        let _ = upgrade_scan::kit::write(Path::new(path), text.replace('\n', "\r\n"));
     }
     fn host(&mut self, line: &str) {
         println!("{line}");

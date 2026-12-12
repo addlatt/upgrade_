@@ -641,7 +641,7 @@ class BothFamiliesTests(unittest.TestCase):
 class DesktopTests(unittest.TestCase):
     def test_the_command_runs_as_a_desktop_task_and_the_answer_is_its_log(self):
         link = FakeLink(runs={"upgrade-job.exe write": tr.Result(0, "#< CLIXML\n<Objs>noise</Objs>  written\nDESKTOP_RC=2\n", "")})
-        r = oneclick.on_desktop(link, 'E:\\upgrade-job.exe write --acknowledge-data-loss "I confirm"', "DESKTOP_RC=", 1800)
+        r = oneclick.on_desktop(link, 'E:\\upgrade_\\programs\\upgrade-job.exe write --acknowledge-data-loss "I confirm"', "DESKTOP_RC=", 1800)
         sent = link.commands[0]
         self.assertIn("-LogonType Interactive -RunLevel Highest", sent)
         self.assertIn("-DontStopIfGoingOnBatteries", sent)
@@ -1218,7 +1218,7 @@ class KitStickTests(unittest.TestCase):
         self.assertEqual((o.word, o.expected), ("kit-stick-written", True), o.notes)
         import base64
         tasks = [base64.b64decode(re.search(r"FromBase64String\('([^']+)'\)", x).group(1)).decode() for x in link.commands if "Start-ScheduledTask" in x]
-        self.assertTrue([b for b in tasks if "E:\\upgrade-fetch.exe get --release ubuntu-26.04.1 --desktop gnome" in b], "the fetch runs on the machine's desktop")
+        self.assertTrue([b for b in tasks if "E:\\upgrade_\\programs\\upgrade-fetch.exe get --release ubuntu-26.04.1 --desktop gnome" in b], "the fetch runs on the machine's desktop")
         self.assertTrue([x for x in link.commands if "upgrade-fetch.exe\" status --release ubuntu-26.04.1 --desktop gnome" in x])
         o, _, _ = self.run_stage({"fetch": True}, plan=plan, fetch_rc=1)
         self.assertEqual((o.word, o.expected), ("linux-not-fetched", False))

@@ -1,11 +1,12 @@
 # The handoff payload: what the stick starts with
 
-This folder holds the stick's own boot files and its one starter:
+This folder holds the stick's own boot files and its readme. There is no
+starter script: the person double-clicks `UPGRADE.exe`, the one program that
+shows at the stick's root (RISKS R48).
 
 | File | What it is |
 |---|---|
-| `UPGRADE.cmd` | the starter a person double-clicks; it starts `UPGRADE.exe`, the window |
-| `README-STICK.txt` | the step-by-step for whoever has the machine |
+| `README.txt` | the stick's readme, placed at `upgrade_\README.txt` |
 | `grub.cfg`, `grubenv` | the menu Fedora's signed GRUB reads from the stick, and its 1024-byte record block |
 | `grub-ubuntu.cfg` | the same menu for a stick that carries Ubuntu (Ubuntu's GRUB reads it from `boot/grub/`) |
 | `ks-reclaim.cfg` | the installer recipe reclaim starts (RISKS R41); it installs nothing |
@@ -91,14 +92,24 @@ Do not put a stick together by hand. `./make-kit.sh` (repo root) lays out
 one complete stick folder, `dist/kit/stick/`. It carries:
 
 - both payloads, as above;
-- `UPGRADE.exe`, `UPGRADE.cmd` and the Windows programs the window runs;
+- `UPGRADE.exe` at the root, and the Windows programs the window runs in
+  `upgrade_/programs/`;
 - the release's installer and desktop images (`--release none` leaves them
   out: the window's picker fetches the Linux the person chooses);
 - `upgrade_/`: the installer's program, `ks-reclaim.cfg`, and settle-in
   with its service, window and desktop entries;
-- the diagnostics' starters (`evaluate/windows/usb-kit/`);
-- `README-STICK.txt`, `SHA256SUMS` and a `KIT-MANIFEST.txt` naming the
-  commit, the versions and each program's sha256.
+- the diagnostics' starters (`evaluate/windows/usb-kit/`) in
+  `upgrade_/tools/`, and the readme at `upgrade_/README.txt`;
+- `SHA256SUMS` and a `KIT-MANIFEST.txt` naming the commit, the versions and
+  each program's sha256.
+
+The root shows `UPGRADE.exe` and `upgrade_` only. Everything else there is
+at a path its reader fixed (the firmware, GRUB, the installers, our own
+checks) and is hidden by whatever writes the stick: `upgrade-stick`, and
+`upgrade-fetch` for the Linux it brings. `evaluate/scan/src/kit.rs` is the
+layout's one home; `make-kit.sh` asks it whether the folder it built keeps
+to it. A copy made from Linux (`--to`, the rig's sticks) carries no hidden
+attributes.
 
 Before it writes anything, it checks: the tree is committed, the Rust
 programs' tests pass, the one PowerShell holdover's self-test passes (the

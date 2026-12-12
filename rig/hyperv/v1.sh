@@ -150,14 +150,14 @@ try { if (@(Get-WinEvent -FilterHashtable @{ LogName="System"; Id=98; StartTime=
     # the clock and Wi-Fi come from the PRODUCT harvest, run in the guest from the stick (job writer 0.15.0);
     # its Wi-Fi password files land on the stick where the product puts them
     L=$(stick_letter); [ -n "$L" ] || { echo "v1: no UPGV0 volume in the guest" >&2; exit 1; }
-    guest "New-Item -ItemType Directory -Force -Path C:\\upgrade_\\v1 | Out-Null; & ${L}:\\upgrade-job.exe harvest-settings --out C:\\upgrade_\\v1\\settings.json --out-dir ${L}:\\upgrade_" | tee "$A/settings-harvest.log"
+    guest "New-Item -ItemType Directory -Force -Path C:\\upgrade_\\v1 | Out-Null; & ${L}:\\upgrade_\\programs\\upgrade-job.exe harvest-settings --out C:\\upgrade_\\v1\\settings.json --out-dir ${L}:\\upgrade_" | tee "$A/settings-harvest.log"
     guest 'Get-Content C:\upgrade_\v1\settings.json -Raw' > "$A/settings.json"
     python3 -c 'import json,sys; json.load(open(sys.argv[1], encoding="utf-8-sig"))' "$A/settings.json" || { echo "v1: the guest's clock + Wi-Fi harvest gave no JSON - read $A/settings-harvest.log" >&2; exit 1; }
     # ONECLICK_FOLDER_MAP (the one click test's file copy, 2026-11-18): the product's own harvester counts
     # the account's folders in the guest, and the job carries that count, as the job writer's would
     FMAP=()
     if [ -n "${ONECLICK_FOLDER_MAP:-}" ]; then
-        guest "& ${L}:\\upgrade-harvest.exe folder-map --out C:\\upgrade_\\v1\\folder-map.json" | tee "$A/folder-map.log"
+        guest "& ${L}:\\upgrade_\\programs\\upgrade-harvest.exe folder-map --out C:\\upgrade_\\v1\\folder-map.json" | tee "$A/folder-map.log"
         guest 'Get-Content C:\upgrade_\v1\folder-map.json -Raw' > "$A/folder-map.json"
         python3 -c 'import json,sys; json.load(open(sys.argv[1], encoding="utf-8-sig"))["UserFolders"]' "$A/folder-map.json" || { echo "v1: the guest's folder map gave no JSON - read $A/folder-map.log" >&2; exit 1; }
         FMAP=("$A/folder-map.json")
@@ -175,7 +175,7 @@ arm)
     L=$(stick_letter); [ -n "$L" ] || { echo "v1: no UPGV0 volume in the guest" >&2; exit 1; }
     guest 'New-Item -ItemType Directory -Force -Path C:\upgrade_\v1 | Out-Null; Remove-Item C:\upgrade_\v1\v0-handoff.csv -Force -ErrorAction SilentlyContinue; if (Test-Path C:\ProgramData\upgrade_\v0\handoff-state.json) { "stale armed state present - run -Check first" }'
     # the Rust verify handoff (upgrade-prologue verify-arm; the PowerShell harness left the product 2026-10-11)
-    guest "& ${L}:\\upgrade-prologue.exe verify-arm --stick ${L}: --auto --payload shim --suspend-bitlocker --results-csv $GUEST_CSV"
+    guest "& ${L}:\\upgrade_\\programs\\upgrade-prologue.exe verify-arm --stick ${L}: --auto --payload shim --suspend-bitlocker --results-csv $GUEST_CSV"
     echo "v1: armed; the guest reboots itself in ~20 s"
     ;;
 wait)

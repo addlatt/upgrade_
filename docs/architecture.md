@@ -998,15 +998,15 @@ and one UAC consent, only on its branch.
 **Decided (2026-09-27, the owner): a Rust window, `UPGRADE.exe`, is the front
 door on the stick.** It replaces the 2026-09-13 plan (WPF hosted in Windows
 PowerShell 5.1 now, C# WPF on .NET Framework 4.8 later). One `.exe` at the
-stick's root: it **double-clicks**, asks for administrator access once, and
-needs nothing installed (not WebView2, which is present on Windows 11 but not
-guaranteed on Windows 10). It draws with egui, the same library as `settle-in`'s
-window, so the person sees one kind of window before and after the switch. **It
-directs the work; it does not redo it:** it runs the kit's programs
-(`upgrade-scan`, `upgrade-job`, `upgrade-prologue`, `upgrade-fetch`; the job
-writer holds the harvester inside it) as child
-processes with fixed arguments, shows their progress in plain words, and stops
-where they stop. It adds exactly two things of its own: it stops on a RED scan before the job writer
+stick's root, the only program that shows there (R48): it **double-clicks**,
+asks for administrator access once, and needs nothing installed (not WebView2,
+which is present on Windows 11 but not guaranteed on Windows 10). It draws with
+egui, the same library as `settle-in`'s window, so the person sees one kind of
+window before and after the switch. **It directs the work; it does not redo
+it:** it runs the kit's programs from `upgrade_\programs\` (`upgrade-scan`,
+`upgrade-job`, `upgrade-prologue`, `upgrade-fetch`; the job writer holds the
+harvester inside it) as child processes with fixed arguments, shows their
+progress in plain words, and stops where they stop. It adds exactly two things of its own: it stops on a RED scan before the job writer
 runs (more cautious than before, never less), and in the Verify flow (behind
 `--developer` since roadmap item 20) a one-shot sign-in task that opens it
 again after the restart; Convert registers none, and the prologue's own resume

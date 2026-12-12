@@ -31,12 +31,11 @@ fn usage() -> ExitCode {
     ExitCode::from(2)
 }
 
-/// The drive this program sits at the root of, as `E:`, or empty.
+/// The drive this program's kit sits at the root of, as `E:`, or empty. The
+/// program itself is in the kit's programs folder (`upgrade_scan::kit`).
 fn own_drive() -> (String, std::path::PathBuf) {
-    let exe = std::env::current_exe().unwrap_or_default();
-    let dir = exe.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    let dir = upgrade_scan::kit::own_root().unwrap_or_default();
     let s = dir.to_string_lossy().to_string();
-    let s = s.strip_prefix(r"\\?\").unwrap_or(&s).to_string();
     // a drive's root: `E:\` (and nothing after it)
     if s.len() == 3 && s.as_bytes()[1] == b':' && s.ends_with('\\') && s.as_bytes()[0].is_ascii_alphabetic() {
         (s[..2].to_uppercase(), std::path::PathBuf::from(&s))
