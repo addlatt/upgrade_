@@ -49,7 +49,7 @@ pub fn identity_refusal(f: &StickFacts, root: &Path) -> Option<String> {
     if f.label != LABEL {
         return Some(format!("the drive {} is labelled '{}', not {LABEL}: it is not a stick the kit writer made", f.drive, f.label));
     }
-    for need in ["SHA256SUMS", "KIT-MANIFEST.txt", "UPGRADE.exe"] {
+    for need in ["SHA256SUMS", "KIT-MANIFEST.txt", upgrade_scan::kit::WINDOW] {
         if !root.join(need).is_file() {
             return Some(format!("{need} is missing from {}: this is not a whole kit stick", f.drive));
         }
@@ -81,11 +81,7 @@ pub fn under(root: &Path, rel: &str) -> PathBuf {
     if !safe_rel(rel) {
         return root.to_path_buf();
     }
-    let mut p = root.to_path_buf();
-    for part in rel.trim_start_matches(".\\").split('\\').filter(|x| !x.is_empty()) {
-        p.push(part);
-    }
-    p
+    upgrade_scan::kit::under(root, rel)
 }
 
 /// SHA256SUMS as (path with backslashes, sha256) in file order. `./` and `/` are read as make-kit.sh writes them.

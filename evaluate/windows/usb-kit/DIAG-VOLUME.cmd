@@ -16,14 +16,14 @@ if %errorlevel% neq 0 (
   exit /b
 )
 cd /d "%~dp0"
-if not exist "%~dp0upgrade_\reports" mkdir "%~dp0upgrade_\reports"
-if not exist "%~dp0upgrade-scan.exe" (
+if not exist "%~dp0..\reports" mkdir "%~dp0..\reports"
+if not exist "%~dp0..\programs\upgrade-scan.exe" (
   echo   ERROR: upgrade-scan.exe is not on this stick - this is not a complete kit.
   pause
   exit /b 1
 )
-echo   writing %~dp0upgrade_\reports\volume-diag-%COMPUTERNAME%.txt ...
-"%~dp0upgrade-scan.exe" diag volume
+echo   writing %~d0\upgrade_\reports\volume-diag-%COMPUTERNAME%.txt ...
+"%~dp0..\programs\upgrade-scan.exe" diag volume
 echo.
 echo   Done. Nothing on this computer was changed. Bring the stick back.
 pause

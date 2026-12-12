@@ -8,13 +8,14 @@
 use crate::words;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+use upgrade_scan::kit;
 
 /// The files the verify flow refuses to start without (RUN-VERIFY.cmd's
 /// list, with the Rust programs in place of the scripts).
 pub const KIT_FILES_VERIFY: [&str; 8] = [
-    "upgrade-scan.exe",
-    "upgrade-job.exe",
-    "upgrade-prologue.exe",
+    "upgrade_\\programs\\upgrade-scan.exe",
+    "upgrade_\\programs\\upgrade-job.exe",
+    "upgrade_\\programs\\upgrade-prologue.exe",
     "EFI\\BOOT\\BOOTX64.EFI",
     "images\\install.img",
     "upgrade_\\upgrade-installer",
@@ -23,12 +24,7 @@ pub const KIT_FILES_VERIFY: [&str; 8] = [
 ];
 
 pub fn missing_kit_files(root: &Path) -> Vec<&'static str> {
-    KIT_FILES_VERIFY.iter().copied().filter(|f| !root.join(win_rel(f)).exists()).collect()
-}
-
-/// A kit-relative Windows path as a PathBuf for this OS (tests run on Linux).
-fn win_rel(rel: &str) -> PathBuf {
-    rel.split('\\').collect()
+    KIT_FILES_VERIFY.iter().copied().filter(|f| !kit::under(root, f).exists()).collect()
 }
 
 /// One call of a kit program: which step it belongs to, the program on the
@@ -43,11 +39,11 @@ pub struct Call {
     pub may_fail: bool,
 }
 
-/// `stick` is the drive, e.g. "E:"; every path is built from it as the .cmd
-/// builds them from %~dp0 and %~d0.
+/// `stick` is the drive, e.g. "E:"; every path is built from it, and the
+/// program's from the kit's one layout (`upgrade_scan::kit`).
 pub fn call(step: usize, may_fail: bool, stick: &str, program: &str, rest: &[&str]) -> Call {
     let root = format!("{}\\", stick);
-    Call { step, may_fail, program: format!("{}{}", root, program), args: rest.iter().map(|s| s.replace("{root}", &root).replace("{stick}", stick)).collect() }
+    Call { step, may_fail, program: kit::program(&root, program), args: rest.iter().map(|s| s.replace("{root}", &root).replace("{stick}", stick)).collect() }
 }
 
 /// What a call looks like on one line (for the log and the Details pane).
@@ -61,13 +57,13 @@ pub fn command_line(c: &Call) -> String {
 /// as `upgrade-job write --kickstart` does what New-Kickstart.ps1 did.
 pub fn verify_calls(stick: &str) -> Vec<Call> {
     vec![
-        call(1, false, stick, "upgrade-scan.exe", &["scan", "--json", "--out", "{root}upgrade_\\reports", "--kit", "{root}"]),
-        call(1, true, stick, "upgrade-scan.exe", &["dump-machine", "{root}machine-capture.json"]),
+        call(1, false, stick, kit::SCAN, &["scan", "--json", "--out", "{root}upgrade_\\reports", "--kit", "{root}"]),
+        call(1, true, stick, kit::SCAN, &["dump-machine", "{root}machine-capture.json"]),
         call(
             2,
             false,
             stick,
-            "upgrade-job.exe",
+            kit::JOB,
             &["write", "--stick", "{stick}", "--out", "{root}upgrade_", "--scan", "{root}upgrade_\\reports", "--desktop", "kde", "--start-at", "desktop", "--verify-only", "--kickstart", "{root}upgrade_\\ks.cfg", "--stick-label", "UPGV0", "--manifest", "{root}SHA256SUMS", "--autoinstall", "{root}autoinstall.yaml"],
         ),
     ]
@@ -77,7 +73,7 @@ pub fn verify_calls(stick: &str) -> Vec<Call> {
 /// Test-Handoff.ps1 -Arm -Auto). It restarts the computer 20 s after it
 /// succeeds; its return check runs itself at the next sign-in.
 pub fn arm_call(stick: &str) -> Call {
-    call(4, false, stick, "upgrade-prologue.exe", &["verify-arm", "--stick", "{stick}", "--auto", "--payload", "shim", "--suspend-bitlocker"])
+    call(4, false, stick, kit::PROLOGUE, &["verify-arm", "--stick", "{stick}", "--auto", "--payload", "shim", "--suspend-bitlocker"])
 }
 
 // ---------------------------------------------------------------- the convert flow (RUN-CONVERT.cmd, RUN-CONVERT-ACCEPTING-DATA-LOSS.cmd)
@@ -87,16 +83,16 @@ pub fn arm_call(stick: &str) -> Call {
 /// window fetches it with `upgrade-fetch` before Convert, and the fetch
 /// says whether the stick holds it (`fetch_status_call`).
 pub const KIT_FILES_CONVERT: [&str; 6] = [
-    "upgrade-scan.exe",
-    "upgrade-job.exe",
-    "upgrade-prologue.exe",
-    "upgrade-fetch.exe",
+    "upgrade_\\programs\\upgrade-scan.exe",
+    "upgrade_\\programs\\upgrade-job.exe",
+    "upgrade_\\programs\\upgrade-prologue.exe",
+    "upgrade_\\programs\\upgrade-fetch.exe",
     "upgrade_\\upgrade-installer",
     "SHA256SUMS",
 ];
 
 pub fn missing_kit_files_convert(root: &Path) -> Vec<&'static str> {
-    KIT_FILES_CONVERT.iter().copied().filter(|f| !root.join(win_rel(f)).exists()).collect()
+    KIT_FILES_CONVERT.iter().copied().filter(|f| !kit::under(root, f).exists()).collect()
 }
 
 // ---------------------------------------------------------------- the picker (roadmap item 24)
@@ -234,7 +230,7 @@ pub fn split(report: Option<&Value>) -> Option<Split> {
 
 /// The read-only scan the picker needs (the same call as Convert's step 1).
 pub fn pick_scan_call(stick: &str) -> Call {
-    call(0, false, stick, "upgrade-scan.exe", &["scan", "--json", "--out", "{root}upgrade_\\reports", "--kit", "{root}"])
+    call(0, false, stick, kit::SCAN, &["scan", "--json", "--out", "{root}upgrade_\\reports", "--kit", "{root}"])
 }
 
 /// `upgrade-fetch get`: downloads onto this stick, refusing any byte that
@@ -245,7 +241,7 @@ pub fn fetch_call(stick: &str, c: &Choice, from: Option<&str>) -> Call {
         a.push("--from");
         a.push(f);
     }
-    call(0, false, stick, "upgrade-fetch.exe", &a)
+    call(0, false, stick, kit::FETCH, &a)
 }
 
 /// Which desktops the set-up screen offers once a release is on the stick:
@@ -337,9 +333,9 @@ pub fn convert_calls(stick: &str, desktop: Desktop, hash_file: &str, ack: &str, 
         job.push(ack);
     }
     vec![
-        call(1, false, stick, "upgrade-scan.exe", &["scan", "--json", "--out", "{root}upgrade_\\reports", "--kit", "{root}"]),
-        call(1, true, stick, "upgrade-scan.exe", &["dump-machine", "{root}machine-capture.json"]),
-        call(2, false, stick, "upgrade-job.exe", &job),
+        call(1, false, stick, kit::SCAN, &["scan", "--json", "--out", "{root}upgrade_\\reports", "--kit", "{root}"]),
+        call(1, true, stick, kit::SCAN, &["dump-machine", "{root}machine-capture.json"]),
+        call(2, false, stick, kit::JOB, &job),
     ]
 }
 
@@ -352,7 +348,7 @@ pub fn prologue_start_call(stick: &str, word: &str, ack: &str) -> Call {
         a.push("--acknowledge-data-loss");
         a.push(ack);
     }
-    call(4, false, stick, "upgrade-prologue.exe", &a)
+    call(4, false, stick, kit::PROLOGUE, &a)
 }
 
 /// The prologue's own stop, for the screen: its "STOPPED at ..." line and
@@ -382,9 +378,9 @@ pub fn erase_calls(stick: &str, desktop: Desktop, hash_file: &str, erase: &str, 
         job.push(ack);
     }
     vec![
-        call(1, false, stick, "upgrade-scan.exe", &["scan", "--json", "--out", "{root}upgrade_\\reports", "--kit", "{root}"]),
-        call(1, true, stick, "upgrade-scan.exe", &["dump-machine", "{root}machine-capture.json"]),
-        call(2, false, stick, "upgrade-job.exe", &job),
+        call(1, false, stick, kit::SCAN, &["scan", "--json", "--out", "{root}upgrade_\\reports", "--kit", "{root}"]),
+        call(1, true, stick, kit::SCAN, &["dump-machine", "{root}machine-capture.json"]),
+        call(2, false, stick, kit::JOB, &job),
     ]
 }
 
@@ -396,12 +392,12 @@ pub fn erase_prologue_call(stick: &str, erase: &str, ack: &str) -> Call {
         a.push("--acknowledge-data-loss");
         a.push(ack);
     }
-    call(4, false, stick, "upgrade-prologue.exe", &a)
+    call(4, false, stick, kit::PROLOGUE, &a)
 }
 
 /// RUN-PROBE.cmd: the walk-away probe (it restarts the computer itself).
 pub fn probe_call(stick: &str) -> Call {
-    call(1, false, stick, "upgrade-prologue.exe", &["probe", "--stick", "{stick}"])
+    call(1, false, stick, kit::PROLOGUE, &["probe", "--stick", "{stick}"])
 }
 
 /// The window's own temporary file for the hash, in %TEMP% as the launcher
@@ -772,7 +768,7 @@ mod tests {
     fn scan_call_matches_run_verify_cmd_step_1() {
         // RUN-VERIFY.cmd line 51 (upgrade-scan.ps1 -Json -OutDir), with %~dp0 = E:\, as the Rust scanner takes it
         let c = &verify_calls("E:")[0];
-        assert_eq!(command_line(c), r"E:\upgrade-scan.exe scan --json --out E:\upgrade_\reports --kit E:\");
+        assert_eq!(command_line(c), r"E:\upgrade_\programs\upgrade-scan.exe scan --json --out E:\upgrade_\reports --kit E:\");
     }
 
     #[test]
@@ -781,7 +777,7 @@ mod tests {
         let c = &verify_calls("E:")[2];
         assert_eq!(
             command_line(c),
-            r"E:\upgrade-job.exe write --stick E: --out E:\upgrade_ --scan E:\upgrade_\reports --desktop kde --start-at desktop --verify-only --kickstart E:\upgrade_\ks.cfg --stick-label UPGV0 --manifest E:\SHA256SUMS --autoinstall E:\autoinstall.yaml"
+            r"E:\upgrade_\programs\upgrade-job.exe write --stick E: --out E:\upgrade_ --scan E:\upgrade_\reports --desktop kde --start-at desktop --verify-only --kickstart E:\upgrade_\ks.cfg --stick-label UPGV0 --manifest E:\SHA256SUMS --autoinstall E:\autoinstall.yaml"
         );
         assert!(!c.may_fail);
     }
@@ -789,7 +785,7 @@ mod tests {
     #[test]
     fn arm_call_matches_run_verify_cmd_step_4() {
         // line 82: Test-Handoff.ps1 -Arm -Auto -Payload shim -PayloadDrive E: -SuspendBitLocker
-        assert_eq!(command_line(&arm_call("E:")), r"E:\upgrade-prologue.exe verify-arm --stick E: --auto --payload shim --suspend-bitlocker");
+        assert_eq!(command_line(&arm_call("E:")), r"E:\upgrade_\programs\upgrade-prologue.exe verify-arm --stick E: --auto --payload shim --suspend-bitlocker");
     }
 
     #[test]
@@ -804,14 +800,14 @@ mod tests {
     fn convert_calls_match_run_convert_cmd() {
         // RUN-CONVERT.cmd lines 61-62 (the scan), 102 (the name), 124 (the job, -IfCannotKeep stop -PasswordHashFile), 137 (the kickstart)
         let v = convert_calls("E:", Desktop::Gnome, r"C:\Users\a\AppData\Local\Temp\upgrade-pw-1.txt", "", "ann");
-        assert_eq!(command_line(&v[0]), r"E:\upgrade-scan.exe scan --json --out E:\upgrade_\reports --kit E:\");
+        assert_eq!(command_line(&v[0]), r"E:\upgrade_\programs\upgrade-scan.exe scan --json --out E:\upgrade_\reports --kit E:\");
         assert!(v[1].may_fail);
         assert_eq!(
             command_line(&v[2]),
-            r"E:\upgrade-job.exe write --stick E: --out E:\upgrade_ --scan E:\upgrade_\reports --desktop gnome --start-at desktop --if-cannot-keep stop --password-hash-file C:\Users\a\AppData\Local\Temp\upgrade-pw-1.txt --kickstart E:\upgrade_\ks.cfg --stick-label UPGV0 --manifest E:\SHA256SUMS --autoinstall E:\autoinstall.yaml --linux-name ann"
+            r"E:\upgrade_\programs\upgrade-job.exe write --stick E: --out E:\upgrade_ --scan E:\upgrade_\reports --desktop gnome --start-at desktop --if-cannot-keep stop --password-hash-file C:\Users\a\AppData\Local\Temp\upgrade-pw-1.txt --kickstart E:\upgrade_\ks.cfg --stick-label UPGV0 --manifest E:\SHA256SUMS --autoinstall E:\autoinstall.yaml --linux-name ann"
         );
         // line 187: the prologue with the word as typed
-        assert_eq!(command_line(&prologue_start_call("E:", "CONVERT", "")), r"E:\upgrade-prologue.exe start --stick E: --confirm-word CONVERT");
+        assert_eq!(command_line(&prologue_start_call("E:", "CONVERT", "")), r"E:\upgrade_\programs\upgrade-prologue.exe start --stick E: --confirm-word CONVERT");
     }
 
     #[test]
@@ -820,7 +816,7 @@ mod tests {
         let s = upgrade_job::RISK_STATEMENT;
         let v = convert_calls("E:", Desktop::Kde, "h", s, "ann");
         assert_eq!(v[2].args[v[2].args.len() - 2..], ["--acknowledge-data-loss".to_string(), s.to_string()]);
-        assert_eq!(command_line(&prologue_start_call("E:", "CONVERT", s)), format!(r#"E:\upgrade-prologue.exe start --stick E: --confirm-word CONVERT --acknowledge-data-loss "{}""#, s));
+        assert_eq!(command_line(&prologue_start_call("E:", "CONVERT", s)), format!(r#"E:\upgrade_\programs\upgrade-prologue.exe start --stick E: --confirm-word CONVERT --acknowledge-data-loss "{}""#, s));
         assert!(ack_ok(s));
         assert!(!ack_ok(&s.to_lowercase()));
         assert!(!ack_ok(&format!("{} ", s)));
@@ -869,8 +865,17 @@ mod tests {
     }
 
     #[test]
+    fn the_kit_lists_name_programs_where_the_kit_puts_them() {
+        for f in KIT_FILES_VERIFY.iter().chain(KIT_FILES_CONVERT.iter()).filter(|f| f.ends_with(".exe")) {
+            let (dir, name) = f.rsplit_once('\\').unwrap();
+            assert!(dir == kit::PROGRAMS_DIR && kit::PROGRAMS.contains(&name), "{f}");
+            assert_eq!(call(1, false, "E:", name, &[]).program, format!("E:\\{f}"));
+        }
+    }
+
+    #[test]
     fn the_convert_kit_list_adds_what_the_install_needs() {
-        for f in ["upgrade_\\upgrade-installer", "upgrade-fetch.exe", "upgrade-prologue.exe"] {
+        for f in ["upgrade_\\upgrade-installer", "upgrade_\\programs\\upgrade-fetch.exe", "upgrade_\\programs\\upgrade-prologue.exe"] {
             assert!(KIT_FILES_CONVERT.contains(&f), "{f}");
         }
         // the Linux is fetched by the picker (item 24), not required beforehand
@@ -948,7 +953,7 @@ mod tests {
     fn the_fetch_and_the_desktops_follow_the_choice() {
         let c = Choice { id: "fedora-45".into(), name: "Fedora 45".into(), desktop: "gnome".into(), label: "GNOME".into(), starts: Starts::Yes, nvidia_pick: false };
         let f = fetch_call("E:", &c, None);
-        assert_eq!(f.program, "E:\\upgrade-fetch.exe");
+        assert_eq!(f.program, "E:\\upgrade_\\programs\\upgrade-fetch.exe");
         assert_eq!(f.args, ["get", "--release", "fedora-45", "--desktop", "gnome"]);
         assert_eq!(fetch_call("E:", &c, Some("http://10.0.0.1:8044")).args[5..], ["--from", "http://10.0.0.1:8044"]);
         assert_eq!(desktops_for("kde"), [Desktop::Kde, Desktop::Console]);
@@ -964,9 +969,9 @@ mod tests {
         let v = erase_calls("E:", Desktop::Kde, "h", e, "", "ann");
         assert_eq!(
             command_line(&v[2]),
-            format!(r#"E:\upgrade-job.exe write --stick E: --out E:\upgrade_ --scan E:\upgrade_\reports --desktop kde --start-at desktop --if-cannot-keep stop --erase-everything "{e}" --password-hash-file h --kickstart E:\upgrade_\ks.cfg --stick-label UPGV0 --manifest E:\SHA256SUMS --autoinstall E:\autoinstall.yaml --linux-name ann"#)
+            format!(r#"E:\upgrade_\programs\upgrade-job.exe write --stick E: --out E:\upgrade_ --scan E:\upgrade_\reports --desktop kde --start-at desktop --if-cannot-keep stop --erase-everything "{e}" --password-hash-file h --kickstart E:\upgrade_\ks.cfg --stick-label UPGV0 --manifest E:\SHA256SUMS --autoinstall E:\autoinstall.yaml --linux-name ann"#)
         );
-        assert_eq!(command_line(&erase_prologue_call("E:", e, "")), format!(r#"E:\upgrade-prologue.exe start --stick E: --erase-consent "{e}""#));
+        assert_eq!(command_line(&erase_prologue_call("E:", e, "")), format!(r#"E:\upgrade_\programs\upgrade-prologue.exe start --stick E: --erase-consent "{e}""#));
         // the data-loss variant (line 181, 215): -AcknowledgeDataLoss on both
         let s = upgrade_job::RISK_STATEMENT;
         let v = erase_calls("E:", Desktop::Kde, "h", e, s, "ann");
@@ -978,13 +983,13 @@ mod tests {
 
     #[test]
     fn the_probe_call() {
-        assert_eq!(command_line(&probe_call("E:")), r"E:\upgrade-prologue.exe probe --stick E:");
+        assert_eq!(command_line(&probe_call("E:")), r"E:\upgrade_\programs\upgrade-prologue.exe probe --stick E:");
     }
 
     #[test]
     fn a_path_with_a_space_is_quoted_on_the_log_line() {
-        let c = Call { step: 1, program: r"E:\upgrade-scan.exe".into(), args: vec!["--out".into(), r"E:\my reports".into()], may_fail: false };
-        assert_eq!(command_line(&c), r#"E:\upgrade-scan.exe --out "E:\my reports""#);
+        let c = Call { step: 1, program: r"E:\upgrade_\programs\upgrade-scan.exe".into(), args: vec!["--out".into(), r"E:\my reports".into()], may_fail: false };
+        assert_eq!(command_line(&c), r#"E:\upgrade_\programs\upgrade-scan.exe --out "E:\my reports""#);
     }
 
     #[test]
@@ -993,7 +998,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("upgrade_").join("LiveOS")).unwrap();
         for f in KIT_FILES_VERIFY {
-            let p = d.join(win_rel(f));
+            let p = kit::under(&d, f);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, "x").unwrap();
         }

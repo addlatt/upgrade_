@@ -15,6 +15,7 @@ pub mod data;
 pub mod diag;
 pub mod facts;
 pub mod hardware;
+pub mod kit;
 pub mod otherlinux;
 pub mod parse;
 pub mod product;

@@ -104,7 +104,7 @@ arm-harness)
 convert)
     L=$(stick_letter); [ -n "$L" ] || { echo "v9: no UPGV0 volume" >&2; exit 1; }
     guest "Remove-Item -Recurse -Force '$GUEST_STATE' -ErrorAction SilentlyContinue"
-        guest "& ${L}:\\upgrade-prologue.exe start --stick ${L}: --erase-consent '$ERASE_SENTENCE'" | tee "$A/convert-${2:-x}.log"
+        guest "& ${L}:\\upgrade_\\programs\\upgrade-prologue.exe start --stick ${L}: --erase-consent '$ERASE_SENTENCE'" | tee "$A/convert-${2:-x}.log"
     grep -q 'restarting in 15 s' "$A/convert-${2:-x}.log" || { echo "v9: the prologue did not reach a restart - read $A/convert-${2:-x}.log" >&2; exit 1; }
     ;;
 watch)

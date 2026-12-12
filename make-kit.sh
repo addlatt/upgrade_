@@ -23,12 +23,18 @@
 # of a FAT32 stick). It carries BOTH payloads - Fedora's signed shim+grub at
 # EFI/BOOT/BOOTX64.EFI (the product path, Secure Boot on) and the unsigned
 # UEFI Shell at EFI/SHELL/SHELLX64.EFI (the matrix rows) - plus the Windows
-# side as one Rust product (decided 2026-10-11, the owner): UPGRADE.exe, its
-# one .cmd starter, the four programs it runs, README-STICK.txt, SHA256SUMS
-# and KIT-MANIFEST.txt naming the commit and versions. No PowerShell ships
-# on the stick since 2026-10-14: the three diagnostics are `upgrade-scan
-# diag` (DIAG-VOLUME.cmd's inline block went last), the storage-mode
-# harness (V5) is `upgrade-prologue storage-mode`.
+# side as one Rust product (decided 2026-10-11, the owner).
+#
+# One thing to start (decided 2026-12-12, the owner): the stick's root shows
+# UPGRADE.exe and the upgrade_ folder, nothing else. The programs the window
+# runs are in upgrade_/programs/, the technician's scripts in upgrade_/tools/,
+# the readme at upgrade_/README.txt. What a reader fixed at the root (EFI,
+# the installer's own folders, SHA256SUMS, KIT-MANIFEST.txt) stays there and
+# is hidden by whatever writes the stick (upgrade-stick, upgrade-fetch). The
+# layout's one home is evaluate/scan/src/kit.rs; step 7 asks it whether this
+# folder keeps to it. No PowerShell ships on the stick since 2026-10-14: the
+# three diagnostics are `upgrade-scan diag`, the storage-mode harness (V5) is
+# `upgrade-prologue storage-mode`.
 #
 # What is verified, in order - any failure stops the build:
 #   1. the tree is committed (a row must map to a commit; --allow-dirty to
@@ -41,7 +47,9 @@
 #   5. the EFI payload bits exist and are the ones the rig fetched
 #      (rig/vm/fetch-payload-bits.sh; gitignored build inputs)
 #   6. the grubenv block is exactly 1024 bytes with GRUB's header
-#   7. after layout, SHA256SUMS re-verifies; with --to, the copy re-verifies
+#   7. after layout, the root holds only what the kit's layout names
+#      (evaluate/scan/src/kit.rs) and SHA256SUMS re-verifies; with --to,
+#      the copy re-verifies
 #
 # This script never writes to a device. --to copies into a DIRECTORY (a
 # mounted stick, or a staging folder). The device writer is upgrade-stick.exe
@@ -161,7 +169,7 @@ step "Rust binaries built: $(echo "$RUST_EXES" | xargs -n1 basename | tr '\n' ' 
 # the block early in cmd, and the lines after it run unconditionally. The
 # data-loss launcher did exactly that on the Aspire (2026-09-17 and -20): it
 # paused and exited right after writing the job (RISKS R18).
-for c in "$PAYLOAD"/*.cmd "$ROOT"/evaluate/windows/usb-kit/*.cmd; do
+for c in "$ROOT"/evaluate/windows/usb-kit/*.cmd; do
     bad=$(awk '/^if .*\(\r?$/ {inb=1; next} /^\)/ {inb=0} inb && /echo.*[()]/ && !/\^[()]/ {print FILENAME":"NR": "$0}' "$c")
     [ -z "$bad" ] || fail "unescaped parenthesis inside an if-block (write ^( and ^)): $bad"
 done
@@ -202,15 +210,14 @@ rm -rf "$OUT"
 D="$OUT/stick"
 mkdir -p "$D/EFI/BOOT" "$D/EFI/SHELL"
 crlf() { sed 's/\r$//; s/$/\r/' "$1" > "$2"; }
-crlf "$PAYLOAD/README-STICK.txt"    "$D/README-STICK.txt"
+# the one thing at the root a person starts; everything else of ours is under upgrade_/
+# (the layout: evaluate/scan/src/kit.rs)
+PROGRAMS="$D/upgrade_/programs"; TOOLS="$D/upgrade_/tools"
+mkdir -p "$PROGRAMS" "$TOOLS"
 cp "$UPGRADE_EXE"                   "$D/UPGRADE.exe"
-for exe in $RUST_EXES; do case "$(basename "$exe")" in upgrade-stick.exe) cp "$exe" "$D/../upgrade-stick.exe" ;; *) cp "$exe" "$D/$(basename "$exe")" ;; esac; done
-crlf "$PAYLOAD/UPGRADE.cmd"         "$D/UPGRADE.cmd"
-crlf "$ROOT/evaluate/windows/usb-kit/DIAG-VOLUME.cmd" "$D/DIAG-VOLUME.cmd"
-crlf "$ROOT/evaluate/windows/usb-kit/DIAG-SMART.cmd"  "$D/DIAG-SMART.cmd"
-crlf "$ROOT/evaluate/windows/usb-kit/DIAG-SECUREBOOT.cmd" "$D/DIAG-SECUREBOOT.cmd"
-crlf "$ROOT/evaluate/windows/usb-kit/RUN-STORAGE-MODE.cmd" "$D/RUN-STORAGE-MODE.cmd"
-# the folder map (0.10.0): the job writer runs the harvester beside it, in its own process
+crlf "$PAYLOAD/README.txt"          "$D/upgrade_/README.txt"
+for exe in $RUST_EXES; do case "$(basename "$exe")" in upgrade-stick.exe) cp "$exe" "$D/../upgrade-stick.exe" ;; *) cp "$exe" "$PROGRAMS/$(basename "$exe")" ;; esac; done
+for c in "$ROOT"/evaluate/windows/usb-kit/*.cmd; do crlf "$c" "$TOOLS/$(basename "$c")"; done
 # signed payload: the product path, at the removable-media default location
 # (the release's own shim and GRUB; with --release none the fetch puts them here)
 if [ "$RELEASE" != none ]; then
@@ -307,7 +314,7 @@ commit:           $GIT_REV ($GIT_STATE)
 prologue:         upgrade-prologue.exe $PROLOGUE_VERSION (the handoff, the resume, the return, the slot and its guard)
 window:           UPGRADE.exe $(grep -m1 '^version' "$ROOT/upgrade_/windows/window/Cargo.toml" | cut -d'"' -f2)  $(sha256sum "$UPGRADE_EXE" | cut -c1-64)   (Verify and the probe behind --developer)
 settle-in:        $SETTLE_IN_VERSION  $(sha256sum "$SETTLE_IN_BIN" | cut -c1-64)   -> upgrade_/settle-in/settle-in
-rust programs:    $(for e in upgrade-scan upgrade-harvest upgrade-job upgrade-prologue upgrade-fetch; do printf '%s %s  ' "$e.exe" "$(sha256sum "$D/$e.exe" | cut -c1-64)"; done)
+rust programs:    $(for e in upgrade-scan upgrade-harvest upgrade-job upgrade-prologue upgrade-fetch; do printf '%s %s  ' "$e.exe" "$(sha256sum "$PROGRAMS/$e.exe" | cut -c1-64)"; done)   -> upgrade_/programs/
 toolchain:        $("$ROOT/build-rust.sh" --toolchain)   (RISKS R14: rebuild-check.sh proves a second checkout gives these bytes)
 $RELEASE_LINES
 verified at build: the Rust product's tests pass; the one PowerShell
@@ -316,6 +323,9 @@ verified at build: the Rust product's tests pass; the one PowerShell
 files (sha256):   SHA256SUMS in this folder - re-check with: sha256sum -c SHA256SUMS
 MANIFEST
 (cd "$D" && sha256sum -c --quiet SHA256SUMS) || fail "checksum re-verify failed in $D"
+# the root shows one program: the kit's own layout judges the folder just built
+(cd "$ROOT/evaluate/scan" && UPGRADE_KIT_ROOT="$D" cargo test --locked --quiet --lib kit::tests::the_built_kit_keeps_to_the_layout -- --ignored >/dev/null 2>&1) || fail "the stick's root holds something the layout has no place for, or a program is missing (cd evaluate/scan && UPGRADE_KIT_ROOT=$D cargo test --lib kit::tests::the_built_kit -- --ignored --nocapture)"
+step "the stick's root shows UPGRADE.exe and upgrade_ only"
 step "wrote $D (commit $GIT_REV, prologue $PROLOGUE_VERSION)"
 
 # --- optional copy to a directory (a mounted stick) ---------------------------

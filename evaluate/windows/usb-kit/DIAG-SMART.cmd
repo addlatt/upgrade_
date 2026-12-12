@@ -12,7 +12,7 @@ if %errorlevel% neq 0 (
   exit /b
 )
 cd /d "%~dp0"
-"%~dp0upgrade-scan.exe" diag smart
+"%~dp0..\programs\upgrade-scan.exe" diag smart
 echo.
 echo   Done. Bring the stick back.
 pause

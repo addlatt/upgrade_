@@ -100,10 +100,10 @@ Each run, inside the guest (elevated PowerShell), with QEMU left running
 through the whole cycle:
 
 ```
-E:\upgrade-prologue.exe verify-arm --stick E: [flags]
+E:\upgrade_\programs\upgrade-prologue.exe verify-arm --stick E: [flags]
 shutdown /r /t 0
 # watch the boot, then back in Windows:
-E:\upgrade-prologue.exe verify-check `
+E:\upgrade_\programs\upgrade-prologue.exe verify-check `
     --results-csv \\10.0.2.4\qemu\docs\validation-results\v0-handoff.csv
 ```
 

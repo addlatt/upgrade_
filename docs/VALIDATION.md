@@ -91,7 +91,7 @@ port, `upgrade-prologue verify-arm`. The one-click flow is `RUN-TEST.cmd`:
 one double-click, one UAC "Yes", then `-Arm -Auto` registers an elevated
 logon task that runs the return check after the reboot, classifies, cleans
 up and writes the row to the stick. The stick is built by `./make-kit.sh`
-(`dist/kit/stick-shell`, `dist/kit/stick-shim`; run-book `README-STICK.txt`
+(`dist/kit/stick-shell`, `dist/kit/stick-shim`; run-book `upgrade_\README.txt`
 on the stick). The mechanism can be undone: one BCD entry, exported first,
 removed by `-Check` whatever the outcome; no disk is written. Rig first
 (`rig/vm/`, QEMU and OVMF, Secure Boot off; `rig/hyperv/`, Gen 2, Secure

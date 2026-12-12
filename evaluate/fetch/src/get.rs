@@ -220,6 +220,11 @@ pub fn get(root: &Path, plan: &Plan, from: Option<&str>, net: &mut dyn Net, m: &
     if r.is_err() {
         let _ = std::fs::remove_dir_all(&staging);
     }
+    // the release's own folders sit at the stick's root, where its installer looks: out of
+    // sight there (the kit's one layout). A name that would not hide stops nothing.
+    for note in upgrade_scan::kit::hide(root) {
+        say(&format!("fetch: note: {note}"));
+    }
     // say plainly what is gone: the stick's earlier Linux went before the download began
     r.map(|_| Outcome::Fetched { bytes: total }).map_err(|e| if removed { format!("{e}. The Linux that was on this stick was removed before the download, so the stick holds none until a download finishes") } else { e })
 }
@@ -234,6 +239,8 @@ fn write_replace(root: &Path, rel: &str, bytes: &[u8]) -> Result<(), String> {
         let mut f = std::fs::File::create(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
         f.write_all(bytes).and_then(|_| f.sync_all()).map_err(|e| format!("{}: {e}", tmp.display()))?;
     }
+    // a hidden file (SHA256SUMS, release.json) is made ordinary before it is replaced; `get` hides it again
+    upgrade_scan::kit::show(&p);
     std::fs::rename(&tmp, &p).map_err(|e| format!("{rel}: {e}"))?;
     match std::fs::read(&p) {
         Ok(b) if b == bytes => Ok(()),

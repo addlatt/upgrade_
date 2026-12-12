@@ -344,7 +344,7 @@ fn convert(stick: String, mut inputs: ConvertInputs, tx: Sender<Msg>, guard: Sha
     }
     // the Linux the picker fetched must still be on the stick, whole (item 24)
     let (image, _) = inputs.desktop.job_args();
-    let status = flow::call(1, false, &stick, "upgrade-fetch.exe", &["status", "--release", &inputs.release, "--desktop", image]);
+    let status = flow::call(1, false, &stick, upgrade_scan::kit::FETCH, &["status", "--release", &inputs.release, "--desktop", image]);
     match run(&status, &root, &tx, &guard) {
         Some((0, _)) => {}
         Some((_, lines)) => {

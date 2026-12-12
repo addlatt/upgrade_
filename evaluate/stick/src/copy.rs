@@ -74,11 +74,7 @@ pub fn sha256_file(path: &Path) -> Option<String> {
 
 /// A stick-relative path (backslashes) under a root on this OS.
 pub fn under(root: &Path, rel: &str) -> PathBuf {
-    let mut p = root.to_path_buf();
-    for part in rel.split('\\').filter(|x| !x.is_empty()) {
-        p.push(part);
-    }
-    p
+    upgrade_scan::kit::under(root, rel)
 }
 
 #[derive(Debug, Default)]
@@ -196,8 +192,19 @@ pub fn refresh(kit: &Path, root: &Path, save_to: &Path, log: &mut dyn FnMut(Stri
         if let Some(d) = dest.parent() {
             std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
         }
+        // Windows refuses to copy over a hidden file; the caller hides the root again when the refresh is done
+        upgrade_scan::kit::show(&dest);
         std::fs::copy(&f, &dest).map_err(|e| format!("{} -> {}: {e} (a stick dropping off the bus looks like this - re-seat it and re-run)", f.display(), dest.display()))?;
         out.copied += 1;
+    }
+    // the kit's one layout: the root's fixed names out of sight, and a word about anything an
+    // older kit left showing (a refresh removes only what the kit replaces; a fresh write clears the rest)
+    for note in upgrade_scan::kit::hide(root) {
+        log(format!("  note: {note}"));
+    }
+    let strays = upgrade_scan::kit::strays(root);
+    if !strays.is_empty() {
+        log(format!("  note: left showing at the stick's root by an earlier kit: {} (write the stick afresh to clear them)", strays.join(" ")));
     }
     log("  verifying every file on the stick against SHA256SUMS...".into());
     for (rel, want) in &list {

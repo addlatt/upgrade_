@@ -265,7 +265,8 @@ mod on_windows {
             if let Some(ks) = value_of("--kickstart") {
                 let _ = std::fs::remove_file(&ks);
             }
-            if let Err(e) = std::fs::write(&path, text) {
+            // at the stick's root, where Ubuntu's installer looks, and out of sight there
+            if let Err(e) = upgrade_scan::kit::write(std::path::Path::new(&path), text) {
                 eprintln!("upgrade-job: cannot write {path}: {e}");
                 return ExitCode::from(1);
             }

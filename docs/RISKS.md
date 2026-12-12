@@ -1575,6 +1575,41 @@ stick on both paths, and it held through a kernel update. Owed: a card in
 branch 595, a card that drives the screen, Fedora's half (decided, not built).
 [log](log/2026-12.md#2026-12-02-nvidias-own-driver-on-the-aspire-and-settle-in-read-the-card-a-second-too-early-r47-roadmap-item-25)
 
+## R48: A hidden file at the stick's root is one the firmware or a kit program cannot use · medium · built
+
+**What.** The stick's root showed about 30 items, seven of them programs. Now
+it shows two: `UPGRADE.exe` and the `upgrade_` folder. The window's programs
+moved to `upgrade_\programs\`, the technician's scripts to `upgrade_\tools\`,
+and what a reader fixed at the root stays there with FAT's hidden and system
+attributes: `EFI`, the installer's folders (`images`, or `boot`, `casper`,
+`pool`, `dists`, `.disk`), `autoinstall.yaml`, `SHA256SUMS`,
+`KIT-MANIFEST.txt`, `release.json`, `stick.json`, `machine-capture.json`.
+`upgrade-stick` 0.3.0 and `upgrade-fetch` 0.3.0 set them. The layout's one
+home is `evaluate/scan/src/kit.rs`.
+
+**If real.** A firmware that will not start `EFI\BOOT\BOOTX64.EFI` from a
+hidden folder leaves a stick that does not start. A Windows program that
+cannot replace a hidden file (Windows refuses to copy over one) stops the
+fetch or the job writer. Both stop before anything on the computer is
+changed, so nothing is lost: medium. That a hidden attribute is not read when
+a file is opened by name is an argument, not evidence (rule #2).
+
+**Decided (2026-12-12, the owner):** one thing to start. The root shows
+`UPGRADE.exe` and `upgrade_`; `UPGRADE.cmd` is gone (the window asks for
+administrator access itself); the programs move rather than hide; the name
+`UPGRADE.exe` stays.
+
+**Closes when.** A stick written by `upgrade-stick` 0.3.0 shows only the two
+names in Explorer, and starts the installer on the Aspire and on the G16, for
+Fedora and for Ubuntu, with a fetch and a second job written onto it first
+(rows in `r16-stick-writer.csv` and `oneclick-runs.csv`).
+
+**Where it stands.** `[##..]` built, untried. The crates' tests pass and the
+Windows builds type-check; no kit has been built, no stick written, nothing
+started from a hidden `EFI`. The rig's sticks are made from Linux and carry
+no attributes, so the rig cannot close this.
+[log](log/2026-12.md#2026-12-12-one-thing-to-start-the-sticks-root-shows-upgradeexe-and-upgrade_-r16-r48)
+
 # Closed
 
 ## R3: Distro kernel table is unverified and stale · high · closed

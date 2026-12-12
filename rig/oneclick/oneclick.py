@@ -279,8 +279,8 @@ class Look:
             return Outcome("facts-unread", False, facts.err.strip()[:300])
         ctx.save("facts.json", facts.out)
         scan = link.run(FIND_STICK +
-                        "& \"$L\\upgrade-scan.exe\" scan --json --out \"$L\\upgrade_\\reports\" --kit \"$L\\\" | Out-Null; $rc = $LASTEXITCODE; "
-                        "& \"$L\\upgrade-scan.exe\" dump-machine \"$L\\machine-capture.json\" | Out-Null; "
+                        "& \"$L\\upgrade_\\programs\\upgrade-scan.exe\" scan --json --out \"$L\\upgrade_\\reports\" --kit \"$L\\\" | Out-Null; $rc = $LASTEXITCODE; "
+                        "& \"$L\\upgrade_\\programs\\upgrade-scan.exe\" dump-machine \"$L\\machine-capture.json\" | Out-Null; "
                         "$r = Get-ChildItem \"$L\\upgrade_\\reports\\upgrade-report-*.json\" | Sort-Object LastWriteTime | Select-Object -Last 1; "
                         "Write-Output \"SCAN_RC=$rc\"; Write-Output \"REPORT=$($r.FullName)\"; Write-Output \"STICK=$L\"",
                         "windows", timeout=int(args.get("limit_s", 900)))
@@ -474,7 +474,7 @@ def fetch_status(ctx):
     """The fetch program's own word on whether the stick carries the plan's
     Linux (`upgrade-fetch status`, the call the window makes)."""
     lx = ctx.plan.get("linux") or {}
-    r = ctx.link.run(FIND_STICK + f"& \"$L\\upgrade-fetch.exe\" status --release {lx.get('release', '')} --desktop {lx.get('desktop', '')}; "
+    r = ctx.link.run(FIND_STICK + f"& \"$L\\upgrade_\\programs\\upgrade-fetch.exe\" status --release {lx.get('release', '')} --desktop {lx.get('desktop', '')}; "
                      "Write-Output \"FETCH_RC=$LASTEXITCODE\"", "windows", 600)
     return bool(re.search(r"^FETCH_RC=0\s*$", r.out, re.M)), clean(r.out + r.err)
 
@@ -716,7 +716,7 @@ def write_job(ctx, L, args, erase=False):
         os.remove(hf)
         ack = ctx.secrets.get("data-loss")
         jw = on_desktop(link,
-            f"{L}\\upgrade-job.exe write --stick {L} --out {L}\\upgrade_ --scan {L}\\upgrade_\\reports --desktop {args.get('desktop', ctx.plan.get('desktop', 'kde'))} "
+            f"{L}\\upgrade_\\programs\\upgrade-job.exe write --stick {L} --out {L}\\upgrade_ --scan {L}\\upgrade_\\reports --desktop {args.get('desktop', ctx.plan.get('desktop', 'kde'))} "
             f"--start-at {args.get('start_at', 'desktop')} --if-cannot-keep stop --password-hash-file C:\\upgrade_oneclick\\pw.txt "
             f"--kickstart {L}\\upgrade_\\ks.cfg --stick-label UPGV0 --manifest {L}\\SHA256SUMS --autoinstall {L}\\autoinstall.yaml" +
             (f" --linux-name {ctx.plan['linux_name']}" if ctx.plan.get("linux_name") else "") +
@@ -745,11 +745,11 @@ def arm(ctx, L, erase=False, markers=()):
     ack = ctx.secrets.get("data-loss")
     if link.kind == "ssh":   # the person's desktop, as the window runs it (on_desktop)
         consent = f"--erase-consent \"{ctx.secrets['erase']}\"" if erase else "--confirm-word CONVERT"
-        conv = on_desktop(link, f"{L}\\upgrade-prologue.exe start --stick {L} {consent}" + (f" --acknowledge-data-loss \"{ack}\"" if ack else ""),
+        conv = on_desktop(link, f"{L}\\upgrade_\\programs\\upgrade-prologue.exe start --stick {L} {consent}" + (f" --acknowledge-data-loss \"{ack}\"" if ack else ""),
                           "restarting in 15 s", 7200)
     else:
         consent = f"--erase-consent '{ctx.secrets['erase']}'" if erase else "--confirm-word CONVERT"
-        conv = link.run(f"& {L}\\upgrade-prologue.exe start --stick {L} {consent}" + (f" --acknowledge-data-loss '{ack}'" if ack else ""),
+        conv = link.run(f"& {L}\\upgrade_\\programs\\upgrade-prologue.exe start --stick {L} {consent}" + (f" --acknowledge-data-loss '{ack}'" if ack else ""),
                         "windows", timeout=7200)
     ctx.save("convert.log", conv.out + conv.err)
     if "restarting in 15 s" not in conv.out:
@@ -2095,7 +2095,7 @@ class KitStick:
         if not wait_signed_in(ctx, int(args.get("signin_limit_s", 21600))):
             return Outcome("nobody-signed-in", False, notes + "; nobody was signed in on the machine's screen, so the Linux was not fetched")
         limit = int(args.get("fetch_limit_s", 10800))
-        g = on_desktop(link, f"{L}\\upgrade-fetch.exe get --release {lx.get('release', '')} --desktop {lx.get('desktop', '')}" +
+        g = on_desktop(link, f"{L}\\upgrade_\\programs\\upgrade-fetch.exe get --release {lx.get('release', '')} --desktop {lx.get('desktop', '')}" +
                        (f" --from {args['fetch_from']}" if args.get("fetch_from") else ""), "DESKTOP_RC=", limit)
         fetched = g.out + g.err
         if "DESKTOP_RC=" not in g.out:

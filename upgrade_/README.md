@@ -25,7 +25,7 @@ once every check has said yes.
 | `kickstart/` | `upgrade-kickstart`: writes Fedora's installer recipe (a "kickstart") from `job.json`. |
 | `autoinstall/` | `upgrade-autoinstall`: the same for Ubuntu (its installer's answer file, an "autoinstall"). The stick carries a file that installs nothing by itself; the real one is written only after every check passed. |
 | `windows/window/` | `UPGRADE.exe`, the window the person sees. It runs the programs and shows their words. |
-| `windows/handoff-payload/` | What goes on the stick: the starter (`UPGRADE.cmd`) and the boot files. See its README. |
+| `windows/handoff-payload/` | What goes on the stick besides the programs: the boot files and the readme. See its README. |
 | `linux/installer/` | `upgrade-installer`, one program inside the installer on the stick. `verify` runs before anything is decided (`%pre`): right machine, hardware, the desktop image read back byte for byte. Every refusal comes here, before anything is erased. `outcome` writes `outcome.json` at the end, whatever happened. |
 
 Where each stands: `docs/STATUS.md`.

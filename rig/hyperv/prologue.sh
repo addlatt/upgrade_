@@ -202,7 +202,7 @@ probe-run)
     "$SELF" windows; "$SELF" autologon off
     L=$(stick_letter); [ -n "$L" ] || { echo "prologue: no UPGV0 volume in the guest" >&2; exit 1; }
     guest "Remove-Item -Recurse -Force '$GUEST_STATE' -ErrorAction SilentlyContinue; Remove-Item ${L}:\\upgrade_\\probe.json,${L}:\\upgrade_\\walkaway-probe.csv -Force -ErrorAction SilentlyContinue"
-        guest "& ${L}:\\upgrade-prologue.exe probe --stick ${L}:" | tee "$A/probe-start.log"
+        guest "& ${L}:\\upgrade_\\programs\\upgrade-prologue.exe probe --stick ${L}:" | tee "$A/probe-start.log"
     grep -q 'restarting in 15 s' "$A/probe-start.log" || { echo "prologue: the probe did not reach a restart - read $A/probe-start.log" >&2; exit 1; }
     # the guest can take longer than its 15 s to actually go down: wait for a NEW boot
     # (LastBootUpTime changes), not merely for PS Direct to answer (run 1: it answered
@@ -237,7 +237,7 @@ storage-mode-run)
     "$SELF" windows; "$SELF" autologon off
     L=$(stick_letter); [ -n "$L" ] || { echo "prologue: no UPGV0 volume in the guest" >&2; exit 1; }
     # the harness is `upgrade-prologue storage-mode` since 2026-10-14 (it was Test-StorageMode.ps1, the last PowerShell on the stick)
-    guest "Test-Path ${L}:\\upgrade-prologue.exe" | grep -q True || { echo "prologue: upgrade-prologue.exe is not on the stick - rebuild the kit (make-kit.sh) and the stick" >&2; exit 1; }
+    guest "Test-Path ${L}:\\upgrade_\\programs\\upgrade-prologue.exe" | grep -q True || { echo "prologue: upgrade-prologue.exe is not on the stick - rebuild the kit (make-kit.sh) and the stick" >&2; exit 1; }
     guest "Remove-Item -Recurse -Force '$SM_STATE' -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force ${L}:\\upgrade_\\storage-mode -ErrorAction SilentlyContinue"
     # The rig guest boots with its clock 7 h ahead (Hyper-V hands it the host's
     # local time as the RTC) and the time-sync integration service pulls it back
@@ -249,7 +249,7 @@ storage-mode-run)
     # what the guest looks like before: no Schedule key in Safe Mode's list, no task, one Windows entry
     guest "Test-Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\SafeBoot\\Minimal\\Schedule'; (Get-ScheduledTask -TaskName 'upgrade_ storage-mode resume' -ErrorAction SilentlyContinue) -ne \$null; (bcdedit /enum osloader | Select-String '^identifier').Count" > "$SA/before.txt"
     boot0=$(guest '(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString("o")' 2>/dev/null || true)
-    guest "& ${L}:\\upgrade-prologue.exe storage-mode start --stick ${L}: --bench --no-prompt" | tee "$SA/start.log"
+    guest "& ${L}:\\upgrade_\\programs\\upgrade-prologue.exe storage-mode start --stick ${L}: --bench --no-prompt" | tee "$SA/start.log"
     grep -q 'armed: Safe Mode once' "$SA/start.log" || { echo "prologue: the harness did not arm - read $SA/start.log" >&2; guest "Get-Content '$SM_STATE\\storage-mode.log' -Raw" > "$SA/guest-storage-mode.log" 2>/dev/null || true; exit 1; }
     "$SELF" storage-mode-wait
     ;;
@@ -326,7 +326,7 @@ convert)
     # compares every later Windows boot with (the rig's guest reads the host's UTC as local time, so
     # it is hours off from the start; what must not happen is a Linux boot moving it further)
     guest "Add-Content -Path ${L}:\\upgrade_\\boots.log -Value ('windows-clock-before,' + (Get-Date).ToUniversalTime().ToString('o') + ',host-utc=$(date -u +%FT%TZ)')" >/dev/null 2>&1 || true
-        guest "& ${L}:\\upgrade-prologue.exe start --stick ${L}: --confirm-word CONVERT" | tee "$A/convert.log"
+        guest "& ${L}:\\upgrade_\\programs\\upgrade-prologue.exe start --stick ${L}: --confirm-word CONVERT" | tee "$A/convert.log"
     grep -q 'restarting in 15 s' "$A/convert.log" || { echo "prologue: the prologue did not reach a restart - read $A/convert.log" >&2; exit 1; }
     ;;
 wait-off) wait_off "${2:-5400}" ;;
@@ -464,7 +464,7 @@ clean-slate)
     python3 -c 'import json,sys; j=json.load(open(sys.argv[1])); j["intent"]["path"]="clean-slate"; j["intent"]["path_reason"]="rig: a job from before item 20"; json.dump(j,open(sys.argv[2],"w"),indent=2)' artifacts/v1/job.json "$A/job-clean-slate.json"
     PS copy "$(wslpath -w "$A/job-clean-slate.json")" "${L}:\\upgrade_\\job.json" | tr -d '\r'
     guest "(Get-Partition -DriveLetter C).Size" | tr -d ' \r\n' > "$A/c-size-before.txt"
-    guest "& ${L}:\\upgrade-prologue.exe start --stick ${L}: --confirm-word CONVERT; 'exit ' + \$LASTEXITCODE" | tee "$A/convert.log"
+    guest "& ${L}:\\upgrade_\\programs\\upgrade-prologue.exe start --stick ${L}: --confirm-word CONVERT; 'exit ' + \$LASTEXITCODE" | tee "$A/convert.log"
     sleep 20
     guest 'hostname' 2>/dev/null | grep -qx 'UPGRIGHV' || { echo "prologue: the guest went away: the prologue restarted instead of stopping" >&2; exit 1; }
     guest "(Get-Partition -DriveLetter C).Size" | tr -d ' \r\n' > "$A/c-size-after.txt"
