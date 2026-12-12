@@ -1372,9 +1372,8 @@ source a write could already have reached.
 machine reclaims (no power cut on a machine: 2026-11-20) and starts Linux with
 no key (`r41-reclaim.csv`).
 
-**Where it stands.** `[####]` held-on-machine, one run for each Linux on a
-failing drive: the Aspire (`r41-reclaim.csv` lines 7 and 8, [log](log/2026-11.md#2026-11-20-reclaims-move-on-the-aspire-its-first-run-anywhere-and-the-walk-away-after-it-r16-r21-r33-r41-v3-v11-v15)).
-The check refused four planted faults on the rig (lines 2 to 5). Owed: a healthy-drive machine.
+**Where it stands.** `[####]` held-on-machine: a healthy drive, the G16 with Ubuntu (`r41-reclaim.csv` line 10, [log](log/2026-12.md#2026-12-12-late-night-reclaim-on-the-g16-a-healthy-drive-windows-deleted-linux-moved-and-grown-r41-v15-settle-in-0200)),
+and each Linux on the Aspire's failing drive (lines 7 and 8). Owed: the rig's other planted faults; Fedora on a healthy drive.
 
 ## R42: Bazzite's installed system starts only after a person enrolls its key · critical · planned
 

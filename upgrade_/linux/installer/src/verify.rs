@@ -554,6 +554,11 @@ fn exit_code_main(label: &str, job_path: &str) -> i32 {
     if path_chosen != "keep-windows" && !erase {
         refuse(&c, 25, "this version cannot yet put your files back on an erased computer", "a clean slate with staged files needs the restore, which this version does not have");
     }
+    // the charger (decided 2026-12-12, the owner): waited for here, before the stick
+    // disarms and before anything is erased; the window's last click waited for it too
+    if !wait_for_charger(&c.log, &[CTTY, "/dev/console"]) {
+        refuse(&c, CHARGER_CODE, CHARGER_REFUSED, "on battery: the charger did not come within 15 minutes");
+    }
 
     // --- 4. the stick disarms itself (R35)
     run("mount", &["-o", "remount,rw", STICK]);

@@ -135,6 +135,7 @@ def build_world(case, world):
         write(os.path.join(fw, "efi/efivars", SECURE_BOOT_VAR), bytes([7, 0, 0, 0, int(case["secureboot"])]))
     rtc = os.path.join(world, "sys/class/rtc/rtc0")
     os.makedirs(rtc)
+    os.makedirs(os.path.join(world, "sys/class/power_supply"))
     if case.get("clock", {}).get("rtc"):
         write(os.path.join(rtc, "since_epoch"), str(case["clock"]["rtc"]) + "\n")
     # what the tools answer, and the firmware's entries (mutable)
@@ -159,6 +160,8 @@ def inner_script(world, cmd, out, tty_path):
         (f"{world}/sys/block", "/sys/block"),
         (f"{world}/sys/firmware", "/sys/firmware"),
         (f"{world}/sys/class/rtc", "/sys/class/rtc"),
+        # no battery: the machine running the test must not make the install wait for a charger
+        (f"{world}/sys/class/power_supply", "/sys/class/power_supply"),
         (f"{world}/dev/disk/by-id", "/dev/disk/by-id"),
     ]
     lines = ["set -e", "mount -t tmpfs none /tmp", "mount -t tmpfs none /run", "mkdir -p /run/install/repo", f"mount --bind {world}/stick /run/install/repo",

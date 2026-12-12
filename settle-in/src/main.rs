@@ -97,6 +97,7 @@ mod reclaim;
 mod reclaimrun;
 mod hw;
 mod programs;
+mod power;
 mod pull;
 mod ntfsread;
 mod pullrun;
@@ -445,6 +446,11 @@ fn walkaway_cmd(args: &[String], root: &str) -> i32 {
             let begin = |step: &str| eprintln!("{}", json!({ "step": step, "start": true }));
             // no sleep from here to the end of prepare (item 16, R33: GNOME slept 15 minutes in on
             // 2026-10-04, KDE 45 minutes in on 2026-10-28); what was held goes in the record
+            // the charger (decided 2026-12-12, the owner): the way back writes Windows to the
+            // stick and then reinstalls it; the window waited for the charger before this
+            if root == "/" && power::on_battery("") {
+                return finish(&mut steps, json!({ "result": "refused", "why": power::REFUSED, "computer_changed": false }));
+            }
             let mut awake = awake::hold("preparing the way back to Windows");
             steps.push(json!({ "step": "awake", "ok": awake.held(), "detail": { "what": awake.what(), "words": awake.words() } }));
             // SAFETY: geteuid has no preconditions.
@@ -702,6 +708,11 @@ fn main() {
             }
             let stick = args.iter().position(|a| a == "--stick").and_then(|i| args.get(i + 1)).cloned();
             let dry = args.iter().any(|a| a == "--dry-run");
+            // the charger (decided 2026-12-12, the owner); a dry run changes nothing
+            if root == "/" && !dry && power::on_battery("") {
+                println!("{}", json!({ "result": "refused", "why": [power::REFUSED] }));
+                std::process::exit(1);
+            }
             let r = rollback::live::run(&root, stick.as_deref(), dry, &now_iso());
             println!("{}", r);
             std::process::exit(match r["result"].as_str() { Some("done") | Some("plan") => 0, Some("refused") => 1, _ => 2 });

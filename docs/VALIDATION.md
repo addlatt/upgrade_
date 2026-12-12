@@ -845,11 +845,11 @@ the rig: a Hyper-V keep-Windows guest, reclaimed.
 Then a real machine with a healthy drive.
 
 **Where it stands.** `[####]` held-on-machine, not passed: the move ran
-whole on the Aspire, whose drive is failing, from a Fedora stick and from
-an Ubuntu stick (`r41-reclaim.csv` lines 7 and 8,
-[log](log/2026-11.md#2026-11-20-reclaims-move-on-the-aspire-its-first-run-anywhere-and-the-walk-away-after-it-r16-r21-r33-r41-v3-v11-v15)).
-The check's refusals for four planted faults are lines 2 to 5. Owed: a
-healthy drive, the other planted arms.
+whole on a healthy drive, the G16 from an Ubuntu stick (`r41-reclaim.csv`
+line 10, [log](log/2026-12.md#2026-12-12-late-night-reclaim-on-the-g16-a-healthy-drive-windows-deleted-linux-moved-and-grown-r41-v15-settle-in-0200)), and on the
+Aspire's failing drive from each Linux (lines 7 and 8). The check's
+refusals for four planted faults are lines 2 to 5. Owed: the other planted
+arms; a healthy drive for Fedora.
 
 ## V16: The key step enrolls Bazzite's key, or refuses with nothing erased · kills: Bazzite with Secure Boot on · RISKS R42 · planned
 

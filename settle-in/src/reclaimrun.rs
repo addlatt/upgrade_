@@ -39,7 +39,8 @@
 //!     (RISKS R21, R22: on the Acer Aspire, shim sits in Windows' own slot,
 //!     and deleting it would leave nothing that starts); GRUB's 'Windows
 //!     (kept)' entry removed; the firmware's order as it was before, without
-//!     the stick and without Windows; `upgrade_/reclaimed.json` on the ESP.
+//!     the stick and without Windows; `upgrade_/reclaimed.json` on the ESP;
+//!     the BitLocker key deleted from Linux and from the stick (`spend_keys`).
 //!
 //! The clock is left as it is (local time, R36; switching it to UTC is a
 //! decision owed). The judging halves are pure and tested here; the run is
@@ -64,6 +65,23 @@ pub const ESP_DONE_REL: &str = "upgrade_/reclaimed.json";
 /// The recovery key file under the stick's `upgrade_` folder, as the job
 /// writer names it (`evaluate/job/src/recovery.rs`, `KEY_FILE`).
 pub const KEY_ON_STICK: &str = "artifacts/credentials/bitlocker-C.txt";
+
+/// The BitLocker key, spent once Windows is deleted: nothing it opens is left
+/// (decided 2026-12-12, the owner). The copy in Linux (`root`, the moved `/`)
+/// and the stick's (`stick`, its mount) are deleted. Never fatal: Windows is
+/// already gone, so a key left behind stops nothing, and the record says so.
+pub fn spend_keys(root: &str, stick: &str) -> Value {
+    let one = |base: &str, rel: &str| -> Value {
+        match crate::rollback::live::find_ci(std::path::Path::new(base), rel) {
+            None => json!("not there"),
+            Some(p) => match std::fs::remove_file(&p) {
+                Ok(()) => json!("deleted"),
+                Err(e) => json!(format!("not deleted: {}", e)),
+            },
+        }
+    };
+    json!({ "linux": one(root, crate::pullrun::KEY_REL), "stick": one(stick, &format!("upgrade_/{}", KEY_ON_STICK)) })
+}
 /// The firmware entry the arm makes for the stick.
 pub const ENTRY_LABEL: &str = "upgrade_ reclaim";
 /// In the installed Linux, the file the installer wrote (`post.rs`).
@@ -261,7 +279,7 @@ pub fn precheck(o: &Value, s: &OnStick) -> Vec<String> {
         no.push("the firmware entry for the USB stick is gone, so a power cut could not come back to the stick".into());
     }
     if s.on_battery {
-        no.push("the computer is running on its battery: plug in the charger, then start again".into());
+        no.push(crate::power::REFUSED.into());
     }
     if !s.boot_is_ext4 || !s.root_is_ext4 {
         no.push("Linux's /boot and / are not both ext4: only ext4 is grown by this program".into());
@@ -654,6 +672,7 @@ pub fn words(plan: &Value) -> Value {
                 "The next step checks this computer. It asks for your password and changes nothing.",
             ],
         },
+        "charger": crate::power::PLUG_IN,
         "what": {
             "heading": format!("Linux gets {:.0} GB more room.", gb(&plan["deleted_bytes"])),
             "folders_heading": "These Windows folders, and everything else on Windows, will be deleted:",
@@ -737,20 +756,7 @@ pub mod live {
             || std::fs::read_link(format!("{}/sys/block/{}", r, disk)).map(|l| l.to_string_lossy().contains("/usb")).unwrap_or(false)
     }
 
-    /// A battery is present and no charger is online.
-    pub(crate) fn on_battery(r: &str) -> bool {
-        let Ok(rd) = std::fs::read_dir(format!("{}/sys/class/power_supply", r)) else { return false };
-        let (mut battery, mut mains_online) = (false, false);
-        for e in rd.flatten() {
-            let d = e.path().to_string_lossy().to_string();
-            match read(&format!("{}/type", d)).as_deref() {
-                Some("Battery") => battery = true,
-                Some("Mains") | Some("USB") => mains_online |= read(&format!("{}/online", d)).as_deref() == Some("1"),
-                _ => {}
-            }
-        }
-        battery && !mains_online
-    }
+    use crate::power::on_battery;
 
     /// `sda1` of `sda`, `nvme0n1p2` of `nvme0n1`; not `sdaa1` of `sda`.
     pub(crate) fn is_partition_of(name: &str, disk: &str) -> bool {
@@ -839,7 +845,7 @@ pub mod live {
         }
         let (mut p, _) = checked_plan(root, delete_also);
         if p["result"] == "plan" && on_battery(root.trim_end_matches('/')) {
-            p = json!({ "result": "refused", "why": ["the computer is running on its battery: plug in the charger first, and leave it in"] });
+            p = json!({ "result": "refused", "why": [crate::power::REFUSED] });
         }
         p["files_brought"] = crate::read_json(&format!("{}/{}", root.trim_end_matches('/'), crate::pullrun::REPORT_REL)).unwrap_or(Value::Null);
         p["words"] = words(&p);
@@ -870,7 +876,7 @@ pub mod live {
             return refuse(vec!["the sentence was not typed exactly".into()]);
         }
         if on_battery(r) {
-            return refuse(vec!["the computer is running on its battery: plug in the charger first, and leave it in".into()]);
+            return refuse(vec![crate::power::REFUSED.into()]);
         }
         let (plan, facts) = checked_plan(root, delete_also);
         if plan["result"] != "plan" {
@@ -1335,6 +1341,7 @@ pub mod live {
                 let m = Mount::new(&lp.0, &format!("{}/root", WORK), "ext4", false)?;
                 let p = format!("{}/{}", m.0, KEPT_GRUB_D);
                 done["grub_d"] = json!(if Path::new(&p).exists() { std::fs::remove_file(&p).map(|_| "removed").map_err(|e| format!("{}: {}", p, e))? } else { "not there" });
+                done["key"] = spend_keys(&m.0, &self.stick);
             }
             // the firmware, last: the order from before (which never held the
             // entry the arm made), without that entry, and without Windows'
@@ -1494,6 +1501,9 @@ pub mod live {
             Err(e) => wait_forever(&mut screen, &[&format!("It cannot carry on: {}", e), "Put the computer's disk back as it was and start again with the stick in."]),
         };
         if unmoved {
+            // the charger (decided 2026-12-12, the owner): nobody can click here, so it waits
+            // on screen; if it never comes, the check below refuses, before anything changes
+            crate::power::wait_for_charger("", crate::power::WAIT_SECS, std::time::Duration::from_secs(2), |l| screen.say(l));
             screen.say("Checking everything once more before anything is deleted.");
             let (facts, mut no) = gather(&o, &disk, &stick_disk, &mut screen, &stick);
             no.extend(precheck(&o, &facts));
@@ -1673,6 +1683,28 @@ mod tests {
         let (_, t, _) = disk();
         assert_eq!(table_from_json(&table_json(&t)).unwrap(), t);
         assert_eq!(table_from_json(&table_json(&big())).unwrap(), big());
+    }
+
+    #[test]
+    fn the_key_is_spent_from_linux_and_the_stick() {
+        let base = std::env::temp_dir().join(format!("upg-reclaim-key-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (root, stick) = (base.join("root"), base.join("stick"));
+        let here = root.join(crate::pullrun::KEY_REL);
+        // the stick is FAT: its folder names may come back in another case
+        let there = stick.join("UPGRADE_").join(KEY_ON_STICK.replace("credentials", "Credentials"));
+        for p in [&here, &there] {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, "key").unwrap();
+        }
+        let (r, k) = (root.to_string_lossy().to_string(), stick.to_string_lossy().to_string());
+        assert_eq!(spend_keys(&r, &k), json!({ "linux": "deleted", "stick": "deleted" }));
+        assert!(!here.exists() && !there.exists());
+        // a finish cut and run again: nothing left, nothing fails
+        assert_eq!(spend_keys(&r, &k), json!({ "linux": "not there", "stick": "not there" }));
+        // nothing carried a key (no BitLocker): the same, never an error
+        assert_eq!(spend_keys(&base.join("none").to_string_lossy(), &k), json!({ "linux": "not there", "stick": "not there" }));
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

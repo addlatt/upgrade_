@@ -534,6 +534,11 @@ pub fn early(job_path: &str) -> i32 {
         }
         Decision::Install(s) => s,
     };
+    // the charger (decided 2026-12-12, the owner): waited for here, before the stick
+    // disarms and before anything is erased; the window's last click waited for it too
+    if !wait_for_charger(&log, &["/dev/tty1", "/dev/tty9", "/dev/console"]) {
+        refuse_and_restart(&log, CHARGER_CODE, CHARGER_REFUSED, "on battery: the charger did not come within 15 minutes");
+    }
     // NVIDIA's own driver, from the stick, only for a card the stick carries one for (R47)
     let nvidia = crate::nvidia::plan(&serde_json::from_str(crate::nvidia::TABLE).unwrap_or(Value::Null), &format!("{}-{}", jq(&facts.job, "intent.distro.name"), jq(&facts.job, "intent.distro.release")), &crate::nvidia::cards("/sys/bus/pci/devices"));
     log.say(&format!("== NVIDIA: {}", if nvidia.cards.is_empty() { "no NVIDIA graphics card".to_string() } else { format!("{} -> drivers {}", nvidia.record()["cards"], if nvidia.install() { "on" } else { "off" }) }));

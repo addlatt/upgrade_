@@ -151,7 +151,7 @@ pub fn screen(before: &Value, pc: &Value, off: &Value) -> Value {
         _ => ol.push(format!("None that this program can make: {}.", off["why"].as_str().unwrap_or(""))),
     }
     out.push(json!({ "heading": "Which Windows", "lines": ol }));
-    json!({ "title": "Go back to Windows", "sections": out, "close": "Close", "next_plain": "Next", "wizard": { "stick": stick_words() } })
+    json!({ "title": "Go back to Windows", "sections": out, "close": "Close", "next_plain": "Next", "charger": crate::power::PLUG_IN, "wizard": { "stick": stick_words() } })
 }
 
 /// The screen when Windows was kept (decided 2026-10-12, the owner): the way
@@ -166,7 +166,7 @@ pub fn kept_screen(before: &Value) -> Value {
             sections.push(json!({ "heading": "Your Windows", "lines": [format!("Still on this computer: {}, as it was when you converted.", name)] }));
         }
     }
-    json!({ "title": "Go back to Windows", "kept": true, "sections": sections, "close": "Close", "next_plain": "Next", "words": w })
+    json!({ "title": "Go back to Windows", "kept": true, "sections": sections, "close": "Close", "next_plain": "Next", "charger": crate::power::PLUG_IN, "words": w })
 }
 
 /// The words for the walk-away's stick page (the window draws them; it has

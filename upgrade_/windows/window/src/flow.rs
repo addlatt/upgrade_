@@ -285,6 +285,17 @@ pub fn ack_ok(typed: &str) -> bool {
 
 /// The confirmation word, byte for byte (`CONVERT`, nothing else).
 pub const CONFIRM_WORD: &str = "CONVERT";
+/// The charger (decided 2026-12-12, the owner): the last click waits for it.
+/// From Windows' SYSTEM_POWER_STATUS (Microsoft's page, read 2026-12-12):
+/// ACLineStatus 0 is "Offline", 1 "Online", 255 "Unknown status"; BatteryFlag
+/// 128 is "No system battery". On battery is the line offline on a computer
+/// that has a battery. A status Windows cannot give, or an unknown line,
+/// does not hold the person back: the stick's own check reads the charger
+/// again before anything is erased.
+pub fn on_battery(status: Option<(u8, u8)>) -> bool {
+    matches!(status, Some((0, flag)) if flag != 128)
+}
+
 pub fn confirm_ok(typed: &str) -> bool {
     typed == CONFIRM_WORD
 }
@@ -743,6 +754,18 @@ pub fn reopen_task_xml(user: &str, exe: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_last_click_waits_for_the_charger() {
+        assert!(on_battery(Some((0, 1))), "line offline, battery high");
+        assert!(on_battery(Some((0, 0))), "line offline, battery between low and high");
+        assert!(on_battery(Some((0, 255))), "line offline, battery unreadable");
+        assert!(!on_battery(Some((1, 8))), "charging");
+        assert!(!on_battery(Some((1, 128))), "a desktop");
+        assert!(!on_battery(Some((0, 128))), "no system battery");
+        assert!(!on_battery(Some((255, 1))), "line unknown: the stick checks again");
+        assert!(!on_battery(None));
+    }
     use serde_json::json;
 
     #[test]

@@ -98,6 +98,7 @@ pub struct GoBack {
     stick: Option<usize>,
     typed: String,
     job: Option<Job>,
+    charger: crate::Charger,
 }
 
 impl GoBack {
@@ -105,7 +106,7 @@ impl GoBack {
         let kept = screen["kept"] == json!(true);
         // a kept Windows needs no erase plan; asking for one would only list drives to erase
         let plan = if kept { json!({}) } else { json_of(&["go-back", "walkaway", "plan"]).unwrap_or(json!({})) };
-        GoBack { screen, plan, page: if kept { Page::KeptIntro } else { Page::Intro }, sentence: String::new(), sticks: Vec::new(), sticks_at: None, stick: None, typed: String::new(), job: None }
+        GoBack { screen, plan, page: if kept { Page::KeptIntro } else { Page::Intro }, sentence: String::new(), sticks: Vec::new(), sticks_at: None, stick: None, typed: String::new(), job: None, charger: crate::Charger::new() }
     }
 
     /// The kept-Windows words (`settle-in rollback`'s, carried on the screen).
@@ -183,6 +184,13 @@ impl GoBack {
         let busy = self.job.is_some();
         let mut close = false;
         ui.heading(self.screen["title"].as_str().unwrap_or("Go back to Windows"));
+        // every step before the last click waits for the charger (decided 2026-12-12, the owner)
+        let charged = if matches!(self.page, Page::Intro | Page::KeptIntro | Page::KeptWord | Page::What | Page::Stick | Page::Consent | Page::Ready) {
+            let w = self.screen["charger"].as_str().unwrap_or("").to_string();
+            self.charger.ok(ctx, ui, &w)
+        } else {
+            true
+        };
         ui.separator();
         egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
             match &self.page {
@@ -309,7 +317,7 @@ impl GoBack {
                     self.lines(ui, "ready/lines");
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        if ui.add_enabled(!busy, egui::Button::new(egui::RichText::new(self.w("ready/restart")).strong())).clicked() {
+                        if ui.add_enabled(charged && !busy, egui::Button::new(egui::RichText::new(self.w("ready/restart")).strong())).clicked() {
                             let _ = Command::new("systemctl").arg("reboot").spawn();
                         }
                         if ui.add_enabled(!busy, egui::Button::new(self.w("ready/undo"))).clicked() {
@@ -349,36 +357,36 @@ impl GoBack {
             let next = self.screen["next_plain"].as_str().unwrap_or("Next");
             match self.page {
                 Page::Intro if self.drives_ok() => {
-                    if ui.button(next).clicked() {
+                    if ui.add_enabled(charged, egui::Button::new(next)).clicked() {
                         self.page = Page::What;
                     }
                 }
                 Page::KeptIntro => {
-                    if ui.button(next).clicked() {
+                    if ui.add_enabled(charged, egui::Button::new(next)).clicked() {
                         self.page = Page::KeptWord;
                         self.typed.clear();
                     }
                 }
                 Page::KeptWord => {
-                    if ui.add_enabled(!busy && self.typed.trim() == "WINDOWS", egui::Button::new(self.kw("word/button"))).clicked() {
+                    if ui.add_enabled(charged && !busy && self.typed.trim() == "WINDOWS", egui::Button::new(self.kw("word/button"))).clicked() {
                         self.job = Some(spawn(ctx, "pkexec", vec![core(), "rollback".into()]));
                     }
                 }
                 Page::What => {
-                    if ui.button(next).clicked() {
+                    if ui.add_enabled(charged, egui::Button::new(next)).clicked() {
                         self.page = Page::Stick;
                         self.refresh_sticks();
                     }
                 }
                 Page::Stick => {
                     let word = self.stick.and_then(|i| self.sticks.get(i)).and_then(|s| s["confirm_word"].as_str()).unwrap_or("").to_string();
-                    if ui.add_enabled(!word.is_empty() && self.typed.trim() == word, egui::Button::new(next)).clicked() {
+                    if ui.add_enabled(charged && !word.is_empty() && self.typed.trim() == word, egui::Button::new(next)).clicked() {
                         self.page = Page::Consent;
                     }
                 }
                 Page::Consent => {
                     let exact = self.sentence.trim() == self.w("consent/sentence");
-                    if ui.add_enabled(exact, egui::Button::new(self.w("consent/button"))).clicked() {
+                    if ui.add_enabled(charged && exact, egui::Button::new(self.w("consent/button"))).clicked() {
                         let s = self.stick.and_then(|i| self.sticks.get(i)).cloned().unwrap_or(json!({}));
                         let account = std::env::var("USER").unwrap_or_default();
                         self.job = Some(spawn(ctx, "pkexec", vec![core(), "go-back".into(), "walkaway".into(), "prepare".into(),

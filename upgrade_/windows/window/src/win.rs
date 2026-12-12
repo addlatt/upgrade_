@@ -13,6 +13,7 @@ mod imp {
     use std::os::windows::process::CommandExt;
     use std::process::Command;
     use windows_sys::Win32::Storage::FileSystem::GetVolumeNameForVolumeMountPointW;
+    use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
     use windows_sys::Win32::UI::Shell::{IsUserAnAdmin, ShellExecuteW};
     use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK, SW_SHOWNORMAL};
 
@@ -33,6 +34,16 @@ mod imp {
         let (verb, file, params) = (w("runas"), w(&exe.to_string_lossy()), w(args));
         let h = unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), params.as_ptr(), std::ptr::null(), SW_SHOWNORMAL) };
         h as isize > 32
+    }
+
+    /// Windows' (ACLineStatus, BatteryFlag), or None if it could not say
+    /// (GetSystemPowerStatus returned zero).
+    pub fn power_status() -> Option<(u8, u8)> {
+        let mut s: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
+        if unsafe { GetSystemPowerStatus(&mut s) } == 0 {
+            return None;
+        }
+        Some((s.ACLineStatus, s.BatteryFlag))
     }
 
     pub fn message_box(title: &str, text: &str) {
@@ -101,6 +112,9 @@ mod imp {
     }
     pub fn message_box(title: &str, text: &str) {
         eprintln!("{}: {}", title, text);
+    }
+    pub fn power_status() -> Option<(u8, u8)> {
+        None
     }
     pub fn volume_path(_root: &str) -> Option<String> {
         None

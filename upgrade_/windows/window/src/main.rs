@@ -46,7 +46,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const WINDOW_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -636,6 +636,8 @@ struct App {
     report_txt: Option<PathBuf>,
     /// the full report's text, read when the person asks for it
     report_text: String,
+    /// the charger, read once a second on the last click's screen: when, and on battery
+    charger: Option<(Instant, bool)>,
     /// --developer --from <http folder>: the rig's local copy of the releases
     from: Option<String>,
     stick: String,
@@ -656,7 +658,7 @@ struct App {
 
 impl App {
     fn new(screen: Screen, stick: String, after: bool, accepting_data_loss: bool, rx: Option<Receiver<Msg>>, guard: Shared) -> App {
-        App { screen, choices: vec![], picked: None, fetched: None, split: None, found: None, report_txt: None, report_text: String::new(), from: None, stick, after, arming: false, flow: Flow::Verify, accepting_data_loss, developer: false, setup: Setup { name: flow::first_linux_name(&std::env::var("USERNAME").unwrap_or_default()), ..Setup::default() }, word: String::new(), word_tx: None, log: vec![], rx, guard }
+        App { screen, choices: vec![], picked: None, fetched: None, split: None, found: None, report_txt: None, report_text: String::new(), charger: None, from: None, stick, after, arming: false, flow: Flow::Verify, accepting_data_loss, developer: false, setup: Setup { name: flow::first_linux_name(&std::env::var("USERNAME").unwrap_or_default()), ..Setup::default() }, word: String::new(), word_tx: None, log: vec![], rx, guard }
     }
 
     fn channel(&mut self, ctx: &egui::Context) -> Sender<Msg> {
@@ -1305,6 +1307,16 @@ impl eframe::App for App {
                         details(ui, &self.log);
                     }
                     Screen::Decide { linux_name } => {
+                        // the last click waits for the charger (decided 2026-12-12, the owner)
+                        if self.charger.is_none_or(|(t, _)| t.elapsed() >= Duration::from_secs(1)) {
+                            self.charger = Some((Instant::now(), flow::on_battery(win::power_status())));
+                        }
+                        ctx.request_repaint_after(Duration::from_secs(1));
+                        let charged = !self.charger.is_some_and(|(_, b)| b);
+                        if !charged {
+                            ui.label(egui::RichText::new(words::CHARGER_PLUG_IN).strong().color(egui::Color32::from_rgb(180, 30, 30)).size(18.0));
+                            ui.add_space(6.0);
+                        }
                         heading(ui, words::SIGN_IN_HEADING);
                         egui::Grid::new("signin").num_columns(2).spacing([18.0, 6.0]).show(ui, |ui| {
                             ui.label(egui::RichText::new(words::SIGN_IN_USER).strong());
@@ -1320,7 +1332,7 @@ impl eframe::App for App {
                             }
                             ui.add_space(12.0);
                             ui.horizontal(|ui| {
-                                if ui.add(egui::Button::new(egui::RichText::new(words::ERASE_GO).size(17.0))).clicked() {
+                                if ui.add_enabled(charged, egui::Button::new(egui::RichText::new(words::ERASE_GO).size(17.0))).clicked() {
                                     press = Press::Go;
                                 }
                                 if ui.button(words::CLOSE).clicked() {
@@ -1337,7 +1349,7 @@ impl eframe::App for App {
                             ui.add(egui::TextEdit::singleline(&mut self.word).desired_width(200.0));
                             ui.add_space(12.0);
                             ui.horizontal(|ui| {
-                                if ui.add(egui::Button::new(egui::RichText::new(words::CONVERT_CONTINUE).size(17.0))).clicked() {
+                                if ui.add_enabled(charged, egui::Button::new(egui::RichText::new(words::CONVERT_CONTINUE).size(17.0))).clicked() {
                                     press = Press::Word;
                                 }
                                 if ui.button(words::CLOSE).clicked() {
