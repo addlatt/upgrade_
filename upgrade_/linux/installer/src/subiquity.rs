@@ -497,8 +497,21 @@ fn reclaim(log: &Log) -> ! {
     }
 }
 
+/// The file that tells the live system's stop script (casper-stop) not to
+/// ask "Please remove the installation medium, then press ENTER" on the way
+/// down. Ubuntu's installer writes it itself, but only after the answer
+/// file's early commands finish (subiquity server.py, read on the 26.04
+/// stick 2026-12-12), and this early step's reclaim, verify and refusal
+/// never return: each restarts the computer from here. The stick stays in
+/// on purpose (its menu decides the next start), so nobody is asked.
+pub const NO_PROMPT: &str = "/run/casper-no-prompt";
+
 pub fn early(job_path: &str) -> i32 {
     let log = Log { path: LOG.into() };
+    // first, so every restart from here on goes through without a question
+    if std::fs::write(NO_PROMPT, "").is_err() {
+        log.say(&format!("!! {NO_PROMPT} could not be written: a restart from here may stop and ask for the stick to be taken out"));
+    }
     if reclaim_mode(&read_to_string("/proc/cmdline")) {
         reclaim(&log);
     }
