@@ -620,20 +620,33 @@ fn main() {
         }
         Some("reclaim") => {
             let root = opt("--root", "/");
+            // the other partitions to delete with Windows (decided 2026-12-12, the owner): absent is
+            // the recommendation, "none" is none, else their numbers ("2,4,7")
+            let also = match args.iter().position(|a| a == "--delete-also").and_then(|i| args.get(i + 1)) {
+                None => None,
+                Some(v) if v == "none" => Some(vec![]),
+                Some(v) => match v.split(',').map(|n| n.trim().parse::<u32>()).collect::<Result<Vec<_>, _>>() {
+                    Ok(l) => Some(l),
+                    Err(_) => {
+                        eprintln!("--delete-also takes partition numbers, like 2,4,7, or none");
+                        std::process::exit(64);
+                    }
+                },
+            };
             let r = match args.get(1).map(String::as_str) {
                 Some("plan") => {
                     let wm = args.iter().position(|a| a == "--windows-mount").and_then(|i| args.get(i + 1)).cloned();
-                    let mut r = reclaim::live::run(&root, wm.as_deref());
+                    let mut r = reclaim::live::run(&root, wm.as_deref(), also.clone());
                     r["writes"] = json!("none: this is the plan only");
                     r
                 }
                 Some("words") => reclaimrun::words(&Value::Null),
-                Some("check") => reclaimrun::live::check(&root),
-                Some("arm") => reclaimrun::live::arm(&root, &opt("--typed", ""), &now_iso()),
+                Some("check") => reclaimrun::live::check(&root, also),
+                Some("arm") => reclaimrun::live::arm(&root, &opt("--typed", ""), also, &now_iso()),
                 Some("disarm") => reclaimrun::live::disarm(&root),
                 Some("run") => std::process::exit(reclaimrun::live::onstick(&opt("--stick", "/run/install/repo"), &now_iso())),
                 _ => {
-                    eprintln!("usage: settle-in reclaim plan [--windows-mount DIR] | words | check | arm --typed SENTENCE | disarm | run --stick DIR");
+                    eprintln!("usage: settle-in reclaim plan [--windows-mount DIR] [--delete-also N,N|none] | words | check [--delete-also N,N|none] | arm --typed SENTENCE [--delete-also N,N|none] | disarm | run --stick DIR");
                     std::process::exit(64);
                 }
             };
