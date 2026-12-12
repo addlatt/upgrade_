@@ -635,6 +635,27 @@ pub fn valid_key(k: &str) -> bool {
     g.len() == 8 && g.iter().all(|g| g.len() == 6 && g.bytes().all(|b| b.is_ascii_digit()) && g.parse::<u32>().is_ok_and(|n| n % 11 == 0 && n < 720_896))
 }
 
+/// The keys reclaim opens Windows with (the owner, 2026-12-12: never typed).
+/// `files` are the key files' texts in the order they are looked for: this
+/// Linux's copy, then the stick's. The first with a key is used, and its
+/// conversion status must say the drive is wholly encrypted, as the pull
+/// asks. No key anywhere is an empty list: the drive is then tried with no
+/// key, which opens only one Windows itself keeps unlocked. Pure.
+pub fn carried_keys(files: &[Option<String>]) -> Result<Vec<String>, String> {
+    for text in files.iter().flatten() {
+        let (status, keys) = read_key_file(text);
+        if keys.is_empty() {
+            continue;
+        }
+        return match status {
+            Some(1) => Ok(keys),
+            Some(2..=5) => Err("Windows was still encrypting or decrypting its drive when it was checked, and a drive caught halfway is not read here. Start Windows, let it finish (Settings, Privacy and security, Device encryption), then try again".into()),
+            _ => Err("the recovery key's record does not say whether Windows' drive is wholly encrypted (it is from an older kit), so the drive is not read".into()),
+        };
+    }
+    Ok(vec![])
+}
+
 /// What a locked drive with no key says.
 pub const NO_KEY: &str = "Windows' drive is locked with BitLocker, and its recovery key did not come across. Find it at aka.ms/myrecoverykey (sign in with the Microsoft account you use on Windows) and type it in";
 
@@ -1137,6 +1158,14 @@ mod tests {
         // typed wins, and a typed thing that is no key is refused before the drive is touched
         assert_eq!(key_choice(Some(&format!(" {} ", k)), &[]), Ok(Some(k.clone())));
         assert!(key_choice(Some("hunter2"), std::slice::from_ref(&k)).unwrap_err().contains("not a BitLocker recovery key"));
+        // reclaim's keys (the owner, 2026-12-12): never typed; this Linux's copy first, then the stick's
+        let file = |status: u8, key: &str| Some(format!("# BitLocker recovery key\nconversion-status: {status}\n{key}\n"));
+        assert_eq!(carried_keys(&[file(1, &k), None]), Ok(vec![k.clone()]));
+        assert_eq!(carried_keys(&[None, file(1, &k)]), Ok(vec![k.clone()]), "the stick's copy when this Linux's is gone");
+        assert_eq!(carried_keys(&[Some("conversion-status: 1\n".into()), file(1, &k)]), Ok(vec![k.clone()]), "a copy with no key is passed over");
+        assert_eq!(carried_keys(&[None, None]), Ok(vec![]), "no key anywhere: tried with none, as before");
+        assert!(carried_keys(&[file(3, &k), None]).unwrap_err().contains("halfway"));
+        assert!(carried_keys(&[Some(format!("{k}\n")), None]).unwrap_err().contains("wholly encrypted"));
         assert_eq!(key_choice(None, std::slice::from_ref(&k)), Ok(Some(k)));
         // the Aspire, 2026-11-18: a key file that says "none" (a drive Windows keeps unlocked) is
         // no refusal by itself; the drive is tried with no key, and only a failed try refuses

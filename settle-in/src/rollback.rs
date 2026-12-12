@@ -302,13 +302,13 @@ pub mod live {
         }).collect()
     }
 
-    fn mount_rw(dev: &str, target: &str, fstype: &str) -> Result<(), String> {
+    fn mount_flags(dev: &str, target: &str, fstype: &str, flags: libc::c_ulong) -> Result<(), String> {
         std::fs::create_dir_all(target).map_err(|e| format!("{}: {}", target, e))?;
         let src = std::ffi::CString::new(dev).map_err(|e| e.to_string())?;
         let tgt = std::ffi::CString::new(target).map_err(|e| e.to_string())?;
         let fs = std::ffi::CString::new(fstype).map_err(|e| e.to_string())?;
         // SAFETY: NUL-terminated strings; a read-write mount of a FAT filesystem.
-        let rc = unsafe { libc::mount(src.as_ptr(), tgt.as_ptr(), fs.as_ptr(), 0, std::ptr::null()) };
+        let rc = unsafe { libc::mount(src.as_ptr(), tgt.as_ptr(), fs.as_ptr(), flags, std::ptr::null()) };
         if rc != 0 {
             return Err(format!("mounting {} at {}: {}", dev, target, std::io::Error::last_os_error()));
         }
@@ -322,20 +322,36 @@ pub mod live {
         }
     }
 
-    /// A partition's mount point, or a fresh read-write mount of it.
-    fn mounted_or_mount(root: &str, part_sys: &str, dev: &str, at: &str) -> Result<Mounted, String> {
+    /// A partition's mount point, or a fresh mount of it (read-only when `ro`).
+    fn mounted_or_mount(root: &str, part_sys: &str, dev: &str, at: &str, ro: bool) -> Result<Mounted, String> {
         let devnum = read(&format!("{}/dev", part_sys)).unwrap_or_default();
         if let Some((_, m, _)) = mounts(root).into_iter().find(|(d, _, _)| *d == devnum) {
             return Ok(Mounted { dir: m, by_us: false });
         }
         let fstype = udev(root, &devnum).get("ID_FS_TYPE").cloned().unwrap_or_else(|| "vfat".into());
-        mount_rw(dev, at, &fstype)?;
+        mount_flags(dev, at, &fstype, if ro { libc::MS_RDONLY } else { 0 })?;
         Ok(Mounted { dir: at.to_string(), by_us: true })
+    }
+
+    /// One file from the kit stick, read without writing to it: the stick
+    /// where it is already mounted, else mounted read-only by us for the
+    /// read and unmounted after (reclaim's check promises to write nothing).
+    pub fn read_from_stick(root: &str, rel: &str) -> Option<String> {
+        let m = find_stick_as(root, &format!("{}/run/upgrade_/stick-ro", root.trim_end_matches('/')), true).ok()?;
+        let text = find_ci(Path::new(&m.dir), rel).and_then(|p| std::fs::read_to_string(p).ok());
+        if m.by_us {
+            unmount(&m.dir);
+        }
+        text
     }
 
     /// The kit stick: the partition labelled UPGV0 (by udev), mounted where
     /// it is or by us.
     pub fn find_stick(root: &str) -> Result<Mounted, String> {
+        find_stick_as(root, &format!("{}/run/upgrade_/stick", root.trim_end_matches('/')), false)
+    }
+
+    fn find_stick_as(root: &str, at: &str, ro: bool) -> Result<Mounted, String> {
         let r = root.trim_end_matches('/');
         let rd = std::fs::read_dir(format!("{}/sys/block", r)).map_err(|e| format!("the disk list could not be read ({})", e))?;
         for disk in rd.flatten() {
@@ -350,7 +366,7 @@ pub mod live {
                 }
                 let devnum = read(&format!("{}/dev", psys)).unwrap_or_default();
                 if udev(r, &devnum).get("ID_FS_LABEL").map(String::as_str) == Some(STICK_LABEL) {
-                    return mounted_or_mount(root, &psys, &format!("{}/dev/{}", r, pn), &format!("{}/run/upgrade_/stick", r));
+                    return mounted_or_mount(root, &psys, &format!("{}/dev/{}", r, pn), at, ro);
                 }
             }
         }
@@ -366,7 +382,7 @@ pub mod live {
             let sep = if p.disk.ends_with(|c: char| c.is_ascii_digit()) { "p" } else { "" };
             let pn = format!("{}{}{}", p.disk, sep, p.number);
             let psys = format!("{}/sys/block/{}/{}", r, p.disk, pn);
-            let m = mounted_or_mount(root, &psys, &format!("{}/dev/{}", r, pn), &format!("{}/run/upgrade_/esp", r))?;
+            let m = mounted_or_mount(root, &psys, &format!("{}/dev/{}", r, pn), &format!("{}/run/upgrade_/esp", r), false)?;
             let has = find_ci(Path::new(&m.dir), SLOT_REL).is_some() || find_ci(Path::new(&m.dir), KEPT_REL).is_some();
             if has {
                 let sectors = read(&format!("{}/sys/block/{}/size", r, p.disk)).and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);

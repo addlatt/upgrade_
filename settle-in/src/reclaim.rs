@@ -127,8 +127,16 @@ pub fn plan(f: &Facts) -> Value {
     if health != "Healthy" && !accepted {
         no.push(format!("the drive did not report itself healthy when it was scanned ({}): moving every block of Linux on it could lose Linux too", if health.is_empty() { "not recorded" } else { health }));
     }
-    if s(job, "/harvest/bitlocker/status") != "off" {
-        no.push("Windows' drive is locked with BitLocker (or its state is not recorded): what is on it cannot be read, so it cannot be shown before it is deleted".into());
+    // BitLocker on is no refusal by itself any more (the owner, 2026-12-12): what matters is that
+    // Windows was read before anything of it is deleted. The check opens it with the recovery key
+    // the conversion carried (this Linux's copy, else the stick's), never a typed one; a drive that
+    // did not open is refused here and by the "could not be read" line below. A state the job did
+    // not record stays a refusal.
+    match s(job, "/harvest/bitlocker/status") {
+        "off" => {}
+        "on" if f.windows.is_ok() => {}
+        "on" => no.push("Windows' drive is locked with BitLocker, and the recovery key carried on this computer and on the stick did not open it: what is on it cannot be read, so it cannot be shown before it is deleted".into()),
+        _ => no.push("Windows' BitLocker state is not recorded: what is on it cannot be judged, so it is not deleted".into()),
     }
     if !f.other_disks_in_use.is_empty() {
         no.push(format!("another internal disk holds a Windows drive ({}): Windows' files may live there too, and reclaim works on one disk only", f.other_disks_in_use.join(", ")));
@@ -793,9 +801,20 @@ mod tests {
         f.windows = Err("mount failed".into());
         assert!(refused_for(&plan(&f), "nothing is deleted unseen"));
         // BitLocker
+        // BitLocker on (the owner, 2026-12-12): a plan when the check read Windows with the carried key,
+        // refused when it did not; a state not recorded is refused either way
         let mut j2 = j.clone();
         j2["harvest"]["bitlocker"]["status"] = json!("on");
-        assert!(refused_for(&plan(&facts(&j2, &o, layout())), "BitLocker"));
+        assert_eq!(plan(&facts(&j2, &o, layout()))["result"], "plan");
+        let mut f = facts(&j2, &o, layout());
+        f.windows = Err("locked".into());
+        let p = plan(&f);
+        assert!(refused_for(&p, "BitLocker") && refused_for(&p, "nothing is deleted unseen"));
+        for state in ["unknown", ""] {
+            let mut j6 = j.clone();
+            j6["harvest"]["bitlocker"]["status"] = json!(state);
+            assert!(refused_for(&plan(&facts(&j6, &o, layout())), "BitLocker state is not recorded"));
+        }
         // the drive: not healthy is refused
         let mut j2 = j.clone();
         j2["storage"]["physical_disk"]["health_status"] = json!("Warning");
@@ -814,7 +833,9 @@ mod tests {
         assert!(refused_for(&p4, "word for word") && refused_for(&p4, "healthy"));
         let mut j5 = j3.clone();
         j5["harvest"]["bitlocker"]["status"] = json!("on");
-        assert!(refused_for(&plan(&facts(&j5, &o, layout())), "BitLocker"));
+        let mut f = facts(&j5, &o, layout());
+        f.windows = Err("locked".into());
+        assert!(refused_for(&plan(&f), "BitLocker"));
         // Windows' size changed since the install
         let mut o2 = o.clone();
         o2["windows"]["partition"]["size_bytes"] = json!(5);
