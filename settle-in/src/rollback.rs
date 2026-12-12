@@ -281,7 +281,7 @@ pub mod live {
         Some(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
     }
 
-    fn udev(root: &str, devnum: &str) -> BTreeMap<String, String> {
+    pub(crate) fn udev(root: &str, devnum: &str) -> BTreeMap<String, String> {
         let mut m = BTreeMap::new();
         if let Some(t) = read(&format!("{}/run/udev/data/b{}", root.trim_end_matches('/'), devnum)) {
             for l in t.lines() {

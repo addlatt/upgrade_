@@ -40,6 +40,20 @@ pub struct Reclaim {
     page: Page,
     typed: String,
     rx: Option<mpsc::Receiver<Value>>,
+    /// The other partitions and whether each is ticked for deletion
+    /// (decided 2026-12-12, the owner: every one is the person's choice).
+    ticks: Vec<(u64, bool)>,
+}
+
+/// The ticked partitions as `--delete-also` takes them.
+fn also_arg(ticks: &[(u64, bool)]) -> String {
+    let l: Vec<String> = ticks.iter().filter(|t| t.1).map(|t| t.0.to_string()).collect();
+    if l.is_empty() { "none".into() } else { l.join(",") }
+}
+
+/// The plan's own choice, in the same shape as the ticks.
+fn plan_ticks(plan: &Value) -> Vec<(u64, bool)> {
+    plan["others"].as_array().into_iter().flatten().map(|x| (x["number"].as_u64().unwrap_or(0), x["delete"] == json!(true))).collect()
 }
 
 /// One root step through pkexec, in a thread; its JSON answer.
@@ -68,7 +82,7 @@ fn why_text(d: &Value) -> String {
 
 impl Reclaim {
     pub fn new(words: Value) -> Self {
-        Reclaim { words, plan: json!({}), page: Page::Intro, typed: String::new(), rx: None }
+        Reclaim { words, plan: json!({}), page: Page::Intro, typed: String::new(), rx: None, ticks: vec![] }
     }
 
     fn w(&self, p: &str) -> String {
@@ -87,6 +101,7 @@ impl Reclaim {
                 self.rx = None;
                 self.page = match (&self.page, d["result"].as_str()) {
                     (Page::Checking, Some("plan")) => {
+                        self.ticks = plan_ticks(&d);
                         self.plan = d;
                         Page::What
                     }
@@ -140,6 +155,20 @@ impl Reclaim {
                     for f in plan_words.pointer("/what/folders").and_then(Value::as_array).cloned().unwrap_or_default() {
                         ui.label(egui::RichText::new(format!("    {}", f.as_str().unwrap_or(""))).strong());
                     }
+                    let others = plan_words.pointer("/what/others").and_then(Value::as_array).cloned().unwrap_or_default();
+                    if !others.is_empty() {
+                        ui.add_space(8.0);
+                        ui.label(plan_words.pointer("/what/others_heading").and_then(Value::as_str).unwrap_or(""));
+                        for o in &others {
+                            let n = o["number"].as_u64().unwrap_or(0);
+                            if let Some(t) = self.ticks.iter_mut().find(|t| t.0 == n) {
+                                ui.checkbox(&mut t.1, o["line"].as_str().unwrap_or(""));
+                            }
+                        }
+                        if self.ticks != plan_ticks(&self.plan) {
+                            ui.label(egui::RichText::new(plan_words.pointer("/what/others_note").and_then(Value::as_str).unwrap_or("")).strong());
+                        }
+                    }
                 }
                 Page::Consent => {
                     if let Some(l) = plan_words.pointer("/what/data_loss/0").and_then(Value::as_str) {
@@ -184,7 +213,15 @@ impl Reclaim {
                     }
                 }
                 Page::What => {
-                    if ui.button(&next).clicked() {
+                    // a changed choice is checked again before going on: the plan the person
+                    // types for is the one the arm repeats (it is given the same choice)
+                    if self.ticks != plan_ticks(&self.plan) {
+                        let again = plan_words.pointer("/what/others_again").and_then(Value::as_str).unwrap_or("").to_string();
+                        if ui.button(again).clicked() {
+                            self.rx = Some(spawn(ctx, vec!["reclaim".into(), "check".into(), "--delete-also".into(), also_arg(&self.ticks)]));
+                            self.page = Page::Checking;
+                        }
+                    } else if ui.button(&next).clicked() {
                         self.typed.clear();
                         self.page = Page::Consent;
                     }
@@ -198,7 +235,8 @@ impl Reclaim {
                 Page::Ready => {
                     // the commit line: the last click (rule #3). It arms, then restarts.
                     if ui.add_enabled(!busy, egui::Button::new(egui::RichText::new(self.w("/ready/restart")).strong())).clicked() {
-                        self.rx = Some(spawn(ctx, vec!["reclaim".into(), "arm".into(), "--typed".into(), self.typed.trim().to_string()]));
+                        let also = also_arg(&plan_ticks(&self.plan));
+                        self.rx = Some(spawn(ctx, vec!["reclaim".into(), "arm".into(), "--typed".into(), self.typed.trim().to_string(), "--delete-also".into(), also]));
                         self.page = Page::Arming;
                     }
                 }

@@ -1360,21 +1360,21 @@ the erase's style; the commit line is the window's last click (rule #3). It
 refuses while other profiles are on the disk (R5), on any drive-health
 warning, and while anything is unreadable. **Decided (2026-11-19, the
 owner):** R23's sentence covers reclaim; its screens say DATA LOSS ACCEPTED.
-**Decided (2026-12-12, the owner):** BitLocker is read with the carried key,
-never a typed one (log 2026-12-12). **Decided (2026-11-02, the owner):** Linux
+**Decided (2026-12-12, the owner):** BitLocker opens with the carried key,
+never a typed one; other partitions are a choice, Windows' and the maker's
+recommended to go (log 2026-12-12). **Decided (2026-11-02, the owner):** Linux
 is moved to the front so `/` grows into all the space; not a second partition,
 not left empty. The move runs from the kit stick, records its progress off the
 disk being moved, and resumes after a power cut; it never copies a chunk whose
 source a write could already have reached.
 
-**Closes when.** On the rig, every planted fault refuses; then a
-healthy-drive machine reclaims (no power cut on a machine: 2026-11-20)
-and starts Linux with no key (`r41-reclaim.csv`). The Aspire's row is no healthy-drive row.
+**Closes when.** On the rig, every planted fault refuses; then a healthy-drive
+machine reclaims (no power cut on a machine: 2026-11-20) and starts Linux with
+no key (`r41-reclaim.csv`).
 
 **Where it stands.** `[####]` held-on-machine, one run for each Linux on a
 failing drive: the Aspire (`r41-reclaim.csv` lines 7 and 8, [log](log/2026-11.md#2026-11-20-reclaims-move-on-the-aspire-its-first-run-anywhere-and-the-walk-away-after-it-r16-r21-r33-r41-v3-v11-v15)).
-The check refused four planted faults on the rig (lines 2 to 5).
-Owed: a healthy-drive machine.
+The check refused four planted faults on the rig (lines 2 to 5). Owed: a healthy-drive machine.
 
 ## R42: Bazzite's installed system starts only after a person enrolls its key · critical · planned
 

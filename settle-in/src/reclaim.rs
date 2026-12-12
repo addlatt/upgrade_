@@ -77,6 +77,33 @@ pub struct Facts<'a> {
     pub rolled_back: bool,
     /// `upgrade_/reclaimed.json` on the ESP: reclaim has already run here.
     pub reclaimed: bool,
+    /// Each partition's file system label, by number, for the screen only.
+    pub labels: Vec<(u32, String)>,
+    /// The person's choice among the other partitions (`others` in the
+    /// plan): the numbers to delete with Windows. None is the
+    /// recommendation (decided 2026-12-12, the owner).
+    pub delete_also: Option<Vec<u32>>,
+}
+
+/// GPT_ATTRIBUTE_PLATFORM_REQUIRED. Microsoft (PARTITION_INFORMATION_GPT,
+/// read 2026-12-12): "the partition is required by a computer to function
+/// properly", and it "must be set for OEM partitions"; Microsoft's partition
+/// guide tells makers to set it on their utility partitions.
+pub const ATTR_PLATFORM_REQUIRED: u64 = 0x1;
+
+/// Whether a partition reclaim may offer is recommended for deletion with
+/// Windows, and why, in the screen's words. The owner (2026-12-12): every
+/// partition is up for the person's choice, and partitions that belong to
+/// Windows go with it. A partition that may hold the person's files is
+/// recommended kept. Pure.
+pub fn recommend(type_guid: &str, attributes: u64) -> (bool, &'static str) {
+    match type_guid {
+        MSR => (true, "Windows' reserved space. Nothing of yours is in it."),
+        WINRE => (true, "Windows' own recovery tools, or the computer maker's, marked the same way. Nothing of yours is in it."),
+        MSDATA if attributes & ATTR_PLATFORM_REQUIRED != 0 => (true, "marked as the computer maker's own partition, which Windows does not show as a drive. Nothing of yours is in it."),
+        MSDATA => (false, "a Windows drive that may hold files (D: or another letter). Keep it unless you know what is on it."),
+        _ => (false, "not Windows': it may be another system or someone's files. Keep it unless you know what is on it."),
+    }
 }
 
 fn s<'a>(v: &'a Value, p: &str) -> &'a str {
@@ -194,23 +221,33 @@ pub fn plan(f: &Facts) -> Value {
         no.push("Linux's / and /boot are not both on this disk as separate partitions".into());
         return json!({ "result": "refused", "why": no });
     };
-    // Every partition on the disk must be one we can name. Anything else is
-    // someone's, and stays; a layout with it in the way is refused.
+    // Windows' own partition goes; the EFI system partition and Linux's two stay. Every other
+    // partition is the person's choice (decided 2026-12-12, the owner), with a recommendation:
+    // what belongs to Windows goes with it, what may hold files stays.
+    let mut others: Vec<(&Entry, bool, &'static str)> = Vec::new();
     for e in &t.entries {
-        let k = ty(e);
-        let named = if win.is_some_and(|w| w.index == e.index) {
+        if win.is_some_and(|w| w.index == e.index) {
             delete.push(e);
-            true
-        } else if k == MSR || k == WINRE {
-            delete.push(e);
-            true
-        } else {
-            e.index == root.index || e.index == boot.index || k == ESP
-        };
-        if !named {
-            no.push(format!("partition {} ({}) is neither Windows' nor this Linux's: it may hold someone's files (another Windows drive, another Linux, RISKS R39)", e.number(), if k == MSDATA { "a Windows data partition".to_string() } else { k }));
+        } else if !(e.index == root.index || e.index == boot.index || ty(e) == ESP) {
+            let (rec, why) = recommend(&ty(e), e.attributes);
+            others.push((e, rec, why));
         }
     }
+    let chosen: Vec<u32> = match &f.delete_also {
+        None => others.iter().filter(|o| o.1).map(|o| o.0.number()).collect(),
+        Some(c) => c.clone(),
+    };
+    for n in &chosen {
+        if !others.iter().any(|o| o.0.number() == *n) {
+            no.push(format!("partition {} cannot be chosen: it is not one of the other partitions on this disk", n));
+        }
+    }
+    for o in &others {
+        if chosen.contains(&o.0.number()) {
+            delete.push(o.0);
+        }
+    }
+    delete.sort_by_key(|e| e.index);
     if t.entries.iter().filter(|e| ty(e) == ESP).count() != 1 {
         no.push("the disk does not hold exactly one EFI system partition".into());
     }
@@ -271,6 +308,11 @@ pub fn plan(f: &Facts) -> Value {
         "folders_lost": folders,
         "delete": delete.iter().map(|e| json!({ "number": e.number(), "type": ty(e), "bytes": e.sectors() * sector })).collect::<Vec<_>>(),
         "deleted_bytes": deleted_bytes,
+        "others": others.iter().map(|(e, rec, why)| json!({
+            "number": e.number(), "type": ty(e), "bytes": e.sectors() * sector,
+            "label": f.labels.iter().find(|(n, _)| *n == e.number()).map(|(_, l)| l.as_str()).unwrap_or(""),
+            "recommended": if *rec { "delete" } else { "keep" }, "why": why, "delete": chosen.contains(&e.number()),
+        })).collect::<Vec<_>>(),
         "move": {
             "from_lba": boot.first_lba,
             "to_lba": new_start,
@@ -492,12 +534,24 @@ pub mod live {
         crate::gpttable::read(&mut f, sector, size * 512)
     }
 
-    pub fn run(root: &str, windows_mount: Option<&str>) -> Value {
-        plan_with(root, windows_mount).0
+    pub fn run(root: &str, windows_mount: Option<&str>, delete_also: Option<Vec<u32>>) -> Value {
+        plan_with(root, windows_mount, delete_also).0
+    }
+
+    /// Each partition's file system label on `disk`, by number (udev's ID_FS_LABEL).
+    fn labels(r: &str, disk: &str) -> Vec<(u32, String)> {
+        let Ok(rd) = std::fs::read_dir(format!("{}/sys/block/{}", r, disk)) else { return vec![] };
+        rd.flatten().filter_map(|e| {
+            let p = e.path();
+            let n: u32 = read(&format!("{}/partition", p.display()))?.parse().ok()?;
+            let devnum = read(&format!("{}/dev", p.display()))?;
+            let label = crate::rollback::live::udev(r, &devnum).get("ID_FS_LABEL").cloned()?;
+            Some((n, label))
+        }).collect()
     }
 
     /// The plan, and the facts it was made from that the arm records.
-    pub(crate) fn plan_with(root: &str, windows_mount: Option<&str>) -> (Value, Value) {
+    pub(crate) fn plan_with(root: &str, windows_mount: Option<&str>, delete_also: Option<Vec<u32>>) -> (Value, Value) {
         let r = root.trim_end_matches('/');
         let handoff = format!("{}/{}", r, crate::HANDOFF);
         let job = crate::read_json(&format!("{}/job.json", handoff)).unwrap_or(Value::Null);
@@ -547,6 +601,8 @@ pub mod live {
             windows: windows.clone(),
             rolled_back,
             reclaimed,
+            labels: disk.as_deref().map(|d| labels(r, d)).unwrap_or_default(),
+            delete_also,
         };
         let p = plan(&f);
         let facts = json!({
@@ -748,6 +804,8 @@ mod tests {
             windows: Ok(WindowsRead { has_system32: true, users: vec!["Sam".into(), "Public".into(), "Default".into()] }),
             rolled_back: false,
             reclaimed: false,
+            labels: vec![],
+            delete_also: None,
         }
     }
 
@@ -769,6 +827,54 @@ mod tests {
         assert_eq!(p["sentence"], SENTENCE);
     }
 
+    /// The others are the person's choice (decided 2026-12-12, the owner): Windows' own and the
+    /// maker's go by default, a D: drive and another Linux stay by default, and any can be flipped.
+    #[test]
+    fn the_other_partitions_are_a_choice() {
+        let (j, o) = (job(), outcome());
+        let numbers = |p: &Value, k: &str| -> Vec<u64> { p[k].as_array().unwrap().iter().map(|d| d["number"].as_u64().unwrap()).collect() };
+        let rec = |p: &Value, n: u64| p["others"].as_array().unwrap().iter().find(|x| x["number"] == n).unwrap()["recommended"].clone();
+        // the G16's layout, 2026-12-12: WinRE, then the maker's RESTORE and MYASUS after Linux,
+        // both marked platform-required (0x8000000000000001)
+        let mut l = layout();
+        let mut restore = entry(6, MSDATA, 0x77, 5700 * M, 5750 * M - 1);
+        restore.attributes = 0x8000_0000_0000_0001;
+        let mut myasus = entry(7, WINRE, 0x88, 5750 * M, 5760 * M - 1);
+        myasus.attributes = 0x8000_0000_0000_0001;
+        l.push(restore);
+        l.push(myasus);
+        let mut f = facts(&j, &o, l.clone());
+        f.labels = vec![(7, "RESTORE".into()), (8, "MYASUS".into())];
+        let p = plan(&f);
+        assert_eq!(p["result"], "plan", "{}", p);
+        assert_eq!(numbers(&p, "others"), vec![2, 4, 7, 8]);
+        assert_eq!(numbers(&p, "delete"), vec![2, 3, 4, 7, 8], "Windows' and the maker's go by default");
+        assert_eq!(p["others"][2]["label"], "RESTORE");
+        // kept, RESTORE caps where / may grow; deleted, / reaches the end
+        let mut f = facts(&j, &o, l.clone());
+        f.delete_also = Some(vec![2, 4]);
+        let kept = plan(&f);
+        assert_eq!(kept["result"], "plan", "{}", kept);
+        assert_eq!(numbers(&kept, "delete"), vec![2, 3, 4]);
+        assert!(kept["root_grows_to_bytes"].as_u64() < p["root_grows_to_bytes"].as_u64());
+        assert_eq!(kept["others"][2]["delete"], false);
+        // a D: drive (a data partition with no maker's mark) and another Linux: offered, kept by default
+        let mut l = layout();
+        l[5] = entry(3, MSDATA, 0x44, 5000 * M, 5700 * M - 1);
+        l.push(entry(6, LINUX_DATA, 0x77, 5700 * M, 5750 * M - 1));
+        let p = plan(&facts(&j, &o, l.clone()));
+        assert_eq!(p["result"], "plan", "{}", p);
+        assert_eq!((rec(&p, 4), rec(&p, 7)), (json!("keep"), json!("keep")));
+        assert_eq!(numbers(&p, "delete"), vec![2, 3]);
+        let mut f = facts(&j, &o, l);
+        f.delete_also = Some(vec![2, 4, 7]);
+        assert_eq!(numbers(&plan(&f), "delete"), vec![2, 3, 4, 7], "the person may choose them");
+        // the recommendation itself
+        assert!(recommend(MSR, 0).0 && recommend(WINRE, 0).0 && recommend(MSDATA, 1).0);
+        assert!(!recommend(MSDATA, 0x8000_0000_0000_0000).0, "no drive letter alone is no maker's mark");
+        assert!(!recommend(LINUX_DATA, 1).0);
+    }
+
     fn refused_for(p: &Value, needle: &str) -> bool {
         p["result"] == "refused" && p["why"].as_array().unwrap().iter().any(|w| w.as_str().unwrap().contains(needle))
     }
@@ -780,14 +886,10 @@ mod tests {
         let mut o2 = o.clone();
         o2["windows"]["partition"]["guid"] = json!(guid_text(&[0x99; 16]));
         assert!(refused_for(&plan(&facts(&j, &o2, layout())), "not on the disk Linux runs from"));
-        // a second Windows data partition (a D: drive)
-        let mut l = layout();
-        l[5] = entry(3, MSDATA, 0x44, 5000 * M, 5700 * M - 1);
-        assert!(refused_for(&plan(&facts(&j, &o, l)), "neither Windows' nor this Linux's"));
-        // another Linux already on the disk (R39)
-        let mut l = layout();
-        l.push(entry(6, LINUX_DATA, 0x77, 5700 * M, 5750 * M - 1));
-        assert!(refused_for(&plan(&facts(&j, &o, l)), "R39"));
+        // a chosen partition that is not one of the others is refused
+        let mut f = facts(&j, &o, layout());
+        f.delete_also = Some(vec![3]); // Windows itself is not a choice
+        assert!(refused_for(&plan(&f), "cannot be chosen"));
         // other people's accounts
         let mut f = facts(&j, &o, layout());
         f.windows = Ok(WindowsRead { has_system32: true, users: vec!["Sam".into(), "Alex".into(), "Public".into()] });
