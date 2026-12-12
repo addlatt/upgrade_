@@ -43,6 +43,7 @@ pub struct Reclaim {
     /// The other partitions and whether each is ticked for deletion
     /// (decided 2026-12-12, the owner: every one is the person's choice).
     ticks: Vec<(u64, bool)>,
+    charger: crate::Charger,
 }
 
 /// The ticked partitions as `--delete-also` takes them.
@@ -82,7 +83,7 @@ fn why_text(d: &Value) -> String {
 
 impl Reclaim {
     pub fn new(words: Value) -> Self {
-        Reclaim { words, plan: json!({}), page: Page::Intro, typed: String::new(), rx: None, ticks: vec![] }
+        Reclaim { words, plan: json!({}), page: Page::Intro, typed: String::new(), rx: None, ticks: vec![], charger: crate::Charger::new() }
     }
 
     fn w(&self, p: &str) -> String {
@@ -128,6 +129,13 @@ impl Reclaim {
         let busy = self.rx.is_some();
         let mut close = false;
         ui.heading(self.w("/title"));
+        // every step before the last click waits for the charger (decided 2026-12-12, the owner)
+        let charged = if matches!(self.page, Page::Intro | Page::What | Page::Consent | Page::Ready) {
+            let w = self.w("/charger");
+            self.charger.ok(ctx, ui, &w)
+        } else {
+            true
+        };
         ui.separator();
         let words = self.words.clone();
         let plan_words = self.plan["words"].clone();
@@ -207,7 +215,7 @@ impl Reclaim {
             let next = self.w("/next");
             match self.page {
                 Page::Intro => {
-                    if ui.button(&next).clicked() {
+                    if ui.add_enabled(charged, egui::Button::new(&next)).clicked() {
                         self.rx = Some(spawn(ctx, vec!["reclaim".into(), "check".into()]));
                         self.page = Page::Checking;
                     }
@@ -217,24 +225,24 @@ impl Reclaim {
                     // types for is the one the arm repeats (it is given the same choice)
                     if self.ticks != plan_ticks(&self.plan) {
                         let again = plan_words.pointer("/what/others_again").and_then(Value::as_str).unwrap_or("").to_string();
-                        if ui.button(again).clicked() {
+                        if ui.add_enabled(charged, egui::Button::new(again)).clicked() {
                             self.rx = Some(spawn(ctx, vec!["reclaim".into(), "check".into(), "--delete-also".into(), also_arg(&self.ticks)]));
                             self.page = Page::Checking;
                         }
-                    } else if ui.button(&next).clicked() {
+                    } else if ui.add_enabled(charged, egui::Button::new(&next)).clicked() {
                         self.typed.clear();
                         self.page = Page::Consent;
                     }
                 }
                 Page::Consent => {
                     let exact = self.typed.trim() == self.w("/consent/sentence");
-                    if ui.add_enabled(exact, egui::Button::new(self.w("/consent/button"))).clicked() {
+                    if ui.add_enabled(charged && exact, egui::Button::new(self.w("/consent/button"))).clicked() {
                         self.page = Page::Ready;
                     }
                 }
                 Page::Ready => {
                     // the commit line: the last click (rule #3). It arms, then restarts.
-                    if ui.add_enabled(!busy, egui::Button::new(egui::RichText::new(self.w("/ready/restart")).strong())).clicked() {
+                    if ui.add_enabled(charged && !busy, egui::Button::new(egui::RichText::new(self.w("/ready/restart")).strong())).clicked() {
                         let also = also_arg(&plan_ticks(&self.plan));
                         self.rx = Some(spawn(ctx, vec!["reclaim".into(), "arm".into(), "--typed".into(), self.typed.trim().to_string(), "--delete-also".into(), also]));
                         self.page = Page::Arming;

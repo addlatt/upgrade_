@@ -261,7 +261,7 @@ pub fn precheck(o: &Value, s: &OnStick) -> Vec<String> {
         no.push("the firmware entry for the USB stick is gone, so a power cut could not come back to the stick".into());
     }
     if s.on_battery {
-        no.push("the computer is running on its battery: plug in the charger, then start again".into());
+        no.push(crate::power::REFUSED.into());
     }
     if !s.boot_is_ext4 || !s.root_is_ext4 {
         no.push("Linux's /boot and / are not both ext4: only ext4 is grown by this program".into());
@@ -654,6 +654,7 @@ pub fn words(plan: &Value) -> Value {
                 "The next step checks this computer. It asks for your password and changes nothing.",
             ],
         },
+        "charger": crate::power::PLUG_IN,
         "what": {
             "heading": format!("Linux gets {:.0} GB more room.", gb(&plan["deleted_bytes"])),
             "folders_heading": "These Windows folders, and everything else on Windows, will be deleted:",
@@ -737,20 +738,7 @@ pub mod live {
             || std::fs::read_link(format!("{}/sys/block/{}", r, disk)).map(|l| l.to_string_lossy().contains("/usb")).unwrap_or(false)
     }
 
-    /// A battery is present and no charger is online.
-    pub(crate) fn on_battery(r: &str) -> bool {
-        let Ok(rd) = std::fs::read_dir(format!("{}/sys/class/power_supply", r)) else { return false };
-        let (mut battery, mut mains_online) = (false, false);
-        for e in rd.flatten() {
-            let d = e.path().to_string_lossy().to_string();
-            match read(&format!("{}/type", d)).as_deref() {
-                Some("Battery") => battery = true,
-                Some("Mains") | Some("USB") => mains_online |= read(&format!("{}/online", d)).as_deref() == Some("1"),
-                _ => {}
-            }
-        }
-        battery && !mains_online
-    }
+    use crate::power::on_battery;
 
     /// `sda1` of `sda`, `nvme0n1p2` of `nvme0n1`; not `sdaa1` of `sda`.
     pub(crate) fn is_partition_of(name: &str, disk: &str) -> bool {
@@ -839,7 +827,7 @@ pub mod live {
         }
         let (mut p, _) = checked_plan(root, delete_also);
         if p["result"] == "plan" && on_battery(root.trim_end_matches('/')) {
-            p = json!({ "result": "refused", "why": ["the computer is running on its battery: plug in the charger first, and leave it in"] });
+            p = json!({ "result": "refused", "why": [crate::power::REFUSED] });
         }
         p["files_brought"] = crate::read_json(&format!("{}/{}", root.trim_end_matches('/'), crate::pullrun::REPORT_REL)).unwrap_or(Value::Null);
         p["words"] = words(&p);
@@ -870,7 +858,7 @@ pub mod live {
             return refuse(vec!["the sentence was not typed exactly".into()]);
         }
         if on_battery(r) {
-            return refuse(vec!["the computer is running on its battery: plug in the charger first, and leave it in".into()]);
+            return refuse(vec![crate::power::REFUSED.into()]);
         }
         let (plan, facts) = checked_plan(root, delete_also);
         if plan["result"] != "plan" {
@@ -1382,6 +1370,10 @@ pub mod live {
     /// happen, wait here for ever (an installer a few keys from an install
     /// over this disk is the one place it must not go back to).
     fn reboot_never_return() -> ! {
+        // on Ubuntu's live system, the stop script would otherwise wait for a key
+        // and ask for the stick to come out (the early step writes it too; this
+        // run may be started another way). Harmless where nothing reads it.
+        let _ = std::fs::write("/run/casper-no-prompt", "");
         let _ = run("sync", &[]);
         let _ = run("systemctl", &["reboot"]);
         std::thread::sleep(std::time::Duration::from_secs(60));
@@ -1490,6 +1482,9 @@ pub mod live {
             Err(e) => wait_forever(&mut screen, &[&format!("It cannot carry on: {}", e), "Put the computer's disk back as it was and start again with the stick in."]),
         };
         if unmoved {
+            // the charger (decided 2026-12-12, the owner): nobody can click here, so it waits
+            // on screen; if it never comes, the check below refuses, before anything changes
+            crate::power::wait_for_charger("", crate::power::WAIT_SECS, std::time::Duration::from_secs(2), |l| screen.say(l));
             screen.say("Checking everything once more before anything is deleted.");
             let (facts, mut no) = gather(&o, &disk, &stick_disk, &mut screen, &stick);
             no.extend(precheck(&o, &facts));

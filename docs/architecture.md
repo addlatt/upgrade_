@@ -40,7 +40,9 @@ as equals; "It captures intent", below):
 **Decided (2026-11-02, the owner): the last click in a window is the last
 moment the person can turn back.** No countdown, no key that cancels after it
 (the installer's and the gate's two-minute countdowns left the product). The
-checks still refuse after the click, before anything is erased.
+checks still refuse after the click, before anything is erased. **Decided
+(2026-12-12, the owner): converting, reclaiming and going back need the charger;**
+on battery a window's next button waits for it (log 2026-12-12, night).
 
 Two rules follow. They are not negotiable:
 
@@ -118,8 +120,7 @@ full to keep Windows stops; its offer is roadmap item 8 (R26).
   fill them, so read from the mounted NTFS later they copy over *empty* (RISKS
   R8). **Decided (2026-09-26, the owner's call):** they are not downloaded.
   `evaluate` counts them per folder and records `cloud_files.result =
-  left-in-cloud`; `settle-in` skips them and reconnects OneDrive instead. (The
-  harvester's download step left the code on 2026-11-26.)
+  left-in-cloud`; `settle-in` skips them and reconnects OneDrive instead.
 - **Which Windows this was, and how it was activated** (decided 2026-09-27, the
   owner; RISKS R30), for the way back. `harvest.windows_license` records the
   edition (Home or Pro), 10 or 11 (from the build number: Windows 11 still calls
@@ -1185,8 +1186,7 @@ release files stop under 2 GiB). The measured facts and the steps:
 
 ## Non-goals (v1)
 
-- Several releases on one stick: the person picks one (decided 2026-11-07);
-  "Fedora only" was lifted 2026-11-02 (both in the section above).
+- Several releases on one stick: the person picks one (decided 2026-11-07).
 - Dual-boot as a product. The keep-Windows path holds Windows *for a while*, as
   a rollback and a file source that both end at reclaim; it is not a supported
   two-OS machine, and `settle-in` nudges toward reclaim once the files are

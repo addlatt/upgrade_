@@ -142,6 +142,10 @@ pub const CONVERT_TIME: [&str; 1] = [
 ];
 pub const CONVERT_WIFI: &str = "Your saved Wi-Fi networks and their passwords are copied onto this stick, so Linux can connect to them on its own. They are removed from the stick at the end of the install and from Linux once it has set them up.";
 // item 16 (R33): the programs keep an idle computer awake; a closed lid and a flat battery they cannot stop (draft words, the owner's approval owed)
+// the charger (decided 2026-12-12, the owner): shown, highlighted, on the last click's screen while
+// the computer is on its battery; the button waits for the charger (words approved 2026-12-12, the owner;
+// settle-in's power.rs says the same)
+pub const CHARGER_PLUG_IN: &str = "Plug in the charger to continue. This computer is running on its battery, and what comes next must not stop halfway.";
 pub const CONVERT_AWAKE: &str = "This computer is kept awake while it works. Keep the lid open and the charger plugged in until Linux has started.";
 
 // the RED screen's one way on (decided 2026-11-14, the owner: one window; draft words, the owner's approval owed)

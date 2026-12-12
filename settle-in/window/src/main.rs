@@ -19,6 +19,52 @@ use serde_json::Value;
 use std::process::Command;
 use std::sync::mpsc;
 
+/// The charger (decided 2026-12-12, the owner): converting, reclaiming and
+/// going back to Windows need it. The rule is the core's (`settle-in`'s
+/// power.rs): a battery is present and no charger is online. It is read here
+/// every second, so a next button waits for the charger and goes on by
+/// itself once it is in. The words come from the core.
+pub struct Charger {
+    at: Option<std::time::Instant>,
+    on_battery: bool,
+}
+
+impl Charger {
+    pub fn new() -> Self {
+        Charger { at: None, on_battery: false }
+    }
+
+    /// True when the person may go on. Otherwise shows `words`, highlighted.
+    pub fn ok(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, words: &str) -> bool {
+        if self.at.is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(1)) {
+            self.on_battery = on_battery("");
+            self.at = Some(std::time::Instant::now());
+        }
+        ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        if self.on_battery {
+            ui.add_space(8.0);
+            ui.label(egui::RichText::new(words).strong().size(16.0).color(ui.visuals().warn_fg_color));
+        }
+        !self.on_battery
+    }
+}
+
+/// The core's rule, on `root`'s `sys/class/power_supply` ("" on the computer).
+pub fn on_battery(root: &str) -> bool {
+    let read = |p: String| std::fs::read_to_string(p).ok().map(|s| s.trim().to_string());
+    let Ok(rd) = std::fs::read_dir(format!("{}/sys/class/power_supply", root)) else { return false };
+    let (mut battery, mut online) = (false, false);
+    for e in rd.flatten() {
+        let d = e.path().to_string_lossy().to_string();
+        match read(format!("{}/type", d)).as_deref() {
+            Some("Battery") => battery = true,
+            Some("Mains") | Some("USB") => online |= read(format!("{}/online", d)).as_deref() == Some("1"),
+            _ => {}
+        }
+    }
+    battery && !online
+}
+
 pub fn core() -> String {
     std::env::var("SETTLE_IN_BIN").unwrap_or_else(|_| "/usr/local/libexec/upgrade_/settle-in".to_string())
 }
@@ -365,6 +411,28 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_charger_rule_is_the_cores() {
+        // the same cases as settle-in's power.rs: the G16's supplies, then a charger in
+        let r = std::env::temp_dir().join(format!("settle-in-window-power-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&r);
+        let put = |n: &str, t: &str, o: Option<&str>| {
+            let d = r.join("sys/class/power_supply").join(n);
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("type"), format!("{}\n", t)).unwrap();
+            if let Some(o) = o { std::fs::write(d.join("online"), format!("{}\n", o)).unwrap(); }
+        };
+        let root = r.to_string_lossy().to_string();
+        put("ACAD", "Mains", Some("0"));
+        assert!(!super::on_battery(&root), "no battery: a desktop");
+        put("BAT1", "Battery", None);
+        put("ucsi-source-psy-USBC000:001", "USB", Some("0"));
+        assert!(super::on_battery(&root));
+        put("ucsi-source-psy-USBC000:001", "USB", Some("1"));
+        assert!(!super::on_battery(&root));
+        let _ = std::fs::remove_dir_all(&r);
+    }
+
     use super::is_login_screen;
     #[test]
     fn a_greeter_session_never_opens_the_window() {

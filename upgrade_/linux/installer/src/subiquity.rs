@@ -497,8 +497,21 @@ fn reclaim(log: &Log) -> ! {
     }
 }
 
+/// The file that tells the live system's stop script (casper-stop) not to
+/// ask "Please remove the installation medium, then press ENTER" on the way
+/// down. Ubuntu's installer writes it itself, but only after the answer
+/// file's early commands finish (subiquity server.py, read on the 26.04
+/// stick 2026-12-12), and this early step's reclaim, verify and refusal
+/// never return: each restarts the computer from here. The stick stays in
+/// on purpose (its menu decides the next start), so nobody is asked.
+pub const NO_PROMPT: &str = "/run/casper-no-prompt";
+
 pub fn early(job_path: &str) -> i32 {
     let log = Log { path: LOG.into() };
+    // first, so every restart from here on goes through without a question
+    if std::fs::write(NO_PROMPT, "").is_err() {
+        log.say(&format!("!! {NO_PROMPT} could not be written: a restart from here may stop and ask for the stick to be taken out"));
+    }
     if reclaim_mode(&read_to_string("/proc/cmdline")) {
         reclaim(&log);
     }
@@ -521,6 +534,11 @@ pub fn early(job_path: &str) -> i32 {
         }
         Decision::Install(s) => s,
     };
+    // the charger (decided 2026-12-12, the owner): waited for here, before the stick
+    // disarms and before anything is erased; the window's last click waited for it too
+    if !wait_for_charger(&log, &["/dev/tty1", "/dev/tty9", "/dev/console"]) {
+        refuse_and_restart(&log, CHARGER_CODE, CHARGER_REFUSED, "on battery: the charger did not come within 15 minutes");
+    }
     // NVIDIA's own driver, from the stick, only for a card the stick carries one for (R47)
     let nvidia = crate::nvidia::plan(&serde_json::from_str(crate::nvidia::TABLE).unwrap_or(Value::Null), &format!("{}-{}", jq(&facts.job, "intent.distro.name"), jq(&facts.job, "intent.distro.release")), &crate::nvidia::cards("/sys/bus/pci/devices"));
     log.say(&format!("== NVIDIA: {}", if nvidia.cards.is_empty() { "no NVIDIA graphics card".to_string() } else { format!("{} -> drivers {}", nvidia.record()["cards"], if nvidia.install() { "on" } else { "off" }) }));
