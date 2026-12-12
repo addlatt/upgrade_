@@ -1035,26 +1035,26 @@ and the erase (since 2026-10-17), so its words sit on the commit line: this
 risk is critical (raised 2026-11-01 by its own clause; it was medium).
 
 **Decided (2026-09-27, the owner):** a Rust window calling the scripts from
-the stick, the verify flow first; it must reopen after the restart. The
-`.cmd` launchers stay on the stick as the fallback until the window has its
-rows. **Decided (2026-10-12, the owner):** fewer flows for the person:
-Verify and Probe move behind a developer flag; Erase becomes Convert's
-clean-slate answer, its sentence and drive list unchanged (R27;
-`ROADMAP.md` item 20). **Decided (2026-12-05, the owner):** a scan that goes
-on shows what it found before any question, as a chart: green, yellow or red by row.
+the stick, the verify flow first; it must reopen after the restart. The `.cmd`
+launchers stay on the stick as the fallback until the window has its rows.
+**Decided (2026-10-12, the owner):** fewer flows for the person: Verify and
+Probe move behind a developer flag; Erase becomes Convert's clean-slate
+answer, its sentence and drive list unchanged (R27; `ROADMAP.md` item 20).
+**Decided (2026-12-05, the owner):** a scan that goes on shows what it found
+before any question, as a chart: green, yellow or red by row. **Decided
+(2026-12-12, the owner):** 16 screens' words approved (log 2026-12-12).
 
 **Closes when.** V12's rows: the rig, then the Aspire, then a machine on the
 basic display driver.
 
-**Where it stands.** `[##..]` built; no row has passed. `v12-window.csv`
-lines 2 to 4 (the rig, 2026-09-28 to 2026-10-18) read `stopped-before-arm`:
-the window could not open with OpenGL in the guest ("egui_glow requires
-opengl 2.0+"), tried wgpu, and stopped at step 2. On the Aspire the window
-launched the Rust prologue on 2026-10-10 (`r18-prologue.csv` lines 15 and
-16, "from UPGRADE.exe --accepting-data-loss"), but no V12 row records that
-run or its reopening after the restart. The one click test drives the
-programs, not the window. Owed: a rig row that reaches the arm, the Aspire's row, the basic-display machine, and signing
-([log](log/2026-11.md#2026-11-01-an-audit-of-the-code-against-the-docs-roadmap-items-2-4-16-17-19-20-21-r9-r31-r32-r33-r39-v10-v12-v13)).
+**Where it stands.** `[##..]` built; no row has passed. `v12-window.csv` lines
+2 to 4 (the rig, 2026-09-28 to 2026-10-18) read `stopped-before-arm` (no
+OpenGL in the guest; log 2026-12-12). On the Aspire the window launched the
+Rust prologue on 2026-10-10 (`r18-prologue.csv` lines 15 and 16, "from
+UPGRADE.exe --accepting-data-loss"), but no V12 row records that run or its
+reopening after the restart. Owed: a rig row that reaches the arm, the
+Aspire's row, the basic-display machine, and signing
+([log](log/2026-11.md#2026-11-01-an-audit-o f-the-code-against-the-docs-roadmap-items-2-4-16-17-19-20-21-r9-r31-r32-r33-r3 9-v10-v12-v13)).
 
 ## R32: The port from PowerShell to Rust · critical · held-on-machine
 

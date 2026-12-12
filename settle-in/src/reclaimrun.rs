@@ -596,6 +596,21 @@ pub fn without_kept_block(cfg: &str) -> Option<String> {
     Some(format!("{}{}", &cfg[..b], &cfg[e..]))
 }
 
+/// What "Bring my files" did, in one sentence, from its own report
+/// (`pullrun::REPORT_REL`, copied into the plan as `files_brought`). The
+/// screen used to say "Your files were not copied into Linux" to everyone,
+/// including people who had copied them (the owner's words review,
+/// 2026-12-12). No report, or one this does not know, says nothing was
+/// copied: the cautious reading, since the next click deletes the originals.
+pub fn files_line(pull: &Value) -> &'static str {
+    match (pull["result"].as_str(), pull["chosen"].as_str()) {
+        (Some("done"), c) if c != Some("some") => "Your files were copied into Linux earlier, with Bring my files. Anything you did not bring over is deleted with Windows.",
+        (Some("done" | "done-with-failures"), _) => "Only some of your files were copied into Linux, with Bring my files. Everything else in Windows is deleted with it.",
+        (Some("stopped"), _) => "Bring my files stopped before it finished, so only some of your files were copied into Linux. Everything else in Windows is deleted with it.",
+        _ => "Your files were not copied into Linux.",
+    }
+}
+
 /// The screen's words (DRAFT: the owner approves them; ROADMAP, decisions
 /// owed). Pure. The plan names the folders that are lost.
 pub fn words(plan: &Value) -> Value {
@@ -609,7 +624,7 @@ pub fn words(plan: &Value) -> Value {
             "heading": "Delete Windows and give its space to Linux",
             "lines": [
                 "Windows is still on this computer, beside Linux. Deleting it gives Linux its space.",
-                "Everything on Windows is deleted for good: the programs, the settings, and every file in it. Your files were not copied into Linux.",
+                format!("Everything on Windows is deleted for good: the programs, the settings, and every file in it. {}", files_line(&plan["files_brought"])),
                 "Copy anything you want to keep onto another drive first. Windows' files can be opened from Linux's file manager.",
                 "The next step checks this computer. It asks for your password and changes nothing.",
             ],
@@ -776,6 +791,7 @@ pub mod live {
         if p["result"] == "plan" && on_battery(root.trim_end_matches('/')) {
             p = json!({ "result": "refused", "why": ["the computer is running on its battery: plug in the charger first, and leave it in"] });
         }
+        p["files_brought"] = crate::read_json(&format!("{}/{}", root.trim_end_matches('/'), crate::pullrun::REPORT_REL)).unwrap_or(Value::Null);
         p["words"] = words(&p);
         p
     }
@@ -1955,5 +1971,21 @@ mod tests {
         assert!(w["ready"]["lines"][0].as_str().unwrap().contains("no turning back"));
         assert_eq!(w["what"]["heading"], "Linux gets 120 GB more room.");
         assert!(w["what"]["data_loss"].is_null());
+        assert!(w["intro"]["lines"][1].as_str().unwrap().ends_with("Your files were not copied into Linux."));
+    }
+
+    #[test]
+    fn the_words_say_what_bring_my_files_did() {
+        let line = |pull: Value| files_line(&pull);
+        assert_eq!(line(Value::Null), "Your files were not copied into Linux.");
+        assert!(line(json!({ "result": "done", "chosen": "all" })).starts_with("Your files were copied into Linux earlier"));
+        assert!(line(json!({ "result": "done" })).starts_with("Your files were copied into Linux earlier"));
+        assert!(line(json!({ "result": "done", "chosen": "some" })).starts_with("Only some of your files"));
+        assert!(line(json!({ "result": "done-with-failures", "chosen": "all" })).starts_with("Only some of your files"));
+        assert!(line(json!({ "result": "stopped" })).starts_with("Bring my files stopped"));
+        // a report this does not know reads as nothing copied, never as everything copied
+        assert_eq!(line(json!({ "result": "plan" })), "Your files were not copied into Linux.");
+        let p = json!({ "deleted_bytes": 1u64, "folders_lost": [], "files_brought": { "result": "done", "chosen": "some" } });
+        assert!(words(&p)["intro"]["lines"][1].as_str().unwrap().contains("Only some of your files"));
     }
 }

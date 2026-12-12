@@ -835,16 +835,16 @@ who could not make a Windows stick is who this is for (R30, V11).
 - **It says the cost first.** Going back means a new, empty Windows; nothing on
   the Linux side comes along unless the person copies it off first. **The
   catch:** most of these computers cannot run Windows 11, so going back means
-  Windows 10, whose free security updates ended in October 2025 (the paid
-  extension for home users ends in October 2026). Their computer, their choice;
-  the screen says it plainly.
+  Windows 10, whose free support ended in October 2025 (Extended Security
+  Updates for home users run to October 12, 2027, per Microsoft on
+  2026-12-12). Their computer, their choice; the screen says it plainly.
 - **It shows what Windows told us before it was erased**
   (`harvest.windows_license`, in the installed system's root-only copy of
   `job.json`): the edition, 10 or 11, whether it was activated and how. What
   that means for activation after a reinstall is said only where a primary
   source says it (RISKS R30). **Which Windows to offer:** 11 if Windows 11 ran
   here before, or if Linux can see TPM 2.0 and UEFI (Microsoft's installer then
-  checks the processor); otherwise 10, with the October 2025 / October 2026
+  checks the processor); otherwise 10, with the October 2025 / October 12, 2027
   warning. The 32-bit Windows 10 file and the wrong Windows are refused.
 
 **Stage 1, a guided stick** (decided 2026-09-27; rig only, `v11-way-back.csv`
