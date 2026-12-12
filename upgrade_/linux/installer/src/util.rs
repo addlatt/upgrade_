@@ -286,6 +286,54 @@ pub fn version_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 }
 
 /// The seconds a test asks for, else the product's.
+/// The charger (decided 2026-12-12, the owner): the install waits for it
+/// before anything is erased. The rule is settle-in's (power.rs): a battery
+/// is present and no charger is online. `root` is "" on the computer.
+pub fn on_battery(root: &str) -> bool {
+    let Ok(rd) = std::fs::read_dir(format!("{root}/sys/class/power_supply")) else { return false };
+    let (mut battery, mut online) = (false, false);
+    for e in rd.flatten() {
+        let d = e.path().to_string_lossy().to_string();
+        match read_to_string(&format!("{d}/type")).trim() {
+            "Battery" => battery = true,
+            "Mains" | "USB" => online |= read_to_string(&format!("{d}/online")).trim() == "1",
+            _ => {}
+        }
+    }
+    battery && !online
+}
+
+/// The refusal when the charger never came: its exit code and words.
+pub const CHARGER_CODE: i32 = 31;
+pub const CHARGER_REFUSED: &str = "this computer is running on its battery, and the charger was not plugged in. Plug it in and start again";
+
+/// Nobody can click here, so the install waits on screen for the charger:
+/// true at once when it is in, or as soon as it comes; false if it has not
+/// come within 15 minutes. Says so on `ttys` and to every signed-in user.
+pub fn wait_for_charger(log: &Log, ttys: &[&str]) -> bool {
+    if !on_battery("") {
+        return true;
+    }
+    log.say("== on battery: waiting for the charger before anything is changed");
+    let body = "\n\n   NOTHING HAS BEEN CHANGED ON THIS COMPUTER YET.\n\n   This computer is running on its battery. Plug in the charger:\n   the install carries on by itself as soon as it is in.\n";
+    for t in ttys {
+        let _ = std::fs::write(t, format!("\x1b[2J\x1b[H{body}"));
+    }
+    run("wall", &[body.trim()]);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(test_secs("UPG_TEST_CHARGER_SECS", 15 * 60) as u64);
+    while std::time::Instant::now() < until {
+        sleep("2");
+        if !on_battery("") {
+            log.say("== the charger is in: carrying on");
+            for t in ttys {
+                let _ = std::fs::write(t, "\n   The charger is in. Carrying on.\n");
+            }
+            return true;
+        }
+    }
+    false
+}
+
 pub fn test_secs(var: &str, default: u64) -> f64 {
     std::env::var(var).ok().and_then(|v| v.parse().ok()).unwrap_or(default as f64)
 }
@@ -293,6 +341,27 @@ pub fn test_secs(var: &str, default: u64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_charger_rule_is_settle_ins() {
+        let r = std::env::temp_dir().join(format!("upgrade-installer-power-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&r);
+        let put = |n: &str, t: &str, o: Option<&str>| {
+            let d = r.join("sys/class/power_supply").join(n);
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("type"), format!("{t}\n")).unwrap();
+            if let Some(o) = o { std::fs::write(d.join("online"), format!("{o}\n")).unwrap(); }
+        };
+        let root = r.to_string_lossy().to_string();
+        assert!(!on_battery(&root), "no supplies at all: the parity sandbox, a VM");
+        put("ACAD", "Mains", Some("0"));
+        assert!(!on_battery(&root), "no battery: a desktop");
+        put("BAT1", "Battery", None);
+        assert!(on_battery(&root), "the G16 on 2026-12-12");
+        put("ucsi-source-psy-USBC000:001", "USB", Some("1"));
+        assert!(!on_battery(&root), "a USB-C charger");
+        let _ = std::fs::remove_dir_all(&r);
+    }
 
     #[test]
     fn wraps_like_python() {
