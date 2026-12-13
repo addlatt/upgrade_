@@ -30,6 +30,13 @@
 //! for 0.5.0 (2026-11-25: Ubuntu's early check turns the installer's
 //! drivers on for an NVIDIA card the stick carries a driver for, R47, a
 //! step no case here reaches): the same lines, each only the version.
+//! Recorded again from the program for 0.6.0 (2026-12-13), on GitHub's
+//! Linux machine, after the sandbox got its own /sys and /dev: until then
+//! the golden had passed only on WSL (the host's /dev/sda stood in for the
+//! faked disk, and with no /sys/class/graphics on the host the faked
+//! screen size was never seen). Reviewed as a diff: 92 lines, 42 of them
+//! only `upgrade-installer 0.5.0` to `0.6.0` (0.5.1 and 0.6.0 moved no
+//! case) and 50 the two fb0 files of 25 cases, empty to `1920,1080`.
 //! This test runs the program through the same sandbox for every case and requires the same result: the exit code,
 //! every line printed, every file left on the stick, in the installed
 //! system and under /tmp, every tool called in order, every screen drawn

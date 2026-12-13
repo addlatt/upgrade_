@@ -9,4 +9,4 @@
 307f3fb033f61e460dbbfaf59e96513aed5ba542957dda65b8583dc6b68dd294  upgrade_/prologue/tests/storage-mode-golden.json
 474846849ba91ae56a70c5b18aae92613afccc3dbb20b7d7ccf3acc0e287346b  evaluate/scan/tests/volume-golden.json
 9c3ee869cec6215960c95087a1cdc652d37b5dcb135b928b8e4e884521aa4a76  evaluate/stick/tests/stick-golden.json
-575181be887f23166eb5bd1b6efbb07262f36795fc0412c762ccf9620654b176  upgrade_/linux/installer/tests/golden.json
+726fe4e0a914befa6e5e94cc66fe09a1c6a5bf60cbbf0aa200f803cc45628c5b  upgrade_/linux/installer/tests/golden.json

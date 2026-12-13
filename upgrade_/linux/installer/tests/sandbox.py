@@ -152,27 +152,43 @@ def build_world(case, world):
     return world
 
 
-def inner_script(world, cmd, out, tty_path):
-    binds = [
-        (f"{world}/proc-cmdline", "/proc/cmdline"),
-        (f"{world}/sys/class/drm", "/sys/class/drm"),
-        (f"{world}/sys/class/graphics", "/sys/class/graphics"),
-        (f"{world}/sys/block", "/sys/block"),
-        (f"{world}/sys/firmware", "/sys/firmware"),
-        (f"{world}/sys/class/rtc", "/sys/class/rtc"),
-        # no battery: the machine running the test must not make the install wait for a charger
-        (f"{world}/sys/class/power_supply", "/sys/class/power_supply"),
-        (f"{world}/dev/disk/by-id", "/dev/disk/by-id"),
-    ]
+def host_block_device():
+    """Any block device this machine has, to stand where a faked disk's node would be."""
+    for n in sorted(os.listdir("/dev")):
+        try:
+            if stat.S_ISBLK(os.stat(os.path.join("/dev", n)).st_mode):
+                return os.path.join("/dev", n)
+        except OSError:
+            pass
+    raise SystemExit("sandbox: this machine has no block device in /dev to stand in for the faked disks")
+
+
+def inner_script(world, cmd, out, tty_path, disk_nodes):
+    host_block = host_block_device() if disk_nodes else ""
+    # The machine running the test must not show through (2026-12-13: the golden had
+    # only ever passed on WSL, which has /dev/sda and no /sys/class/graphics; anywhere
+    # else the job's disk was "not attached" and the fake screen size appeared). So the
+    # run gets a /sys that is the fake world's alone, and a /dev that holds the usual
+    # character devices, the terminals, and one node per faked disk and partition. A
+    # user namespace cannot make a block device, so each of those is a bind of one the
+    # host already has (any will do: the program only asks whether it is one).
+    dev = f"{world}/dev"
     lines = ["set -e", "mount -t tmpfs none /tmp", "mount -t tmpfs none /run", "mkdir -p /run/install/repo", f"mount --bind {world}/stick /run/install/repo",
-             "mount -t tmpfs none /mnt", "mkdir -p /mnt/sysroot", f"mount --bind {world}/sysroot /mnt/sysroot"]
-    for src, dst in binds:
-        lines.append(f"[ -e {dst} ] && mount --bind {src} {dst} || true")
+             "mount -t tmpfs none /mnt", "mkdir -p /mnt/sysroot", f"mount --bind {world}/sysroot /mnt/sysroot",
+             f"mount --bind {world}/proc-cmdline /proc/cmdline", f"mount --bind {world}/sys /sys"]
+    for n in ["null", "zero", "full", "random", "urandom", "tty"]:
+        lines.append(f"touch {dev}/{n} && mount --bind /dev/{n} {dev}/{n}")
+    lines += [f"mkdir -p {dev}/pts {dev}/shm", f"mount --rbind /dev/pts {dev}/pts", f"ln -s pts/ptmx {dev}/ptmx", f"ln -s /proc/self/fd {dev}/fd"]
+    for n in disk_nodes:
+        lines.append(f"touch {dev}/{n} && mount --bind {host_block} {dev}/{n}")
+    lines.append(f"touch {dev}/tty9")
+    tty9 = f"{dev}/tty9"
     if tty_path:
-        lines.append(f"mount --bind {tty_path} /dev/tty9")
+        lines.append(f"mount --bind {tty_path} {tty9}")
     else:
         # no console: a plain file where the character device would be
-        lines.append(f"mount --bind {world}/no-tty /dev/tty9")
+        lines.append(f"mount --bind {world}/no-tty {tty9}")
+    lines.append(f"mount --rbind {dev} /dev")
     lines += [f"export PATH={world}/bin:$PATH WORLD={world}", "cd /", "set +e",
               " ".join(cmd) + f" > {out}/stdout.txt 2>&1", f"echo $? > {out}/exit.txt", "set -e",
               f"mkdir -p {out}/tmp && cp -a /tmp/. {out}/tmp/ 2>/dev/null || true"]
@@ -295,7 +311,8 @@ def run(case, cmd, out):
     job = "/run/install/repo/upgrade_/job.json"
     cmd = [job if w == "JOB" else case.get("label", "UPGV0") if w == "LABEL" else w for w in cmd]
     inner = os.path.join(out, "inner.sh")
-    write(inner, inner_script(world, cmd, out, tty_path))
+    disk_nodes = [n for d in case.get("disks", []) for n in [d["dev"]] + [f"{d['dev']}{p['n']}" for p in d.get("parts", [])]]
+    write(inner, inner_script(world, cmd, out, tty_path, disk_nodes))
     env = dict(os.environ, UPG_TEST_REFUSAL_SECS=str(case.get("refusal_secs", 1)), LC_ALL="C", LANG="C")
     # the world's own path (a tool's location in a message, say) reads the same wherever the world was built
     RULES.insert(0, (re.compile(re.escape(world)), "<world>"))
