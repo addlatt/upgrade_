@@ -49,6 +49,8 @@ jobs:
         run: |
           mkdir -p rig/vm/artifacts/payload-bits
           cp /usr/share/efi-shell-x64/shellx64.efi rig/vm/artifacts/payload-bits/Shell.efi
+      - name: The installer's tests (make-kit.sh runs them again, without their words)
+        run: cd upgrade_/linux/installer && cargo test --locked
       - name: Build the kit
         run: ./make-kit.sh --release none --no-windows
       - name: Pack
