@@ -1,0 +1,142 @@
+# Build the kit on GitHub's machines, so nobody needs a build machine to get one.
+#
+# Three steps, each on a fresh machine:
+#   build    (Linux)    ./make-kit.sh --release none --no-windows: the kit the
+#                       person gets, without a Linux in it (the window fetches
+#                       the one they pick). Every check make-kit.sh makes that
+#                       does not need Windows runs here.
+#   windows  (Windows)  the two checks make-kit.sh left owed: the stick writer's
+#                       self-test on Windows PowerShell 5.1, and a start of each
+#                       program. It also re-checks every file against SHA256SUMS.
+#   release  (tags v*)  zips the kit and makes a DRAFT release. Nothing is public
+#                       until the owner publishes the draft.
+#
+# It runs on every pull request (build and windows only), on a tag v*, and by
+# hand from the Actions page. A run's kit is also kept with the run for 90 days.
+#
+# A kit from here is built, not proven: no stick was written and no computer
+# started from it. What is proven, and on which machines: docs/STATUS.md.
+name: kit
+on:
+  pull_request:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q musl-tools efi-shell-x64 zip
+          # the installer's parity test runs its faked machines in a user namespace;
+          # this throwaway machine may allow that (never do this on a person's computer)
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          # the pinned toolchain (rust-toolchain.toml), then zig and cargo-zigbuild
+          # as upgrade_/windows/window/build.sh names them
+          rustup toolchain install
+          mkdir -p "$HOME/.local/opt"
+          curl -fsSL -o /tmp/zig.tar.xz https://ziglang.org/download/0.13.0/zig-linux-x86_64-0.13.0.tar.xz
+          echo "d45312e61ebcc48032b77bc4cf7fd6915c11fa16e4aad116b66c9468211230ea  /tmp/zig.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/zig.tar.xz -C "$HOME/.local/opt"
+          cargo install --locked cargo-zigbuild --version 0.23.4
+      - name: The UEFI Shell (a build input, never committed)
+        run: |
+          mkdir -p rig/vm/artifacts/payload-bits
+          cp /usr/share/efi-shell-x64/shellx64.efi rig/vm/artifacts/payload-bits/Shell.efi
+      - name: Build the kit
+        run: ./make-kit.sh --release none --no-windows
+      - name: Pack
+        run: |
+          mkdir -p out/upgrade-kit
+          cp -r dist/kit/stick dist/kit/upgrade-stick.exe out/upgrade-kit/
+          cat dist/kit/stick/KIT-MANIFEST.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-kit
+          path: out/
+          include-hidden-files: true
+          if-no-files-found: error
+
+  windows:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: powershell   # Windows PowerShell 5.1, the one the stick writer keeps to
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: upgrade-kit
+          path: out
+      - name: The stick writer's self-test
+        run: |
+          $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File evaluate\windows\Write-UpgradeStick.ps1 -SelfTest 2>&1 | Out-String
+          Write-Host $out
+          if ($out -notmatch 'all checks passed') { Write-Host 'the self-test did not pass'; exit 1 }
+      - name: Every file matches SHA256SUMS
+        run: |
+          $root = 'out\upgrade-kit\stick'; $bad = 0; $n = 0
+          foreach ($line in Get-Content "$root\SHA256SUMS") {
+            $hash, $rel = $line -split '\s+', 2
+            $got = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $root $rel)).Hash.ToLower()
+            $n++
+            if ($got -ne $hash) { Write-Host "DIFFERENT: $rel"; $bad++ }
+          }
+          Write-Host "$n files read, $bad different"
+          if ($bad -or -not $n) { exit 1 }
+      - name: Each program starts
+        run: |
+          $kit = 'out\upgrade-kit'
+          $exes = @("$kit\stick\UPGRADE.exe", "$kit\upgrade-stick.exe")
+          $exes += Get-ChildItem "$kit\stick\upgrade_\programs\*.exe" | ForEach-Object { $_.FullName }
+          if ($exes.Count -ne 7) { Write-Host "expected 7 programs, found $($exes.Count)"; exit 1 }
+          foreach ($e in $exes) {
+            $p = Start-Process -FilePath $e -ArgumentList '--version' -Wait -PassThru -WindowStyle Hidden
+            if ($p.ExitCode -ne 0) { Write-Host "does not start (exit $($p.ExitCode)): $e"; exit 1 }
+            Write-Host "starts: $e"
+          }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: upgrade-kit
+          path: out
+      - name: Zip it and make the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          (cd out && zip -r -q ../upgrade-kit.zip upgrade-kit)
+          sha256sum upgrade-kit.zip > upgrade-kit.zip.sha256
+          {
+            echo "The kit: the \`stick\` folder is what goes on the USB stick, and \`upgrade-stick.exe\` writes it there."
+            echo "It carries no Linux. The window downloads the one the person picks."
+            echo
+            echo "Built and checked by $RUN_URL. The stick writer's self-test passed on Windows PowerShell 5.1 and each program started on Windows there."
+            echo "Built, not proven: no stick was written from this zip and no computer started from it. What is proven, and on which machines: docs/STATUS.md."
+            echo
+            echo '```text'
+            tr -d '\r' < out/upgrade-kit/stick/KIT-MANIFEST.txt
+            echo '```'
+            echo
+            echo '```text'
+            cat upgrade-kit.zip.sha256
+            echo '```'
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "upgrade_ kit $GITHUB_REF_NAME" --notes-file notes.md upgrade-kit.zip upgrade-kit.zip.sha256

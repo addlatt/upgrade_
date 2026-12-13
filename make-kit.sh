@@ -4,7 +4,7 @@
 # stick for a physical V0 boot-handoff run - and verify every part of it
 # before it leaves the tree.
 #
-#   ./make-kit.sh [--release ID] [--allow-dirty] [--to DIR]
+#   ./make-kit.sh [--release ID] [--allow-dirty] [--no-windows] [--to DIR]
 #
 # --release names an entry in data/releases.json (default fedora-45). The kit
 # carries that release's signed boot chain, installer and desktop images,
@@ -35,6 +35,13 @@
 # folder keeps to it. No PowerShell ships on the stick since 2026-10-14: the
 # three diagnostics are `upgrade-scan diag`, the storage-mode harness (V5) is
 # `upgrade-prologue storage-mode`.
+#
+# --no-windows builds where there is no Windows to ask (a Linux machine, or
+# the build half of .github/workflows/kit.yml). The two checks that need
+# Windows are then not run here: the stick writer's self-test and a start of
+# UPGRADE.exe. The manifest says they are owed. The workflow runs both on a
+# Windows machine before it makes a release. Without the flag, a build with
+# no powershell.exe is refused, as before.
 #
 # What is verified, in order - any failure stops the build:
 #   1. the tree is committed (a row must map to a commit; --allow-dirty to
@@ -67,10 +74,11 @@ OUT="$ROOT/dist/kit"
 BITS="$ROOT/rig/vm/artifacts/payload-bits"
 PAYLOAD="$ROOT/upgrade_/windows/handoff-payload"
 
-ALLOW_DIRTY=0 TO= RELEASE=fedora-45
+ALLOW_DIRTY=0 NO_WINDOWS=0 TO= RELEASE=fedora-45
 while [ $# -gt 0 ]; do
     case "$1" in
         --allow-dirty) ALLOW_DIRTY=1; shift ;;
+        --no-windows) NO_WINDOWS=1; shift ;;
         --to) TO=$2; shift 2 ;;
         --release) RELEASE=$2; shift 2 ;;
         *) echo "make-kit: unknown flag $1" >&2; exit 1 ;;
@@ -103,7 +111,16 @@ done
 step "the Rust product's tests pass"
 
 # --- 3. self-tests on Windows PowerShell 5.1 ---------------------------------
-command -v powershell.exe >/dev/null || fail "powershell.exe not reachable - the kit must be verified against Windows PowerShell 5.1"
+if [ "$NO_WINDOWS" = 1 ]; then
+    step "WARNING: --no-windows: the stick writer's self-test and a start of UPGRADE.exe are not run; the manifest will say they are owed"
+    WINDOWS_CHECKS="NOT RUN at this build (--no-windows): the stick writer's self-test on
+                  Windows PowerShell 5.1 and a start of UPGRADE.exe on Windows are
+                  owed before this kit is used (.github/workflows/kit.yml runs both);"
+else
+    command -v powershell.exe >/dev/null || fail "powershell.exe not reachable - the kit must be verified against Windows PowerShell 5.1 (or --no-windows: the two Windows checks are then owed, and the manifest says so)"
+    WINDOWS_CHECKS="the one PowerShell holdover's self-test passed on Windows PowerShell 5.1;
+                  UPGRADE.exe started on Windows;"
+fi
 PS() { powershell.exe -NoProfile -ExecutionPolicy Bypass "$@" 2>&1 | tr -d '\r'; }
 selftest() {  # $1 = label, $2 = script path (WSL)
     local out
@@ -115,7 +132,7 @@ selftest() {  # $1 = label, $2 = script path (WSL)
         fail "self-test did not pass: $1"
     fi
 }
-selftest "stick writer" "$ROOT/evaluate/windows/Write-UpgradeStick.ps1"
+[ "$NO_WINDOWS" = 1 ] || selftest "stick writer" "$ROOT/evaluate/windows/Write-UpgradeStick.ps1"
 # the installer's two steps (verify in %pre, outcome in %post): one static program, its
 # parity test against the scripts it replaced runs first (needs a user namespace)
 (cd "$ROOT/upgrade_/linux/installer" && cargo test --locked --quiet >/dev/null 2>&1) || fail "upgrade-installer tests fail (cd upgrade_/linux/installer && cargo test)"
@@ -156,11 +173,15 @@ UPGRADE_EXE=$("$ROOT/upgrade_/windows/window/build.sh") || fail "the window (UPG
 # run a copy from Windows' temp folder: started from \\wsl.localhost it hung here
 # and never ran (first kit build, 2026-09-27; likely Windows' prompt for a
 # program on a network path), while copies in temp started every time
+if [ "$NO_WINDOWS" = 1 ]; then
+step "UPGRADE.exe built, tests pass (not started: --no-windows)"
+else
 WINTMP=$(powershell.exe -NoProfile -Command '[IO.Path]::GetTempPath()' | tr -d '\r')
 cp "$UPGRADE_EXE" "$(wslpath "$WINTMP")upgrade-window-probe.exe" || fail "could not copy UPGRADE.exe to Windows' temp folder"
 timeout 60 powershell.exe -NoProfile -Command "\$p = Start-Process -FilePath '${WINTMP}upgrade-window-probe.exe' -ArgumentList '--version' -Wait -PassThru -WindowStyle Hidden; exit \$p.ExitCode" >/dev/null 2>&1 || fail "UPGRADE.exe does not start on Windows (--version)"
 rm -f "$(wslpath "$WINTMP")upgrade-window-probe.exe"
 step "UPGRADE.exe built, tests pass, starts on Windows"
+fi
 # the Windows side's Rust programs (RISKS R32)
 RUST_EXES=$("$ROOT/build-rust.sh") || fail "the Rust binaries do not build (build-rust.sh)"
 step "Rust binaries built: $(echo "$RUST_EXES" | xargs -n1 basename | tr '\n' ' ')"
@@ -317,8 +338,8 @@ settle-in:        $SETTLE_IN_VERSION  $(sha256sum "$SETTLE_IN_BIN" | cut -c1-64)
 rust programs:    $(for e in upgrade-scan upgrade-harvest upgrade-job upgrade-prologue upgrade-fetch; do printf '%s %s  ' "$e.exe" "$(sha256sum "$PROGRAMS/$e.exe" | cut -c1-64)"; done)   -> upgrade_/programs/
 toolchain:        $("$ROOT/build-rust.sh" --toolchain)   (RISKS R14: rebuild-check.sh proves a second checkout gives these bytes)
 $RELEASE_LINES
-verified at build: the Rust product's tests pass; the one PowerShell
-                  holdover's self-test passed on Windows PowerShell 5.1;
+verified at build: the Rust product's tests pass;
+                  $WINDOWS_CHECKS
                   grubenv block 1024 B with GRUB header.
 files (sha256):   SHA256SUMS in this folder - re-check with: sha256sum -c SHA256SUMS
 MANIFEST
