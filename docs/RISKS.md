@@ -435,7 +435,9 @@ clone (`r14-rebuild.csv` lines 22 to 26, `same` = `y`, 2026-10-09), after
 four runs that each found one more thing leaking into the bytes (the PE
 link timestamp, a stale relink, path dependencies hashed by absolute path).
 Signing and the release credential are not started; the certificate is
-R12's.
+R12's. A workflow that builds the kit on GitHub's machines and drafts an
+unsigned release is built and unrun (`.github/workflows/kit.yml`); the
+owner's GitHub account is the one credential behind it.
 [log](log/2026-10.md#2026-10-09-the-rebuild-checks-five-runs-r14)
 
 ## R15: The one-time UEFI boot handoff may not fire on other vendors' firmware · critical · held-on-machine
