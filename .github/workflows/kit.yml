@@ -51,6 +51,12 @@ jobs:
           cp /usr/share/efi-shell-x64/shellx64.efi rig/vm/artifacts/payload-bits/Shell.efi
       - name: The installer's tests (make-kit.sh runs them again, without their words)
         run: cd upgrade_/linux/installer && cargo test --locked
+      - name: Keep what the installer did, when its tests fail (to review against the golden)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-parity
+          path: upgrade_/linux/installer/target/sandbox/parity/*/result.json
       - name: Build the kit
         run: ./make-kit.sh --release none --no-windows
       - name: Pack
