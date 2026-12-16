@@ -19,7 +19,7 @@
 //! this crate's `password` module and hands over only the hash file.
 
 #[cfg_attr(not(windows), allow(unused_imports))]
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 #[cfg_attr(not(windows), allow(unused_imports))]
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -48,7 +48,7 @@ fn refused(lines: &[String]) -> ExitCode {
 #[cfg(windows)]
 mod on_windows {
     use super::*;
-    use upgrade_job::document::{job_document, Choices, Stamp};
+    use upgrade_job::document::{Choices, Stamp, job_document};
     use upgrade_job::live;
 
     pub fn facts(args: &[String]) -> ExitCode {
@@ -91,7 +91,16 @@ mod on_windows {
         if iana.is_empty() {
             why.push(format!("Windows time zone '{zone}' has no IANA mapping in this version"));
         }
-        let clock = upgrade_job::records::clock(&zone, iana, &c["RealTimeIsUniversal"], &c["DynamicDstDisabled"], c["OffsetMinutes"].as_i64().unwrap_or(0), c["BaseOffsetMinutes"].as_i64().unwrap_or(0), c["DstActive"].as_bool().unwrap_or(false), c["NowUtc"].as_str().unwrap_or(""));
+        let clock = upgrade_job::records::clock(
+            &zone,
+            iana,
+            &c["RealTimeIsUniversal"],
+            &c["DynamicDstDisabled"],
+            c["OffsetMinutes"].as_i64().unwrap_or(0),
+            c["BaseOffsetMinutes"].as_i64().unwrap_or(0),
+            c["DstActive"].as_bool().unwrap_or(false),
+            c["NowUtc"].as_str().unwrap_or(""),
+        );
         let clock = match clock {
             Ok(v) => v,
             Err(e) => {
@@ -201,12 +210,13 @@ mod on_windows {
         let erase = value_of("--erase-everything").unwrap_or_default();
         // the sign-in name the person chose (2026-11-23); none given, it is made from the Windows name
         let linux_name = value_of("--linux-name").unwrap_or_default();
-        if has("--linux-name") {
-            if let Some(why) = maps::linux_name_refusal(&linux_name) {
-                return refused(&[format!("the Linux sign-in name '{linux_name}' cannot be used: {why}")]);
-            }
+        if has("--linux-name")
+            && let Some(why) = maps::linux_name_refusal(&linux_name)
+        {
+            return refused(&[format!("the Linux sign-in name '{linux_name}' cannot be used: {why}")]);
         }
-        let choice = Choices { desktop: &desktop, start_at: &start_at, password_hash: &password_hash, report_rel: &report_rel, acknowledge_data_loss: &ack, erase_everything: &erase, linux_name: &linux_name };
+        let choice =
+            Choices { desktop: &desktop, start_at: &start_at, password_hash: &password_hash, report_rel: &report_rel, acknowledge_data_loss: &ack, erase_everything: &erase, linux_name: &linux_name };
         let mut job = match job_document(&facts, &choice, &Stamp { job_id: &job_id, now_utc: &now, writer_version: env!("CARGO_PKG_VERSION") }) {
             Ok(j) => j,
             Err(refusals) => return refused(&refusals),
@@ -245,7 +255,14 @@ mod on_windows {
                 eprintln!("upgrade-job: cannot write the recovery key file: {e}");
                 return ExitCode::from(1);
             }
-            println!("  BitLocker recovery key: {}", if keys.is_empty() { format!("NOT FOUND ({}); Linux will not be able to bring your files over", why.unwrap_or_default()) } else { "saved on the stick for Linux (deleted after your files are brought over)".to_string() });
+            println!(
+                "  BitLocker recovery key: {}",
+                if keys.is_empty() {
+                    format!("NOT FOUND ({}); Linux will not be able to bring your files over", why.unwrap_or_default())
+                } else {
+                    "saved on the stick for Linux (deleted after your files are brought over)".to_string()
+                }
+            );
         }
         for line in live::summary_lines(j, &facts, &job_path, verify_only) {
             println!("{line}");
@@ -279,7 +296,10 @@ mod on_windows {
         }
         if let Some(ks) = value_of("--kickstart") {
             let label = value_of("--stick-label").unwrap_or_else(|| "UPGV0".to_string());
-            let manifest: Vec<String> = value_of("--manifest").and_then(|m| std::fs::read_to_string(m).ok()).map(|t| t.trim_start_matches('\u{feff}').lines().map(|l| l.trim_end_matches('\r').to_string()).collect()).unwrap_or_default();
+            let manifest: Vec<String> = value_of("--manifest")
+                .and_then(|m| std::fs::read_to_string(m).ok())
+                .map(|t| t.trim_start_matches('\u{feff}').lines().map(|l| l.trim_end_matches('\r').to_string()).collect())
+                .unwrap_or_default();
             match upgrade_kickstart::kickstart_for(&checked, &label, &manifest) {
                 Ok(text) => {
                     if let Err(e) = std::fs::write(&ks, text) {

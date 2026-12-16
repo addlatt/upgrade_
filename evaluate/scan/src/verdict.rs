@@ -3,7 +3,7 @@
 //! RED into anything else here (CLAUDE.md rule #1).
 
 use crate::check::{Check, Scan, Status};
-use crate::ps::{eq_ci, Version};
+use crate::ps::{Version, eq_ci};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
@@ -84,7 +84,11 @@ pub fn verdict(scan: &Scan) -> Verdict {
         return Verdict { level: Level::Red, summary: "Do not convert this machine as it stands. Something here blocks the install outright - resolve it, or use a different machine.", groups };
     }
     if sw_fail {
-        return Verdict { level: Level::Yellow, summary: "The hardware is fine. The real question is whether you can work without the software listed below - that is a decision only you can make.", groups };
+        return Verdict {
+            level: Level::Yellow,
+            summary: "The hardware is fine. The real question is whether you can work without the software listed below - that is a decision only you can make.",
+            groups,
+        };
     }
     if !groups.is_empty() {
         return Verdict { level: Level::Yellow, summary: "Convertible, with specific steps to take first.", groups };

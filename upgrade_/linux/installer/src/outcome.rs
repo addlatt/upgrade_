@@ -12,7 +12,7 @@
 //! here aborts: a check that cannot be satisfied is written down.
 
 use crate::util::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
@@ -77,12 +77,21 @@ fn mkdirs(paths: &[&str]) -> bool {
 
 /// `si_ok <name>`: the stick's manifest names it and the bytes match.
 fn si_ok(stick: &str, name: &str) -> bool {
-    let want = read_to_string(&format!("{stick}/SHA256SUMS")).lines().find(|l| l.ends_with(&format!(" ./upgrade_/settle-in/{name}")) || l.ends_with(&format!("*./upgrade_/settle-in/{name}"))).map(|l| l.chars().take(64).collect::<String>()).unwrap_or_default();
+    let want = read_to_string(&format!("{stick}/SHA256SUMS"))
+        .lines()
+        .find(|l| l.ends_with(&format!(" ./upgrade_/settle-in/{name}")) || l.ends_with(&format!("*./upgrade_/settle-in/{name}")))
+        .map(|l| l.chars().take(64).collect::<String>())
+        .unwrap_or_default();
     !want.is_empty() && want == sha(&format!("{stick}/upgrade_/settle-in/{name}"))
 }
 
 fn grep_num(text: &str, pat: &dyn Fn(&str) -> bool) -> String {
-    text.lines().find(|l| pat(&l.to_lowercase())).and_then(|l| l.strip_prefix("Boot")).filter(|r| r.len() >= 4 && r[..4].bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_lowercase())).map(|r| r[..4].to_string()).unwrap_or_default()
+    text.lines()
+        .find(|l| pat(&l.to_lowercase()))
+        .and_then(|l| l.strip_prefix("Boot"))
+        .filter(|r| r.len() >= 4 && r[..4].bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_lowercase()))
+        .map(|r| r[..4].to_string())
+        .unwrap_or_default()
 }
 
 fn win_num(text: &str) -> String {
@@ -118,16 +127,29 @@ pub fn main_for(env: &Env, job_path: &str) -> i32 {
     let path_chosen = jq(&job, "intent.path");
     // --- the installed system's last settings, before anything below reads them
     let p = crate::post::main_for(env.family, sysroot, &path_chosen, &jq(&job, "intent.start_at"));
-    log.say(&format!("== post: start target {} set={}{}", p.target, p.target_set, p.windows_entries.map(|n| format!("; Windows entry written, grub.cfg made again ({n} line(s) name Windows)")).unwrap_or_default()));
+    log.say(&format!(
+        "== post: start target {} set={}{}",
+        p.target,
+        p.target_set,
+        p.windows_entries.map(|n| format!("; Windows entry written, grub.cfg made again ({n} line(s) name Windows)")).unwrap_or_default()
+    ));
     run("mount", &["-o", "remount,rw", stick]);
     let converted_ok = std::fs::metadata(format!("{stick}/upgrade_/converted")).map(|m| m.len() > 0).unwrap_or(false);
-    log.say(&format!("== stick markers: boot-install={} converted={}", if exists(&format!("{stick}/upgrade_/boot-install")) { "PRESENT" } else { "gone" }, if converted_ok { "written" } else { "MISSING" }));
+    log.say(&format!(
+        "== stick markers: boot-install={} converted={}",
+        if exists(&format!("{stick}/upgrade_/boot-install")) { "PRESENT" } else { "gone" },
+        if converted_ok { "written" } else { "MISSING" }
+    ));
     let _ = std::fs::create_dir_all(&report);
 
     // --- 0. the handoff folder settle-in reads
     let handoff = format!("{sysroot}{HANDOFF_DIR}");
     let wifi_rel = jq(&job, "harvest.wifi.secrets_dir");
-    let wifi_expected = job.pointer("/harvest/wifi/profiles").and_then(Value::as_array).map(|l| l.iter().filter(|p| p.get("secrets_file").is_some_and(|s| !s.is_null() && s.as_str() != Some(""))).count()).unwrap_or(0);
+    let wifi_expected = job
+        .pointer("/harvest/wifi/profiles")
+        .and_then(Value::as_array)
+        .map(|l| l.iter().filter(|p| p.get("secrets_file").is_some_and(|s| !s.is_null() && s.as_str() != Some(""))).count())
+        .unwrap_or(0);
     let (mut wifi_on_stick, mut wifi_moved) = (0usize, 0usize);
     let mut wifi_err = String::new();
     let handoff_ok = std::fs::create_dir_all(&handoff).is_ok() && chmod(&handoff, 0o700) && copy_mode(job_path, &format!("{handoff}/job.json"), 0o600);
@@ -174,7 +196,16 @@ pub fn main_for(env: &Env, job_path: &str) -> i32 {
             && chmod(&format!("{handoff}/artifacts/credentials"), 0o700)
             && copy_mode(&src, &dst, 0o600)
             && sha(&src) == sha(&dst);
-        log.say(&format!("== recovery key file copied into the handoff folder: {}", if copied { "yes" } else if Path::new(&src).is_file() { "FAILED" } else { "not on the stick" }));
+        log.say(&format!(
+            "== recovery key file copied into the handoff folder: {}",
+            if copied {
+                "yes"
+            } else if Path::new(&src).is_file() {
+                "FAILED"
+            } else {
+                "not on the stick"
+            }
+        ));
     }
     relabel(&["-R", HANDOFF_DIR]);
     // settle-in itself, only if every file matches the kit's manifest
@@ -186,8 +217,13 @@ pub fn main_for(env: &Env, job_path: &str) -> i32 {
         settle_in_why = "settle-in is not complete on the stick".into();
     } else if !SI_FILES.iter().all(|f| si_ok(stick, f)) {
         settle_in_why = "settle-in on the stick does not match SHA256SUMS".into();
-    } else if mkdirs(&[&format!("{sysroot}/usr/local/libexec/upgrade_"), &format!("{sysroot}/etc/systemd/system/sysinit.target.wants"), &format!("{sysroot}/etc/xdg/autostart"), &format!("{sysroot}/etc/profile.d"), &format!("{sysroot}/usr/share/polkit-1/actions")])
-        && copy_mode(&format!("{si_src}/settle-in"), &format!("{sysroot}/usr/local/libexec/upgrade_/settle-in"), 0o755)
+    } else if mkdirs(&[
+        &format!("{sysroot}/usr/local/libexec/upgrade_"),
+        &format!("{sysroot}/etc/systemd/system/sysinit.target.wants"),
+        &format!("{sysroot}/etc/xdg/autostart"),
+        &format!("{sysroot}/etc/profile.d"),
+        &format!("{sysroot}/usr/share/polkit-1/actions"),
+    ]) && copy_mode(&format!("{si_src}/settle-in"), &format!("{sysroot}/usr/local/libexec/upgrade_/settle-in"), 0o755)
         && copy_mode(&format!("{si_src}/upgrade_-settle-in.service"), &format!("{sysroot}/etc/systemd/system/upgrade_-settle-in.service"), 0o644)
         && {
             let link = format!("{sysroot}/etc/systemd/system/sysinit.target.wants/upgrade_-settle-in.service");
@@ -200,7 +236,14 @@ pub fn main_for(env: &Env, job_path: &str) -> i32 {
         && copy_mode(&format!("{si_src}/org.upgrade.settle-in.policy"), &format!("{sysroot}/usr/share/polkit-1/actions/org.upgrade.settle-in.policy"), 0o644)
     {
         settle_in = true;
-        relabel(&["-R", "/usr/local/libexec/upgrade_", "/etc/systemd/system/upgrade_-settle-in.service", "/etc/xdg/autostart/upgrade_-settle-in.desktop", "/etc/profile.d/upgrade_-settle-in.sh", "/usr/share/polkit-1/actions/org.upgrade.settle-in.policy"]);
+        relabel(&[
+            "-R",
+            "/usr/local/libexec/upgrade_",
+            "/etc/systemd/system/upgrade_-settle-in.service",
+            "/etc/xdg/autostart/upgrade_-settle-in.desktop",
+            "/etc/profile.d/upgrade_-settle-in.sh",
+            "/usr/share/polkit-1/actions/org.upgrade.settle-in.policy",
+        ]);
     } else {
         settle_in_why = "settle-in could not be copied onto the installed system".into();
     }
@@ -225,7 +268,8 @@ pub fn main_for(env: &Env, job_path: &str) -> i32 {
     let intent_path = jq(&job, "intent.path");
     if settle_in && !erase_job && (intent_path == "keep-windows" || intent_path.is_empty()) {
         let f = "upgrade_-bring-files.desktop";
-        let pulled = Path::new(&format!("{si_src}/{f}")).is_file() && si_ok(stick, f)
+        let pulled = Path::new(&format!("{si_src}/{f}")).is_file()
+            && si_ok(stick, f)
             && std::fs::create_dir_all(format!("{sysroot}/usr/share/applications")).is_ok()
             && copy_mode(&format!("{si_src}/{f}"), &format!("{sysroot}/usr/share/applications/{f}"), 0o644);
         if pulled {
@@ -233,9 +277,13 @@ pub fn main_for(env: &Env, job_path: &str) -> i32 {
         }
         log.say(&format!("== bring-my-files installed={pulled}"));
     }
-    let settle_in_version = if settle_in { run(&format!("{sysroot}/usr/local/libexec/upgrade_/settle-in"), &["--version"]).out.split_whitespace().nth(1).unwrap_or("").to_string() } else { String::new() };
+    let settle_in_version =
+        if settle_in { run(&format!("{sysroot}/usr/local/libexec/upgrade_/settle-in"), &["--version"]).out.split_whitespace().nth(1).unwrap_or("").to_string() } else { String::new() };
     log.say(&format!("== settle-in installed={settle_in} {} {settle_in_why}", if settle_in_version.is_empty() { String::new() } else { format!("version {settle_in_version}") }));
-    log.say(&format!("== handoff folder {HANDOFF_DIR} ok={handoff_ok}; wifi expected={wifi_expected} on_stick={wifi_on_stick} moved={wifi_moved} removed_from_stick={wifi_removed} {}", if wifi_err.is_empty() { String::new() } else { format!("error: {wifi_err}") }));
+    log.say(&format!(
+        "== handoff folder {HANDOFF_DIR} ok={handoff_ok}; wifi expected={wifi_expected} on_stick={wifi_on_stick} moved={wifi_moved} removed_from_stick={wifi_removed} {}",
+        if wifi_err.is_empty() { String::new() } else { format!("error: {wifi_err}") }
+    ));
     // erase-and-install (R27): the credentials directory goes now
     let erase = !jq(&job, "erase_consent.statement").is_empty();
     let mut scrubbed = false;
@@ -264,7 +312,11 @@ pub fn main_for(env: &Env, job_path: &str) -> i32 {
         if !espdev.is_empty() && path_chosen == "keep-windows" {
             let disk = run("lsblk", &["-no", "PKNAME", &espdev]).out.lines().next().unwrap_or("").trim().to_string();
             let pr = run("lsblk", &["-no", "PARTN", &espdev]);
-            let pnum = if pr.ok() { pr.out.trim().to_string() } else { read_to_string(&format!("/sys/class/block/{}/partition", Path::new(&espdev).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())).trim().to_string() };
+            let pnum = if pr.ok() {
+                pr.out.trim().to_string()
+            } else {
+                read_to_string(&format!("/sys/class/block/{}/partition", Path::new(&espdev).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())).trim().to_string()
+            };
             if run("efibootmgr", &["-c", "-d", &format!("/dev/{disk}"), "-p", &pnum, "-L", "Windows Boot Manager", "-l", "\\EFI\\Microsoft\\Boot\\bootmgfw.efi"]).ok() {
                 win_present = true;
                 win_recreated = true;
@@ -373,7 +425,11 @@ pub fn main_for(env: &Env, job_path: &str) -> i32 {
     let clk_rtc = read_to_string("/sys/class/rtc/rtc0/since_epoch").trim().to_string();
     let clk_ntp = run("timedatectl", &["show", "-p", "NTPSynchronized", "--value"]).out.trim().to_string();
     let clk_detail: String = run("chronyc", &["-n", "tracking"]).out.lines().filter(|x| x.starts_with("Reference ID") || x.starts_with("Leap status")).map(|x| format!("{x};")).collect();
-    log.say(&format!("== clock at the end of the install: installer={clk_sys} rtc={} ntp_synchronized={} {clk_detail}", if clk_rtc.is_empty() { "unreadable" } else { &clk_rtc }, if clk_ntp.is_empty() { "unknown" } else { &clk_ntp }));
+    log.say(&format!(
+        "== clock at the end of the install: installer={clk_sys} rtc={} ntp_synchronized={} {clk_detail}",
+        if clk_rtc.is_empty() { "unreadable" } else { &clk_rtc },
+        if clk_ntp.is_empty() { "unknown" } else { &clk_ntp }
+    ));
 
     // --- outcome.json, as the script's Python built it
     let v: Value = std::fs::read_to_string(format!("{report}/verify.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
@@ -462,7 +518,8 @@ pub fn main_for(env: &Env, job_path: &str) -> i32 {
         "ntp_synchronized": if clk_ntp == "yes" { json!(true) } else if clk_ntp == "no" { json!(false) } else { Value::Null },
         "detail": if clk_detail.trim().is_empty() { Value::Null } else { json!(clk_detail.trim()) }});
     if keep && snap.get("result").and_then(Value::as_str) == Some("pass") {
-        o["cutover"]["esp_snapshot"] = json!({"path": "upgrade_/esp-snapshot", "files": snap.get("files").and_then(Value::as_i64).filter(|n| *n != 0).unwrap_or(1), "boot_entries": "upgrade_/esp-snapshot/boot-entries.txt"});
+        o["cutover"]["esp_snapshot"] =
+            json!({"path": "upgrade_/esp-snapshot", "files": snap.get("files").and_then(Value::as_i64).filter(|n| *n != 0).unwrap_or(1), "boot_entries": "upgrade_/esp-snapshot/boot-entries.txt"});
     }
     let out_path = format!("{stick}/upgrade_/outcome.json");
     let _ = std::fs::write(&out_path, serde_json::to_string_pretty(&o).unwrap_or_default());

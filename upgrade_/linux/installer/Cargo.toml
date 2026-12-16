@@ -26,3 +26,8 @@ upgrade-autoinstall = { path = "../../autoinstall" }
 [profile.release]
 strip = true
 codegen-units = 1
+
+# the same as the workspace's (the root Cargo.toml says why)
+[lints.clippy]
+too_many_arguments = "allow"
+type_complexity = "allow"

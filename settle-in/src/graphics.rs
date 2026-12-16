@@ -8,7 +8,7 @@
 //!
 //! Two halves (rule #5): [`cards`] reads, [`judge`] decides.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// `(device id, bound driver or empty)` for every display-class PCI device
 /// of vendor 10de under `root`'s `/sys/bus/pci/devices`. Class 03 is
@@ -109,7 +109,14 @@ mod tests {
         // a driver already there, either one, and no card at all: one read, no wait
         for first in [vec![c("1c03", "nouveau")], vec![c("1c03", "nvidia")], vec![]] {
             let mut n = 0;
-            settled(46, || { n += 1; first.clone() }, || panic!("waited"));
+            settled(
+                46,
+                || {
+                    n += 1;
+                    first.clone()
+                },
+                || panic!("waited"),
+            );
             assert_eq!(n, 1);
         }
         // a driver that never comes: the wait ends, and the cautious word stands

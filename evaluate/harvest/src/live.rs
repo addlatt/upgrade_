@@ -12,18 +12,18 @@
 
 use crate::folders::folder_stats;
 use crate::stick::n2;
-use serde_json::{json, Value};
-use upgrade_scan::collect::wmi::{Wmi, CIMV2};
-use windows::core::{PCWSTR, PWSTR};
+use serde_json::{Value, json};
+use upgrade_scan::collect::wmi::{CIMV2, Wmi};
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::Security::Authentication::Identity::{GetUserNameExW, NameSamCompatible};
 use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
-use windows::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};
+use windows::Win32::Security::{GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser};
 use windows::Win32::System::Com::CoTaskMemFree;
-use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentProcessId, OpenProcessToken};
-use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Videos, SHGetKnownFolderPath, KNOWN_FOLDER_FLAG};
+use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Videos, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath};
+use windows::core::{PCWSTR, PWSTR};
 
 const MAX_FILES: i64 = 250000;
 const GB: f64 = 1073741824.0;
@@ -139,11 +139,7 @@ fn process_name() -> String {
     let mut size: u32 = 0;
     let _ = unsafe { GetUserNameExW(NameSamCompatible, None, &mut size) };
     let mut buf: Vec<u16> = vec![0; size as usize + 1];
-    if unsafe { GetUserNameExW(NameSamCompatible, Some(PWSTR(buf.as_mut_ptr())), &mut size) } {
-        String::from_utf16_lossy(&buf[..size as usize])
-    } else {
-        String::new()
-    }
+    if unsafe { GetUserNameExW(NameSamCompatible, Some(PWSTR(buf.as_mut_ptr())), &mut size) } { String::from_utf16_lossy(&buf[..size as usize]) } else { String::new() }
 }
 
 /// A CIM date (`20261007123012.123456-240`) as `.ToUniversalTime().ToString('o')`.
@@ -154,7 +150,8 @@ fn cim_to_utc_o(v: &Value) -> Value {
     }
     let n = |a: usize, b: usize| t[a..b].parse::<i64>().unwrap_or(0);
     let offset: i64 = t[21..25].parse().unwrap_or(0);
-    let secs = upgrade_scan::ps::Stamp { year: n(0, 4) as i32, month: n(4, 6) as u32, day: n(6, 8) as u32, hour: n(8, 10) as u32, minute: n(10, 12) as u32, second: n(12, 14) as u32 }.seconds() - offset * 60;
+    let secs =
+        upgrade_scan::ps::Stamp { year: n(0, 4) as i32, month: n(4, 6) as u32, day: n(6, 8) as u32, hour: n(8, 10) as u32, minute: n(10, 12) as u32, second: n(12, 14) as u32 }.seconds() - offset * 60;
     let fraction = &t[15..21];
     json!(format!("{}.{fraction}0Z", upgrade_scan::collect::utc_from_seconds(secs).iso()))
 }

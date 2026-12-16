@@ -2,9 +2,9 @@
 //! shrink number untrustworthy, what the typed data-loss statement lifts,
 //! which drives an erase names, and whether the stick's release can start.
 
-use crate::val::{at, eq_ci, int, items, one_of, s, truthy};
 use crate::RISK_STATEMENT;
-use serde_json::{json, Value};
+use crate::val::{at, eq_ci, int, items, one_of, s, truthy};
+use serde_json::{Value, json};
 use upgrade_scan::ps::matches;
 
 /// Get-JobPath (architecture.md, "The conversion path is not a coin flip"):
@@ -37,7 +37,10 @@ pub fn other_linux(partitions: &Value, folders: &Value, error: &str) -> Option<S
     if found.is_empty() {
         return None;
     }
-    Some(format!("a Linux is already on this computer's Windows disk ({}); a second one beside it would leave it unknown which system starts, so Linux cannot be put beside Windows here - {TAIL}", found.join("; ")))
+    Some(format!(
+        "a Linux is already on this computer's Windows disk ({}); a second one beside it would leave it unknown which system starts, so Linux cannot be put beside Windows here - {TAIL}",
+        found.join("; ")
+    ))
 }
 
 /// A moment as Windows gave it: the words to print, and where it falls in

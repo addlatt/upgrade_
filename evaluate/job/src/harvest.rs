@@ -4,10 +4,9 @@
 //! fit the stick is no longer measured or refused on (decided 2026-11-26,
 //! the owner): nothing has staged files to the stick since 2026-10-17.
 
-use crate::val::{at, eq_ci, int, items, list, one_of, s, truthy};
 use crate::KNOWN_HARVEST_VERSIONS;
-use serde_json::{json, Value};
-
+use crate::val::{at, eq_ci, int, items, list, one_of, s, truthy};
+use serde_json::{Value, json};
 
 /// Get-JobHarvestRefusals. `h` is the harvester's folder map (nothing when
 /// it could not be made, and then `harvest_error` says why).
@@ -17,7 +16,10 @@ pub fn refusals(h: &Value, harvest_error: &str) -> Vec<String> {
     }
     let version = s(at(h, "HarvestVersion"));
     if !one_of(&version, &KNOWN_HARVEST_VERSIONS) {
-        return vec![format!("the folder map comes from harvester '{version}', which this job writer does not read (it reads {}) - the kit is mixed; nothing was changed", KNOWN_HARVEST_VERSIONS.join(", "))];
+        return vec![format!(
+            "the folder map comes from harvester '{version}', which this job writer does not read (it reads {}) - the kit is mixed; nothing was changed",
+            KNOWN_HARVEST_VERSIONS.join(", ")
+        )];
     }
     let mut r = Vec::new();
     let o = at(h, "Owner");
@@ -36,13 +38,20 @@ pub fn refusals(h: &Value, harvest_error: &str) -> Vec<String> {
         }
         if int(at(f, "Unreadable")) > 0 {
             let first = list(at(f, "UnreadableFirst")).first().map(|x| s(x)).unwrap_or_default();
-            r.push(format!("Windows would not let the harvest read {} folder(s) inside {folder} (first: {first}) - its size would be too low and those files would not be copied (RISKS R6)", s(at(f, "Unreadable"))));
+            r.push(format!(
+                "Windows would not let the harvest read {} folder(s) inside {folder} (first: {first}) - its size would be too low and those files would not be copied (RISKS R6)",
+                s(at(f, "Unreadable"))
+            ));
         }
     }
     let c = at(h, "CloudFiles");
     let result = s(at(c, "Result"));
     if eq_ci(&result, "refused") || int(at(c, "Failed")) > 0 {
-        r.push(format!("{} of {} OneDrive online-only file(s) could not be downloaded; copied from Linux they would arrive EMPTY (RISKS R8). Check that OneDrive is running and signed in, then run it again", s(at(c, "Failed")), s(at(c, "PlaceholdersFound"))));
+        r.push(format!(
+            "{} of {} OneDrive online-only file(s) could not be downloaded; copied from Linux they would arrive EMPTY (RISKS R8). Check that OneDrive is running and signed in, then run it again",
+            s(at(c, "Failed")),
+            s(at(c, "PlaceholdersFound"))
+        ));
     } else if eq_ci(&result, "materialized") {
         // online-only files left alone are not a refusal (decided 2026-09-26):
         // the job records them and settle-in reconnects OneDrive. Files that

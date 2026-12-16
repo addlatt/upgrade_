@@ -101,7 +101,11 @@ fn first_difference(a: &Value, b: &Value, path: &str) -> Option<String> {
             None
         }
         _ => {
-            if same(a, b) { None } else { Some(format!("{path}: got {} want {}", short(a), short(b))) }
+            if same(a, b) {
+                None
+            } else {
+                Some(format!("{path}: got {} want {}", short(a), short(b)))
+            }
         }
     }
 }

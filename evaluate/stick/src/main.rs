@@ -19,7 +19,9 @@ fn usage() -> ExitCode {
     eprintln!("upgrade-stick {} (Rust; follows Write-UpgradeStick.ps1 {})", upgrade_stick::VERSION, upgrade_stick::FOLLOWS_WRITER);
     eprintln!("usage: upgrade-stick list");
     eprintln!("       upgrade-stick plan  --target <unique id> (--expected-bytes N | --expected-gb X) [--results-csv <file>]");
-    eprintln!("       upgrade-stick write --target <unique id> (--expected-bytes N | --expected-gb X) --source <dir> [--label UPGV0] [--boot-size-gb 4] [--confirmed-label <word>] [--results-csv <file>]");
+    eprintln!(
+        "       upgrade-stick write --target <unique id> (--expected-bytes N | --expected-gb X) --source <dir> [--label UPGV0] [--boot-size-gb 4] [--confirmed-label <word>] [--results-csv <file>]"
+    );
     eprintln!("       upgrade-stick copy  --drive <X:> [--kit <dir>] [--save-to <dir>]");
     ExitCode::from(2)
 }

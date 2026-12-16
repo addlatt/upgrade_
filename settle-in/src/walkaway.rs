@@ -19,7 +19,7 @@
 //! window's "Restart now" (decided 2026-11-02, the owner: no countdown after
 //! the last click); the gate on the stick still refuses before it erases.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::process::Command;
 
 pub const CATALOG_11: &str = "https://go.microsoft.com/fwlink/?linkid=2156292";
@@ -29,11 +29,7 @@ const PATH_ENV: &str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:
 
 fn run(prog: &str, args: &[&str]) -> Result<String, String> {
     let o = Command::new(prog).args(args).env("PATH", PATH_ENV).env("LC_ALL", "C").output().map_err(|e| format!("{} could not start ({})", prog, e))?;
-    if o.status.success() {
-        Ok(String::from_utf8_lossy(&o.stdout).to_string())
-    } else {
-        Err(format!("{} failed: {}", prog, String::from_utf8_lossy(&o.stderr).trim()))
-    }
+    if o.status.success() { Ok(String::from_utf8_lossy(&o.stdout).to_string()) } else { Err(format!("{} failed: {}", prog, String::from_utf8_lossy(&o.stderr).trim())) }
 }
 
 /// Which program downloads: curl where there is one (Fedora), else wget
@@ -132,9 +128,8 @@ pub fn download(entry: &Value, dir: &str) -> Result<String, String> {
     let url = entry["url"].as_str().unwrap_or("");
     // the download in the background; its progress is the file's size, said every 2 s
     let tool = fetcher();
-    let mut child = Command::new(tool)
-        .args(fetch_args(tool, false, &part, url))
-        .env("PATH", PATH_ENV).stderr(std::process::Stdio::piped()).spawn().map_err(|e| format!("{} could not start ({})", tool, e))?;
+    let mut child =
+        Command::new(tool).args(fetch_args(tool, false, &part, url)).env("PATH", PATH_ENV).stderr(std::process::Stdio::piped()).spawn().map_err(|e| format!("{} could not start ({})", tool, e))?;
     let status = loop {
         match child.try_wait() {
             Ok(Some(st)) => break st,
@@ -172,10 +167,10 @@ pub fn edition_index(info: &str, edition: &str) -> Option<u32> {
     for l in info.lines() {
         if let Some(v) = l.strip_prefix("Index:") {
             idx = v.trim().parse().ok();
-        } else if let Some(v) = l.strip_prefix("Edition ID:") {
-            if v.trim() == edition {
-                return idx;
-            }
+        } else if let Some(v) = l.strip_prefix("Edition ID:")
+            && v.trim() == edition
+        {
+            return idx;
         }
     }
     None
@@ -237,7 +232,7 @@ pub fn free_bytes(dir: &str) -> u64 {
     if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
         return 0;
     }
-    st.f_bavail as u64 * st.f_frsize as u64
+    st.f_bavail * st.f_frsize
 }
 
 /// The same rule the gate applies (settle-in/gate, logic::account_ok). Pure.
@@ -313,7 +308,14 @@ pub fn wifi_profile(keyfile: &str) -> Option<(Value, Option<String>)> {
     let key = psk.map(|pw| format!("<sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>{}</keyMaterial></sharedKey>", xml_esc(&pw))).unwrap_or_default();
     let xml = format!(
         "<?xml version=\"1.0\"?>\r\n<WLANProfile xmlns=\"http://www.microsoft.com/networking/WLAN/profile/v1\"><name>{n}</name><SSIDConfig><SSID><hex>{hex}</hex><name>{n}</name></SSID><nonBroadcast>{hidden}</nonBroadcast></SSIDConfig><connectionType>ESS</connectionType><connectionMode>{mode}</connectionMode><MSM><security><authEncryption><authentication>{auth}</authentication><encryption>{enc}</encryption><useOneX>false</useOneX></authEncryption>{key}</security></MSM></WLANProfile>\r\n",
-        n = xml_esc(&ssid), hex = hex, hidden = hidden, mode = if auto { "auto" } else { "manual" }, auth = auth, enc = enc, key = key);
+        n = xml_esc(&ssid),
+        hex = hex,
+        hidden = hidden,
+        mode = if auto { "auto" } else { "manual" },
+        auth = auth,
+        enc = enc,
+        key = key
+    );
     Some((info(true, if auto { "connects by itself" } else { "set up; connect from the network menu" }), Some(xml)))
 }
 
@@ -360,21 +362,39 @@ pub fn carry_wifi(root: &str, tree: &str) -> Result<Vec<Value>, String> {
 // PUBLIC keys, and password sign-in off on the Windows side.
 
 /// IANA zone -> Windows' name for it (the pairs evaluate maps the other way).
-const ZONES: &[(&str, &str)] = &[("America/New_York", "Eastern Standard Time"), ("America/Chicago", "Central Standard Time"), ("America/Denver", "Mountain Standard Time"), ("America/Los_Angeles", "Pacific Standard Time"), ("America/Anchorage", "Alaskan Standard Time"), ("Pacific/Honolulu", "Hawaiian Standard Time"), ("America/Phoenix", "US Mountain Standard Time"), ("America/Halifax", "Atlantic Standard Time"), ("Europe/London", "GMT Standard Time"), ("Europe/Berlin", "W. Europe Standard Time"), ("Europe/Paris", "Romance Standard Time"), ("Europe/Budapest", "Central Europe Standard Time"), ("Europe/Warsaw", "Central European Standard Time"), ("Europe/Athens", "GTB Standard Time"), ("Australia/Sydney", "AUS Eastern Standard Time"), ("Asia/Tokyo", "Tokyo Standard Time"), ("Asia/Kolkata", "India Standard Time"), ("Asia/Shanghai", "China Standard Time")];
+const ZONES: &[(&str, &str)] = &[
+    ("America/New_York", "Eastern Standard Time"),
+    ("America/Chicago", "Central Standard Time"),
+    ("America/Denver", "Mountain Standard Time"),
+    ("America/Los_Angeles", "Pacific Standard Time"),
+    ("America/Anchorage", "Alaskan Standard Time"),
+    ("Pacific/Honolulu", "Hawaiian Standard Time"),
+    ("America/Phoenix", "US Mountain Standard Time"),
+    ("America/Halifax", "Atlantic Standard Time"),
+    ("Europe/London", "GMT Standard Time"),
+    ("Europe/Berlin", "W. Europe Standard Time"),
+    ("Europe/Paris", "Romance Standard Time"),
+    ("Europe/Budapest", "Central Europe Standard Time"),
+    ("Europe/Warsaw", "Central European Standard Time"),
+    ("Europe/Athens", "GTB Standard Time"),
+    ("Australia/Sydney", "AUS Eastern Standard Time"),
+    ("Asia/Tokyo", "Tokyo Standard Time"),
+    ("Asia/Kolkata", "India Standard Time"),
+    ("Asia/Shanghai", "China Standard Time"),
+];
 
 /// What the gate needs to know about the clock. `forward`: the job that
 /// brought this computer to Linux, if it is still here: its Windows zone
 /// name is exact when the zone has not changed since. Pure but for reads.
 pub fn clock(root: &str, forward: Option<&Value>) -> Value {
     let r = root.trim_end_matches('/');
-    let iana = std::fs::read_link(format!("{}/etc/localtime", r)).ok()
-        .and_then(|p| p.to_string_lossy().split("zoneinfo/").nth(1).map(str::to_string)).unwrap_or_default();
+    let iana = std::fs::read_link(format!("{}/etc/localtime", r)).ok().and_then(|p| p.to_string_lossy().split("zoneinfo/").nth(1).map(str::to_string)).unwrap_or_default();
     let rtc = match std::fs::read_to_string(format!("{}/etc/adjtime", r)) {
         Ok(t) if t.lines().nth(2).map(str::trim) == Some("LOCAL") => "local",
         _ => "utc", // no adjtime, or UTC: Linux's default
     };
-    let from_job = forward.and_then(|j| j.pointer("/harvest/clock")).filter(|c| c["iana"].as_str() == Some(iana.as_str()) && !iana.is_empty())
-        .and_then(|c| c["windows_zone"].as_str()).map(str::to_string);
+    let from_job =
+        forward.and_then(|j| j.pointer("/harvest/clock")).filter(|c| c["iana"].as_str() == Some(iana.as_str()) && !iana.is_empty()).and_then(|c| c["windows_zone"].as_str()).map(str::to_string);
     let zone = from_job.clone().or_else(|| ZONES.iter().find(|(i, _)| *i == iana).map(|(_, w)| w.to_string()));
     // the zone's offset from UTC right now, by the system's own zone rules: the gate adds it to the
     // hardware clock's UTC to write the wall time Windows expects there
@@ -389,10 +409,10 @@ pub fn person(root: &str) -> Option<String> {
     let passwd = std::fs::read_to_string(format!("{}/etc/passwd", root.trim_end_matches('/'))).unwrap_or_default();
     let rows: Vec<Vec<&str>> = passwd.lines().map(|l| l.split(':').collect::<Vec<_>>()).filter(|f| f.len() >= 7).collect();
     for var in ["PKEXEC_UID", "SUDO_UID"] {
-        if let Ok(uid) = std::env::var(var) {
-            if let Some(f) = rows.iter().find(|f| f[2] == uid && uid != "0") {
-                return Some(f[0].to_string());
-            }
+        if let Ok(uid) = std::env::var(var)
+            && let Some(f) = rows.iter().find(|f| f[2] == uid && uid != "0")
+        {
+            return Some(f[0].to_string());
         }
     }
     let people: Vec<&Vec<&str>> = rows.iter().filter(|f| f[2].parse::<u32>().map(|u| (1000..60000).contains(&u)).unwrap_or(false)).collect();
@@ -404,7 +424,8 @@ fn plain_key(line: &str) -> bool {
     let kind = f.next().unwrap_or("");
     let body = f.next().unwrap_or("");
     ["ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com"].contains(&kind)
-        && body.len() >= 16 && body.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/' || b == b'=')
+        && body.len() >= 16
+        && body.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/' || b == b'=')
 }
 
 /// Linux's remote access, for the stick: the keys file, written only when
@@ -418,7 +439,8 @@ fn plain_key(line: &str) -> bool {
 pub fn carry_ssh(root: &str, user: &str, tree: &str) -> Result<Value, String> {
     let r = root.trim_end_matches('/');
     let on = ["multi-user.target.wants/sshd.service", "multi-user.target.wants/ssh.service", "sockets.target.wants/sshd.socket", "sockets.target.wants/ssh.socket"]
-        .iter().any(|u| std::fs::symlink_metadata(format!("{}/etc/systemd/system/{}", r, u)).is_ok());
+        .iter()
+        .any(|u| std::fs::symlink_metadata(format!("{}/etc/systemd/system/{}", r, u)).is_ok());
     if !on {
         return Ok(json!({ "result": "off", "why": "Linux's SSH server is not set to start by itself" }));
     }
@@ -482,10 +504,12 @@ pub fn disks_under(root: &str, devnum: &str) -> Vec<String> {
 pub fn drives(root: &str, disks: &Value) -> Result<Vec<Value>, String> {
     let r = root.trim_end_matches('/');
     let mi = read(&format!("{}/proc/self/mountinfo", r)).unwrap_or_default();
-    let devnum_of = |mp: &str| mi.lines().find_map(|l| {
-        let f: Vec<&str> = l.split(' ').collect();
-        (f.get(4) == Some(&mp)).then(|| f.get(2).map(|s| s.to_string())).flatten()
-    });
+    let devnum_of = |mp: &str| {
+        mi.lines().find_map(|l| {
+            let f: Vec<&str> = l.split(' ').collect();
+            (f.get(4) == Some(&mp)).then(|| f.get(2).map(|s| s.to_string())).flatten()
+        })
+    };
     let root_dev = devnum_of("/").ok_or("what holds / could not be found")?;
     let sys = disks_under(r, &root_dev);
     let home = devnum_of("/home").map(|d| disks_under(r, &d)).unwrap_or_default();
@@ -539,19 +563,21 @@ pub fn job(job_id: &str, now: &str, typed: &str, windows: &str, edition: &str, e
 /// that entry started the stick and our own partition entry was passed over.
 /// Otherwise our own entry (the rig, whose firmware has no generic USB entry).
 pub fn pick_boot_next(listing: &str, ours: &str, usb_disks: usize) -> (String, &'static str) {
-    let order: Vec<String> = listing.lines().find_map(|l| l.strip_prefix("BootOrder:"))
-        .map(|o| o.trim().split(',').map(|x| x.trim().to_ascii_uppercase()).collect()).unwrap_or_default();
-    let mut generic: Vec<String> = listing.lines().filter_map(|l| {
-        let rest = l.strip_prefix("Boot")?;
-        let num = rest.get(0..4)?.to_ascii_uppercase();
-        if !num.chars().all(|c| c.is_ascii_hexdigit()) || num == ours.to_ascii_uppercase() {
-            return None;
-        }
-        let body = rest.get(4..)?.trim_start_matches('*').trim();
-        let (label, path) = body.split_once('\t').unwrap_or((body, ""));
-        let path = path.trim();
-        (label.to_ascii_lowercase().contains("usb") && !path.starts_with("HD(") && !path.contains("File(")).then_some(num)
-    }).collect();
+    let order: Vec<String> = listing.lines().find_map(|l| l.strip_prefix("BootOrder:")).map(|o| o.trim().split(',').map(|x| x.trim().to_ascii_uppercase()).collect()).unwrap_or_default();
+    let mut generic: Vec<String> = listing
+        .lines()
+        .filter_map(|l| {
+            let rest = l.strip_prefix("Boot")?;
+            let num = rest.get(0..4)?.to_ascii_uppercase();
+            if !num.chars().all(|c| c.is_ascii_hexdigit()) || num == ours.to_ascii_uppercase() {
+                return None;
+            }
+            let body = rest.get(4..)?.trim_start_matches('*').trim();
+            let (label, path) = body.split_once('\t').unwrap_or((body, ""));
+            let path = path.trim();
+            (label.to_ascii_lowercase().contains("usb") && !path.starts_with("HD(") && !path.contains("File(")).then_some(num)
+        })
+        .collect();
     generic.sort_by_key(|n| order.iter().position(|o| o == n).unwrap_or(usize::MAX));
     match generic.first() {
         Some(g) if usb_disks == 1 => (g.clone(), "the firmware's own USB entry"),
@@ -573,8 +599,7 @@ pub fn boot_once_as(stick_disk: &str, usb_disks: usize, label: &str) -> Result<V
     }
     let dev = format!("/dev/{}", stick_disk);
     let out = run("efibootmgr", &["-C", "-d", &dev, "-p", "1", "-L", label, "-l", "\\EFI\\BOOT\\BOOTX64.EFI"])?;
-    let ours = out.lines().filter_map(|l| l.strip_prefix("Boot")).filter(|l| l.contains(label))
-        .filter_map(|l| l.get(0..4)).last().ok_or("the new firmware entry could not be found")?.to_string();
+    let ours = out.lines().filter_map(|l| l.strip_prefix("Boot")).filter(|l| l.contains(label)).filter_map(|l| l.get(0..4)).next_back().ok_or("the new firmware entry could not be found")?.to_string();
     let (num, why) = pick_boot_next(&run("efibootmgr", &[])?, &ours, usb_disks);
     run("efibootmgr", &["-n", &num])?;
     Ok(json!({ "entry": format!("Boot{}", ours), "boot_next": num, "chosen": why, "usb_disks": usb_disks }))
@@ -593,16 +618,15 @@ pub fn undo() -> Result<Value, String> {
 /// generic USB entry boot_once may have chosen), and delete those entries.
 pub fn undo_as(label: &str) -> Result<Value, String> {
     let out = run("efibootmgr", &[])?;
-    let ours: Vec<String> = out.lines().filter_map(|l| l.strip_prefix("Boot")).filter(|l| l.contains(label))
-        .filter_map(|l| l.get(0..4)).map(str::to_string).collect();
+    let ours: Vec<String> = out.lines().filter_map(|l| l.strip_prefix("Boot")).filter(|l| l.contains(label)).filter_map(|l| l.get(0..4)).map(str::to_string).collect();
     let next = out.lines().find_map(|l| l.strip_prefix("BootNext:")).map(|v| v.trim().to_string());
     // BootNext is ours to clear when it points at our entry, or at the
     // firmware's generic USB entry that boot_once may have chosen instead
     let generic = pick_boot_next(&out, "----", 1);
-    if let Some(n) = &next {
-        if ours.contains(n) || (generic.1 == "the firmware's own USB entry" && generic.0 == n.to_ascii_uppercase()) {
-            run("efibootmgr", &["-N"])?;
-        }
+    if let Some(n) = &next
+        && (ours.contains(n) || (generic.1 == "the firmware's own USB entry" && generic.0 == n.to_ascii_uppercase()))
+    {
+        run("efibootmgr", &["-N"])?;
     }
     for n in &ours {
         run("efibootmgr", &["-b", n, "-B"])?;
@@ -632,8 +656,17 @@ fn wipe_stick_wifi() -> Value {
 pub fn words(plan: &Value) -> Value {
     let drives = plan["drives"].as_array().cloned().unwrap_or_default();
     let gb = |d: &Value| d["size_bytes"].as_u64().unwrap_or(0) as f64 / 1e9;
-    let mut named: Vec<String> = drives.iter().map(|d| format!("{} ({:.0} GB, {})", d["model"].as_str().unwrap_or("?"),
-        gb(d), if d["role"] == "system" { "Linux is on it: Windows goes here" } else { "your files in Linux are on it: it is left empty" })).collect();
+    let mut named: Vec<String> = drives
+        .iter()
+        .map(|d| {
+            format!(
+                "{} ({:.0} GB, {})",
+                d["model"].as_str().unwrap_or("?"),
+                gb(d),
+                if d["role"] == "system" { "Linux is on it: Windows goes here" } else { "your files in Linux are on it: it is left empty" }
+            )
+        })
+        .collect();
     if let Some(r) = plan["drives"]["refused"].as_str() {
         named = vec![format!("None: {}.", r)];
     }
@@ -697,11 +730,18 @@ mod tests {
     #[test]
     fn the_download_keeps_its_rules_with_either_program() {
         let c = super::fetch_args("curl", true, "/t/c.cab", "https://x/y");
-        assert!(c.windows(2).any(|w| w == ["--proto", "=https"]) && c.windows(2).any(|w| w == ["--proto-redir", "=https"]) && c.ends_with(&["-o".to_string(), "/t/c.cab".to_string(), "https://x/y".to_string()]));
+        assert!(
+            c.windows(2).any(|w| w == ["--proto", "=https"])
+                && c.windows(2).any(|w| w == ["--proto-redir", "=https"])
+                && c.ends_with(&["-o".to_string(), "/t/c.cab".to_string(), "https://x/y".to_string()])
+        );
         let w = super::fetch_args("wget", true, "/t/c.cab", "https://x/y");
         assert!(w.contains(&"--https-only".to_string()) && w.ends_with(&["-O".to_string(), "/t/c.cab".to_string(), "https://x/y".to_string()]), "the catalog comes over HTTPS only with wget too");
         let big = super::fetch_args("wget", false, "/t/w.part", "http://x/w.esd");
-        assert!(big.contains(&"--continue".to_string()) && big.contains(&"--tries=5".to_string()) && !big.contains(&"--https-only".to_string()), "the big file resumes; its checksum is what is trusted");
+        assert!(
+            big.contains(&"--continue".to_string()) && big.contains(&"--tries=5".to_string()) && !big.contains(&"--https-only".to_string()),
+            "the big file resumes; its checksum is what is trusted"
+        );
         assert!(super::fetch_args("curl", false, "/t/w.part", "u").windows(2).any(|w| w == ["-C", "-"]));
     }
 
@@ -947,5 +987,4 @@ mod tests {
         assert_eq!(person(r).as_deref(), Some("a"));
         assert!(FIRST_LOGON_CMD.contains("upgrade-gate.exe\" first-logon %1"));
     }
-
 }

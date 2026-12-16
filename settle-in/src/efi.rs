@@ -100,9 +100,10 @@ pub fn boot_entries(root: &str) -> Vec<(u16, LoadOption)> {
             }
             let Ok(num) = u16::from_str_radix(hex, 16) else { continue };
             if let Some(d) = read_var(root, &format!("Boot{}", hex))
-                && let Some(lo) = parse_load_option(&d) {
-                    v.push((num, lo));
-                }
+                && let Some(lo) = parse_load_option(&d)
+            {
+                v.push((num, lo));
+            }
         }
     }
     v.sort_by_key(|x| x.0);
@@ -166,7 +167,9 @@ fn on_efivarfs(f: &std::fs::File) -> bool {
     let mut st: libc::statfs = unsafe { std::mem::zeroed() };
     // f_type is a different integer type on glibc and musl; the cast is needed on one of them
     #[allow(clippy::unnecessary_cast)]
-    unsafe { libc::fstatfs(f.as_raw_fd(), &mut st) == 0 && st.f_type as i64 == EFIVARFS_MAGIC }
+    unsafe {
+        libc::fstatfs(f.as_raw_fd(), &mut st) == 0 && st.f_type as i64 == EFIVARFS_MAGIC
+    }
 }
 
 pub fn delete_var(root: &str, name: &str) -> Result<(), String> {

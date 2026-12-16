@@ -28,13 +28,12 @@
 //!
 //! The live half (unlock, mount, the person's home, free space) is in `live`.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 /// The folders the harvest maps, and the XDG name each lands in.
-pub const FOLDERS: [(&str, &str); 6] =
-    [("Desktop", "DESKTOP"), ("Documents", "DOCUMENTS"), ("Pictures", "PICTURES"), ("Music", "MUSIC"), ("Videos", "VIDEOS"), ("Downloads", "DOWNLOAD")];
+pub const FOLDERS: [(&str, &str); 6] = [("Desktop", "DESKTOP"), ("Documents", "DOCUMENTS"), ("Pictures", "PICTURES"), ("Music", "MUSIC"), ("Videos", "VIDEOS"), ("Downloads", "DOWNLOAD")];
 
 /// Room left on the home drive after the copy.
 pub const MARGIN: u64 = 2 << 30;
@@ -90,7 +89,15 @@ impl Seen {
     /// What ntfs-3g shows (it unpacks compressed files itself).
     pub fn of(md: &std::fs::Metadata, n: Ntfs) -> Seen {
         let ft = md.file_type();
-        let kind = if ft.is_symlink() { Kind::Link } else if ft.is_dir() { Kind::Dir } else if ft.is_file() { Kind::File } else { Kind::Other };
+        let kind = if ft.is_symlink() {
+            Kind::Link
+        } else if ft.is_dir() {
+            Kind::Dir
+        } else if ft.is_file() {
+            Kind::File
+        } else {
+            Kind::Other
+        };
         Seen { kind, len: md.len(), on_disk: Some(md.blocks().saturating_mul(512)), ntfs: n, packed: false }
     }
 
@@ -98,7 +105,13 @@ impl Seen {
     /// as ntfs-3g shows them.
     pub fn of_raw(e: &crate::ntfsread::Entry) -> Seen {
         let link = e.reparse_tag.is_some_and(|t| t == TAG_MOUNT_POINT || t == TAG_SYMLINK);
-        let kind = if link { Kind::Link } else if e.dir { Kind::Dir } else { Kind::File };
+        let kind = if link {
+            Kind::Link
+        } else if e.dir {
+            Kind::Dir
+        } else {
+            Kind::File
+        };
         Seen { kind, len: e.len, on_disk: e.on_disk, ntfs: Ntfs { reparse_tag: e.reparse_tag, attrib: Some(e.attrib) }, packed: e.packed }
     }
 }
@@ -246,10 +259,10 @@ fn join(rel: &str, name: &str) -> String {
 
 impl Tree for Mounted<'_> {
     fn list(&self, rel: &str) -> Result<Listing, String> {
-        if let Some(v) = self.raw {
-            if self.in_cloud(v, rel)? {
-                return Ok(v.list(rel)?.into_iter().map(|e| (e.name.clone(), Ok((Seen::of_raw(&e), true)))).collect());
-            }
+        if let Some(v) = self.raw
+            && self.in_cloud(v, rel)?
+        {
+            return Ok(v.list(rel)?.into_iter().map(|e| (e.name.clone(), Ok((Seen::of_raw(&e), true)))).collect());
         }
         let dir = self.root.join(rel);
         let names = std::fs::read_dir(&dir).and_then(|rd| rd.map(|e| e.map(|e| e.file_name())).collect::<Result<Vec<_>, _>>()).map_err(|e| e.to_string())?;
@@ -337,7 +350,11 @@ pub fn destinations(home: &Path) -> Vec<(String, PathBuf)> {
         .iter()
         .map(|(name, xdg)| {
             let key = format!("XDG_{}_DIR=", xdg);
-            let from_file = t.lines().map(str::trim).find_map(|l| l.strip_prefix(&key)).map(|v| v.trim_matches('"').to_string())
+            let from_file = t
+                .lines()
+                .map(str::trim)
+                .find_map(|l| l.strip_prefix(&key))
+                .map(|v| v.trim_matches('"').to_string())
                 .and_then(|v| v.strip_prefix("$HOME/").map(str::to_string))
                 // only a folder inside the home, named plainly (no `..`, review 2026-11-07)
                 .filter(|r| Path::new(r).components().all(|c| matches!(c, std::path::Component::Normal(_))))
@@ -512,7 +529,10 @@ pub fn plan(f: &Facts, probe: &dyn Probe, raw: Option<&crate::ntfsread::Volume>)
             no.push(format!("{} holds {} files now, but {} were counted before the conversion: it is not the folder that was checked, so nothing is copied", name, w.files(), job_files));
         }
         if w.placeholders != job_ph {
-            no.push(format!("{} has {} files that live only in OneDrive, but {} were counted before the conversion: they could not all be recognised, so nothing is copied", name, w.placeholders, job_ph));
+            no.push(format!(
+                "{} has {} files that live only in OneDrive, but {} were counted before the conversion: they could not all be recognised, so nothing is copied",
+                name, w.placeholders, job_ph
+            ));
         }
         // the checks above are on the whole folder; the choice only narrows what is copied
         let picked: Vec<&(String, u64)> = w.copy.iter().filter(|(r, _)| chosen(f.only, name, r)).collect();
@@ -544,8 +564,7 @@ pub fn plan(f: &Facts, probe: &dyn Probe, raw: Option<&crate::ntfsread::Volume>)
     match f.free {
         Some(free) if free < need.saturating_add(MARGIN) && f.choosing => short = true,
         Some(free) if free < need.saturating_add(MARGIN) => {
-            no.push(format!("this Linux has {} free, and the files need {} plus {} to spare: {} more space is needed",
-                gb(free), gb(need), gb(MARGIN), gb(need + MARGIN - free)))
+            no.push(format!("this Linux has {} free, and the files need {} plus {} to spare: {} more space is needed", gb(free), gb(need), gb(MARGIN), gb(need + MARGIN - free)))
         }
         None => no.push("the free space on this Linux could not be read".into()),
         _ => {}
@@ -594,7 +613,7 @@ pub mod live {
         let cp = CString::new(p.as_os_str().as_encoded_bytes()).ok()?;
         // SAFETY: statvfs fills the struct it is given.
         let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
-        (unsafe { libc::statvfs(cp.as_ptr(), &mut st) } == 0).then(|| st.f_bavail as u64 * st.f_frsize as u64)
+        (unsafe { libc::statvfs(cp.as_ptr(), &mut st) } == 0).then(|| st.f_bavail * st.f_frsize)
     }
 
     /// `settle-in pull plan --windows-mount DIR --home DIR [--root DIR]`:
@@ -733,17 +752,28 @@ mod tests {
         let w = std::env::temp_dir().join(format!("settle-in-wsl-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&w);
         let local = w.join("Users/Ann/AppData/Local");
-        for d in ["Packages/CanonicalGroupLimited.Ubuntu24.04LTS_79rhkp1fndgsc/LocalState", "Packages/Microsoft.WindowsCalculator_8wekyb3d8bbwe/LocalState", "wsl/{6c3a1b2e-0000-4000-8000-000000000001}", "Docker/wsl/disk"] {
+        for d in [
+            "Packages/CanonicalGroupLimited.Ubuntu24.04LTS_79rhkp1fndgsc/LocalState",
+            "Packages/Microsoft.WindowsCalculator_8wekyb3d8bbwe/LocalState",
+            "wsl/{6c3a1b2e-0000-4000-8000-000000000001}",
+            "Docker/wsl/disk",
+        ] {
             std::fs::create_dir_all(local.join(d)).unwrap();
         }
         std::fs::write(local.join("Packages/CanonicalGroupLimited.Ubuntu24.04LTS_79rhkp1fndgsc/LocalState/ext4.vhdx"), vec![0u8; 3000]).unwrap();
         std::fs::write(local.join("wsl/{6c3a1b2e-0000-4000-8000-000000000001}/ext4.vhdx"), vec![0u8; 10]).unwrap();
         std::fs::write(local.join("Docker/wsl/disk/docker_data.vhdx"), b"x").unwrap();
         let found = wsl_disks(&w, "Users/Ann");
-        assert_eq!(found, json!([
-            { "name": "Ubuntu24.04LTS", "path": "C:\\Users\\Ann\\AppData\\Local\\Packages\\CanonicalGroupLimited.Ubuntu24.04LTS_79rhkp1fndgsc\\LocalState\\ext4.vhdx", "bytes": 3000 },
-            { "name": "", "path": "C:\\Users\\Ann\\AppData\\Local\\wsl\\{6c3a1b2e-0000-4000-8000-000000000001}\\ext4.vhdx", "bytes": 10 },
-        ]).as_array().unwrap().clone());
+        assert_eq!(
+            found,
+            json!([
+                { "name": "Ubuntu24.04LTS", "path": "C:\\Users\\Ann\\AppData\\Local\\Packages\\CanonicalGroupLimited.Ubuntu24.04LTS_79rhkp1fndgsc\\LocalState\\ext4.vhdx", "bytes": 3000 },
+                { "name": "", "path": "C:\\Users\\Ann\\AppData\\Local\\wsl\\{6c3a1b2e-0000-4000-8000-000000000001}\\ext4.vhdx", "bytes": 10 },
+            ])
+            .as_array()
+            .unwrap()
+            .clone()
+        );
         assert!(wsl_disks(&w, "Users/Nobody").is_empty(), "no profile, nothing found, no error");
         let _ = std::fs::remove_dir_all(&w);
     }
@@ -782,7 +812,10 @@ mod tests {
         let p = run(&t, &job(7, 1), cloud_doc(), 100 << 30);
         assert!(p["why"].to_string().contains("Documents holds 6 files now, but 7 were counted"), "{p:#}");
         // a folder link is not a file to the harvest
-        let fake = HashMap::from([("Users/Ann/Documents/cloud.docx", Ntfs { reparse_tag: Some(0x9000_601A), attrib: Some(0x0040_0020) }), ("Users/Ann/Documents/My Music", Ntfs { reparse_tag: Some(TAG_MOUNT_POINT), attrib: Some(0x410) })]);
+        let fake = HashMap::from([
+            ("Users/Ann/Documents/cloud.docx", Ntfs { reparse_tag: Some(0x9000_601A), attrib: Some(0x0040_0020) }),
+            ("Users/Ann/Documents/My Music", Ntfs { reparse_tag: Some(TAG_MOUNT_POINT), attrib: Some(0x410) }),
+        ]);
         assert_eq!(run(&t, &job(5, 1), fake, 100 << 30)["result"], "plan");
     }
 
@@ -850,7 +883,8 @@ mod tests {
         let o = outcome();
         let home = t.join("home");
         let jb = job(6, 1);
-        let mut f = Facts { job: &jb, outcome: &o, windows: Ok(t.join("win")), home: &home, free: Some((2 << 30) + 100), rolled_back: false, reclaimed: false, already_home: 0, only: None, choosing: false };
+        let mut f =
+            Facts { job: &jb, outcome: &o, windows: Ok(t.join("win")), home: &home, free: Some((2 << 30) + 100), rolled_back: false, reclaimed: false, already_home: 0, only: None, choosing: false };
         assert_eq!(plan(&f, &Fake(t.join("win"), cloud_doc()), None)["result"], "refused", "8004 bytes plus 2 GiB spare do not fit");
         f.already_home = 8004;
         assert_eq!(plan(&f, &Fake(t.join("win"), cloud_doc()), None)["result"], "plan", "they do once the journal says they are home");
@@ -919,4 +953,3 @@ mod tests {
         assert_eq!(w.unreadable, vec!["OneDrive/bad (broken)".to_string()]);
     }
 }
-

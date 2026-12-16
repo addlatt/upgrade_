@@ -63,9 +63,7 @@ impl Contract {
                         self.check_schema(sub, &format!("{here}/{name}"), patterns)?;
                     }
                 }
-                "additionalProperties" | "not" | "if" | "then" | "else" | "contains" | "additionalItems" => {
-                    self.check_schema(v, &here, patterns)?
-                }
+                "additionalProperties" | "not" | "if" | "then" | "else" | "contains" | "additionalItems" => self.check_schema(v, &here, patterns)?,
                 "items" => match v {
                     Value::Array(list) => {
                         for (i, sub) in list.iter().enumerate() {
@@ -179,41 +177,41 @@ impl Contract {
                 fail(format!("{} is not of type {}", brief(doc), names.join(" or ")));
             }
         }
-        if let Some(c) = s.get("const") {
-            if !json_eq(c, doc) {
-                fail(format!("{} was expected, found {}", brief(c), brief(doc)));
-            }
+        if let Some(c) = s.get("const")
+            && !json_eq(c, doc)
+        {
+            fail(format!("{} was expected, found {}", brief(c), brief(doc)));
         }
-        if let Some(list) = s.get("enum").and_then(Value::as_array) {
-            if !list.iter().any(|c| json_eq(c, doc)) {
-                fail(format!("{} is not one of the allowed values", brief(doc)));
-            }
+        if let Some(list) = s.get("enum").and_then(Value::as_array)
+            && !list.iter().any(|c| json_eq(c, doc))
+        {
+            fail(format!("{} is not one of the allowed values", brief(doc)));
         }
 
         if let Some(n) = doc.as_f64().filter(|_| doc.is_number()) {
-            if let Some(min) = s.get("minimum").and_then(Value::as_f64) {
-                if n < min {
-                    fail(format!("{} is less than the minimum of {min}", brief(doc)));
-                }
+            if let Some(min) = s.get("minimum").and_then(Value::as_f64)
+                && n < min
+            {
+                fail(format!("{} is less than the minimum of {min}", brief(doc)));
             }
-            if let Some(max) = s.get("maximum").and_then(Value::as_f64) {
-                if n > max {
-                    fail(format!("{} is more than the maximum of {max}", brief(doc)));
-                }
+            if let Some(max) = s.get("maximum").and_then(Value::as_f64)
+                && n > max
+            {
+                fail(format!("{} is more than the maximum of {max}", brief(doc)));
             }
         }
 
         if let Some(text) = doc.as_str() {
             let len = text.chars().count() as u64;
-            if let Some(min) = s.get("minLength").and_then(Value::as_u64) {
-                if len < min {
-                    fail(format!("{} is shorter than {min}", brief(doc)));
-                }
+            if let Some(min) = s.get("minLength").and_then(Value::as_u64)
+                && len < min
+            {
+                fail(format!("{} is shorter than {min}", brief(doc)));
             }
-            if let Some(max) = s.get("maxLength").and_then(Value::as_u64) {
-                if len > max {
-                    fail(format!("{} is longer than {max}", brief(doc)));
-                }
+            if let Some(max) = s.get("maxLength").and_then(Value::as_u64)
+                && len > max
+            {
+                fail(format!("{} is longer than {max}", brief(doc)));
             }
             if let Some(p) = s.get("pattern").and_then(Value::as_str) {
                 // search, not full match: the patterns carry their own anchors
@@ -228,15 +226,15 @@ impl Contract {
         }
 
         if let Some(items) = doc.as_array() {
-            if let Some(min) = s.get("minItems").and_then(Value::as_u64) {
-                if (items.len() as u64) < min {
-                    fail(format!("the list has {} items, fewer than {min}", items.len()));
-                }
+            if let Some(min) = s.get("minItems").and_then(Value::as_u64)
+                && (items.len() as u64) < min
+            {
+                fail(format!("the list has {} items, fewer than {min}", items.len()));
             }
-            if let Some(max) = s.get("maxItems").and_then(Value::as_u64) {
-                if (items.len() as u64) > max {
-                    fail(format!("the list has {} items, more than {max}", items.len()));
-                }
+            if let Some(max) = s.get("maxItems").and_then(Value::as_u64)
+                && (items.len() as u64) > max
+            {
+                fail(format!("the list has {} items, more than {max}", items.len()));
             }
             if s.get("uniqueItems").and_then(Value::as_bool) == Some(true) {
                 let repeat = items.iter().enumerate().any(|(i, a)| items[..i].iter().any(|b| json_eq(a, b)));
@@ -244,10 +242,10 @@ impl Contract {
                     fail("the list repeats an item".into());
                 }
             }
-            if let Some(c) = s.get("contains") {
-                if !items.iter().any(|i| self.passes(c, i)) {
-                    fail("no item in the list is the required one".into());
-                }
+            if let Some(c) = s.get("contains")
+                && !items.iter().any(|i| self.passes(c, i))
+            {
+                fail("no item in the list is the required one".into());
             }
             match s.get("items") {
                 Some(Value::Array(each)) => {
@@ -284,9 +282,7 @@ impl Contract {
                 match props.and_then(|p| p.get(name)) {
                     Some(sub) => self.check(sub, value, &here, out),
                     None => match s.get("additionalProperties") {
-                        Some(Value::Bool(false)) => {
-                            out.push(Violation { path: path.to_string(), message: format!("'{name}' is not a known field") })
-                        }
+                        Some(Value::Bool(false)) => out.push(Violation { path: path.to_string(), message: format!("'{name}' is not a known field") }),
                         Some(sub) => self.check(sub, value, &here, out),
                         None => {}
                     },
@@ -299,10 +295,10 @@ impl Contract {
                 self.check(sub, doc, path, out);
             }
         }
-        if let Some(any) = s.get("anyOf").and_then(Value::as_array) {
-            if !any.iter().any(|sub| self.passes(sub, doc)) {
-                out.push(Violation { path: path.to_string(), message: "none of the allowed shapes fits".into() });
-            }
+        if let Some(any) = s.get("anyOf").and_then(Value::as_array)
+            && !any.iter().any(|sub| self.passes(sub, doc))
+        {
+            out.push(Violation { path: path.to_string(), message: "none of the allowed shapes fits".into() });
         }
         if let Some(one) = s.get("oneOf").and_then(Value::as_array) {
             let fits = one.iter().filter(|sub| self.passes(sub, doc)).count();
@@ -310,10 +306,10 @@ impl Contract {
                 out.push(Violation { path: path.to_string(), message: format!("exactly one of the allowed shapes must fit; {fits} do") });
             }
         }
-        if let Some(not) = s.get("not") {
-            if self.passes(not, doc) {
-                out.push(Violation { path: path.to_string(), message: "this is a shape the contract forbids".into() });
-            }
+        if let Some(not) = s.get("not")
+            && self.passes(not, doc)
+        {
+            out.push(Violation { path: path.to_string(), message: "this is a shape the contract forbids".into() });
         }
         if let Some(cond) = s.get("if") {
             let branch = if self.passes(cond, doc) { s.get("then") } else { s.get("else") };
@@ -359,9 +355,7 @@ fn json_eq(a: &Value, b: &Value) -> bool {
             x.as_f64() == y.as_f64()
         }
         (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| json_eq(p, q)),
-        (Value::Object(x), Value::Object(y)) => {
-            x.len() == y.len() && x.iter().all(|(k, p)| y.get(k).is_some_and(|q| json_eq(p, q)))
-        }
+        (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().all(|(k, p)| y.get(k).is_some_and(|q| json_eq(p, q))),
         _ => a == b,
     }
 }
@@ -388,7 +382,13 @@ pub(crate) fn is_date_time(text: &str) -> bool {
     let days = match mo {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
-        2 => if leap { 29 } else { 28 },
+        2 => {
+            if leap {
+                29
+            } else {
+                28
+            }
+        }
         _ => return false,
     };
     if d < 1 || d > days || h > 23 || mi > 59 || s > 60 {
@@ -423,7 +423,19 @@ mod tests {
         for ok in ["2026-10-04T12:00:00Z", "2024-02-29T23:59:60Z", "2026-10-04t12:00:00.250+02:00"] {
             assert!(is_date_time(ok), "{ok}");
         }
-        for bad in ["", "nope", "2026-10-04", "2026-10-04 12:00:00Z", "2026-13-01T00:00:00Z", "2025-02-29T00:00:00Z", "2026-10-04T24:00:00Z", "2026-10-04T12:00:00", "2026-10-04T12:00:00.Z", "2026-10-04T12:00:00Zx", "2026-10-04T12:00:00+2:00"] {
+        for bad in [
+            "",
+            "nope",
+            "2026-10-04",
+            "2026-10-04 12:00:00Z",
+            "2026-13-01T00:00:00Z",
+            "2025-02-29T00:00:00Z",
+            "2026-10-04T24:00:00Z",
+            "2026-10-04T12:00:00",
+            "2026-10-04T12:00:00.Z",
+            "2026-10-04T12:00:00Zx",
+            "2026-10-04T12:00:00+2:00",
+        ] {
             assert!(!is_date_time(bad), "{bad}");
         }
     }

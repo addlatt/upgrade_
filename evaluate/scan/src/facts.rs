@@ -3,7 +3,7 @@
 //! corpus file) loads here unchanged. A field that was not read is absent,
 //! and absent is never taken for "fine".
 
-use crate::ps::{one_or_many, Stamp};
+use crate::ps::{Stamp, one_or_many};
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize, Default, Clone)]

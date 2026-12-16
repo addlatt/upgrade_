@@ -25,13 +25,7 @@ pub const DETAILS: &str = "Details";
 
 /// The step names, in order. The fifth is the only one that touches this
 /// computer's start-up settings.
-pub const STEPS: [&str; 5] = [
-    "Check the USB stick",
-    "Look at this computer",
-    "Write the plan for this computer",
-    "Prepare the instructions for Linux",
-    "Set up the one-time restart onto the stick",
-];
+pub const STEPS: [&str; 5] = ["Check the USB stick", "Look at this computer", "Write the plan for this computer", "Prepare the instructions for Linux", "Set up the one-time restart onto the stick"];
 
 pub const KIT_HEADING: &str = "This USB stick is not complete";
 pub const KIT_LEAD: &str = "These files should be on the stick and are missing:";
@@ -52,7 +46,8 @@ pub const RESTARTING_LINES: [&str; 3] = [
 pub const BACK_HEADING: &str = "Welcome back";
 pub const BACK_WAITING: &str = "Checking how the restart went...";
 pub const BACK_POPUP: &str = "A small box may ask whether anyone had to press a key during the restart. Please answer it: it is part of the test.";
-pub const BACK_TIMED_OUT: &str = "The check after the restart did not finish. Nothing on this computer's drive was changed. Leave the USB stick in and restart once more, or look in upgrade_\\convert.log on the stick.";
+pub const BACK_TIMED_OUT: &str =
+    "The check after the restart did not finish. Nothing on this computer's drive was changed. Leave the USB stick in and restart once more, or look in upgrade_\\convert.log on the stick.";
 
 pub const RESULT_RAN: &str = "Linux ran on this computer";
 pub const RESULT_REFUSED: &str = "Linux started, but stopped before it had checked everything";
@@ -164,7 +159,8 @@ pub const ACK_BANNER: &str = "DATA LOSS ACCEPTED";
 
 pub const DESKTOP_HEADING: &str = "What this computer shows when it starts";
 pub const DESKTOP_KDE: &str = "KDE Plasma desktop";
-pub const DESKTOP_KDE_LINE: &str = "Looks and works most like Windows: a taskbar along the bottom, a start menu in the corner, windows you drag, snap and minimise. The easiest choice if you are used to Windows.";
+pub const DESKTOP_KDE_LINE: &str =
+    "Looks and works most like Windows: a taskbar along the bottom, a start menu in the corner, windows you drag, snap and minimise. The easiest choice if you are used to Windows.";
 pub const DESKTOP_GNOME: &str = "GNOME desktop";
 pub const DESKTOP_GNOME_LINE: &str = "Simpler and calmer: one bar along the top, and a single button that shows all your open windows and apps at once. Fewer settings to think about, but it works a little differently from Windows, so expect a short getting-used-to.";
 pub const DESKTOP_CONSOLE: &str = "Text console only";
@@ -189,7 +185,8 @@ pub const CONVERT_STEPS: [&str; 5] = [
 ];
 pub const CONVERT_RUNNING_HEADING: &str = "Getting ready to install Linux beside Windows";
 pub const ERASE_RUNNING_HEADING: &str = "Getting ready to erase this computer and install Linux";
-pub const CONVERT_RUNNING_PROLOGUE: &str = "Getting this computer ready. It stops by itself if anything is not as it should be, and nothing is changed until it says so. The window cannot be closed now.";
+pub const CONVERT_RUNNING_PROLOGUE: &str =
+    "Getting this computer ready. It stops by itself if anything is not as it should be, and nothing is changed until it says so. The window cannot be closed now.";
 
 pub const SIGN_IN_HEADING: &str = "Your Linux sign-in";
 pub const SIGN_IN_USER: &str = "user";
@@ -218,7 +215,8 @@ pub const CONVERT_STOPPED_FOOT: &str = "Windows is as it was. The record is in u
 // The same shape as the keep-Windows screen (decided 2026-11-23, the owner): a lead, the
 // "What happens" list, the lines after it. Every sentence of the old "Read this first"
 // list is still here, word for word.
-pub const ERASE_LEAD: &str = "This deletes EVERYTHING on this computer's drives: Windows, every program, every setting and every file. Nothing is kept and nothing is copied anywhere. Linux is installed in its place.";
+pub const ERASE_LEAD: &str =
+    "This deletes EVERYTHING on this computer's drives: Windows, every program, every setting and every file. Nothing is kept and nothing is copied anywhere. Linux is installed in its place.";
 pub const ERASE_COPY_FIRST: &str = "Before you type anything, copy every file you want to keep OFF this computer.";
 pub const ERASE_ORDER: [&str; 5] = [
     "It looks at this computer (nothing is changed).",
@@ -232,13 +230,8 @@ pub const ERASE_AFTER: [&str; 2] = [
     "Every refusal happens before anything is erased. If a safety check fails in the installer, it stops before erasing anything and Windows comes back untouched.",
 ];
 pub const ERASE_TYPE: &str = "To erase everything on this computer and install Linux, type the following sentence exactly. Anything else stops here.";
-pub const ERASE_STEPS: [&str; 5] = [
-    "Check the USB stick",
-    "Look at this computer",
-    "Write the plan for this computer: it names every drive that will be erased",
-    "Your decision",
-    "The restart into the installer",
-];
+pub const ERASE_STEPS: [&str; 5] =
+    ["Check the USB stick", "Look at this computer", "Write the plan for this computer: it names every drive that will be erased", "Your decision", "The restart into the installer"];
 pub const ERASE_DECIDE_LINES: [&str; 2] = [
     "This is the last moment to stop. When you click the button below, the computer restarts and the drives are erased. There is no countdown and no turning back after this click. Leave the USB stick in.",
     "If Windows has an update waiting, the computer restarts first to let it finish, then carries on by itself.",
@@ -272,13 +265,13 @@ pub const PROBE_RUNNING: &str = "Setting up the probe";
 pub const PROBE_RESTARTING_HEADING: &str = "Restarting in about 15 seconds";
 pub const PROBE_RESTARTING_LINE: &str = "Leave the stick in. When Windows comes back, do not sign in for two minutes.";
 
-
 // ---- the picker and the download (roadmap item 24; drafts, 2026-11-08)
 pub const PICKING_HEADING: &str = "Looking at this computer";
 pub const PICKING_LINE: &str = "Checking which Linux this computer can start. Nothing is changed. This takes a minute or two.";
 pub const PICK_HEADING: &str = "Choose your Linux";
 pub const PICK_LEAD: &str = "This window downloads the one you choose onto this USB stick, checks every byte of it, and then shows the next step. Nothing on this computer changes while it downloads.";
-pub const PICK_SIZE: &str = "The download is large: several gigabytes, and the next screen shows its exact size. On a fast connection it takes 10 to 20 minutes; on a slow one, longer. Leave the stick in.";
+pub const PICK_SIZE: &str =
+    "The download is large: several gigabytes, and the next screen shows its exact size. On a fast connection it takes 10 to 20 minutes; on a slow one, longer. Leave the stick in.";
 pub const PICK_CANNOT: &str = "This computer cannot use it:";
 pub const PICK_UNKNOWN: &str = "The check could not tell whether this computer can start it, so it is not offered.";
 pub const PICK_NONE_HEADING: &str = "This computer cannot start the Linux this stick can fetch";

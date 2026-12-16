@@ -8,14 +8,13 @@
 //! deletes its copy of the passwords. Without NetworkManager it sets up
 //! nothing and keeps the root-only copy, and says so (RISKS R28).
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 
 pub fn has_networkmanager(root: &str) -> bool {
     let r = root.trim_end_matches('/');
-    std::path::Path::new(&format!("{}/etc/NetworkManager", r)).is_dir()
-        && ["usr/sbin/NetworkManager", "usr/bin/NetworkManager"].iter().any(|p| std::path::Path::new(&format!("{}/{}", r, p)).exists())
+    std::path::Path::new(&format!("{}/etc/NetworkManager", r)).is_dir() && ["usr/sbin/NetworkManager", "usr/bin/NetworkManager"].iter().any(|p| std::path::Path::new(&format!("{}/{}", r, p)).exists())
 }
 
 fn hex_bytes(h: &str) -> Option<Vec<u8>> {
@@ -47,7 +46,13 @@ pub fn psk_ok(key_mgmt: &str, psk: &str) -> Result<(), String> {
             let phrase = (8..=63).contains(&psk.len()) && psk.bytes().all(|b| (0x20..=0x7e).contains(&b));
             if hex64 || phrase { Ok(()) } else { Err("the password is not a valid WPA password (8 to 63 characters)".into()) }
         }
-        "sae" => if psk.is_empty() { Err("the password is empty".into()) } else { Ok(()) },
+        "sae" => {
+            if psk.is_empty() {
+                Err("the password is empty".into())
+            } else {
+                Ok(())
+            }
+        }
         _ => Err(format!("'{}' has no password", key_mgmt)),
     }
 }
@@ -71,13 +76,9 @@ fn esc(s: &str) -> String {
 /// The SSID as NetworkManager's file format writes it: plain text when that
 /// is unambiguous, otherwise the exact bytes as a list of numbers.
 fn ssid_value(bytes: &[u8]) -> String {
-    let plain = std::str::from_utf8(bytes).ok().filter(|s| {
-        !s.is_empty()
-            && !s.starts_with(' ')
-            && !s.ends_with(' ')
-            && s.chars().all(|c| !c.is_control() && c != ';' && c != '\\')
-            && !s.bytes().all(|b| b.is_ascii_digit())
-    });
+    let plain = std::str::from_utf8(bytes)
+        .ok()
+        .filter(|s| !s.is_empty() && !s.starts_with(' ') && !s.ends_with(' ') && s.chars().all(|c| !c.is_control() && c != ';' && c != '\\') && !s.bytes().all(|b| b.is_ascii_digit()));
     match plain {
         Some(s) => s.to_string(),
         None => bytes.iter().map(|b| format!("{};", b)).collect(),
@@ -126,7 +127,10 @@ fn existing_ssids(dir: &str) -> Vec<Vec<u8>> {
                 for l in t.lines() {
                     if let Some(x) = l.strip_prefix("ssid=") {
                         let nums: Option<Vec<u8>> = x.trim_end_matches(';').split(';').map(|n| n.parse().ok()).collect();
-                        v.push(match nums { Some(b) if x.ends_with(';') => b, _ => x.as_bytes().to_vec() });
+                        v.push(match nums {
+                            Some(b) if x.ends_with(';') => b,
+                            _ => x.as_bytes().to_vec(),
+                        });
                     }
                 }
             }
@@ -180,14 +184,11 @@ pub fn run(root: &str, handoff: &str, job: &Value) -> Value {
         let psk = match p.get("secrets_file").and_then(Value::as_str) {
             None => Ok(None),
             Some(rel) if rel.split('/').any(|c| c == "..") || rel.starts_with('/') => Err("the password file's path is not inside the handoff folder".to_string()),
-            Some(rel) => std::fs::read_to_string(format!("{}/{}", handoff, rel))
-                .map_err(|e| format!("the password file could not be read ({})", e))
-                .and_then(|x| password_from_windows_xml(&x, hex))
-                .map(Some),
+            Some(rel) => {
+                std::fs::read_to_string(format!("{}/{}", handoff, rel)).map_err(|e| format!("the password file could not be read ({})", e)).and_then(|x| password_from_windows_xml(&x, hex)).map(Some)
+            }
         };
-        let res = psk.and_then(|k| keyfile(p, &new_uuid(), k.as_deref())).and_then(|text| {
-            write_private(&format!("{}/upgrade_-{:02}.nmconnection", dir, i + 1), &text)
-        });
+        let res = psk.and_then(|k| keyfile(p, &new_uuid(), k.as_deref())).and_then(|text| write_private(&format!("{}/upgrade_-{:02}.nmconnection", dir, i + 1), &text));
         match res {
             Ok(()) => {
                 made += 1;
@@ -209,7 +210,10 @@ mod tests {
     use super::*;
 
     fn xml(hex: &str, protected: &str, key: &str) -> String {
-        format!(r#"<?xml version="1.0"?><WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1"><name>Home Net</name><SSIDConfig><SSID><hex>{}</hex><name>Home Net</name></SSID></SSIDConfig><connectionType>ESS</connectionType><connectionMode>auto</connectionMode><MSM><security><authEncryption><authentication>WPA3SAE</authentication><encryption>AES</encryption><useOneX>false</useOneX><transitionMode xmlns="http://www.microsoft.com/networking/WLAN/profile/v4">true</transitionMode></authEncryption><sharedKey><keyType>passPhrase</keyType><protected>{}</protected><keyMaterial>{}</keyMaterial></sharedKey></security></MSM></WLANProfile>"#, hex, protected, key)
+        format!(
+            r#"<?xml version="1.0"?><WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1"><name>Home Net</name><SSIDConfig><SSID><hex>{}</hex><name>Home Net</name></SSID></SSIDConfig><connectionType>ESS</connectionType><connectionMode>auto</connectionMode><MSM><security><authEncryption><authentication>WPA3SAE</authentication><encryption>AES</encryption><useOneX>false</useOneX><transitionMode xmlns="http://www.microsoft.com/networking/WLAN/profile/v4">true</transitionMode></authEncryption><sharedKey><keyType>passPhrase</keyType><protected>{}</protected><keyMaterial>{}</keyMaterial></sharedKey></security></MSM></WLANProfile>"#,
+            hex, protected, key
+        )
     }
 
     #[test]

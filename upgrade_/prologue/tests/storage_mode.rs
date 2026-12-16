@@ -15,7 +15,7 @@
 //! records from the Aspire on 2026-09-15), the Rust keeps the strings, so
 //! a golden `{"Length": n}` matches a Rust string of that length.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use upgrade_prologue::storage_mode as sm;
@@ -163,10 +163,10 @@ impl Live for Fake {
             if s(&n["program"]) != program || args.first().map(String::as_str) != Some(s(&n["first"]).as_str()) {
                 continue;
             }
-            if let Some(second) = n.get("second") {
-                if args.get(1).map(String::as_str) != Some(s(second).as_str()) {
-                    continue;
-                }
+            if let Some(second) = n.get("second")
+                && args.get(1).map(String::as_str) != Some(s(second).as_str())
+            {
+                continue;
             }
             exit = int(&n["exit"]);
             text = s(&n["text"]);
@@ -417,7 +417,10 @@ fn the_runonce_commands_launch_this_program() {
     let safe = sm::safe_runonce_command(&sm::program_in(STATE_DIR), STATE_DIR);
     assert_eq!(safe, "\"C:\\ProgramData\\upgrade_\\storage-mode\\upgrade-prologue.exe\" storage-mode safe-mode-sign-in --state-dir \"C:\\ProgramData\\upgrade_\\storage-mode\"");
     assert!(sm::SAFE_RUNONCE_NAME.starts_with('*'), "the value name carries the Safe Mode asterisk");
-    assert_eq!(sm::notice_command(&sm::program_in(STATE_DIR), STATE_DIR), "\"C:\\ProgramData\\upgrade_\\storage-mode\\upgrade-prologue.exe\" storage-mode notify --state-dir \"C:\\ProgramData\\upgrade_\\storage-mode\"");
+    assert_eq!(
+        sm::notice_command(&sm::program_in(STATE_DIR), STATE_DIR),
+        "\"C:\\ProgramData\\upgrade_\\storage-mode\\upgrade-prologue.exe\" storage-mode notify --state-dir \"C:\\ProgramData\\upgrade_\\storage-mode\""
+    );
     // the marker line reads back as the script's ConvertFrom-SmSafeMarker read it
     let line = sm::safe_marker_line("2026-09-14T06:07:40Z", "UPGRIGHV\\rig", 1, 341);
     let back = sm::safe_marker_lines(&[line]);

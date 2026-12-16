@@ -29,8 +29,7 @@ pub fn memory(scan: &mut Scan, sys: &Sys) {
     let shown = sys.ram_gb.map(|x| x.to_string()).unwrap_or_default();
     // an unread amount compares as less than 3, as it does in PowerShell
     if sys.ram_gb.is_none_or(|x| x < 3.0) {
-        scan.add("Fundamentals", "Memory", Status::Warn, format!("{shown} GB"))
-            .note("Under 4 GB. The desktops this kit installs will feel slow with this little memory.");
+        scan.add("Fundamentals", "Memory", Status::Warn, format!("{shown} GB")).note("Under 4 GB. The desktops this kit installs will feel slow with this little memory.");
         return;
     }
     scan.add("Fundamentals", "Memory", Status::Ok, format!("{shown} GB"));

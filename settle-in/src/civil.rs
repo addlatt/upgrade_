@@ -36,19 +36,11 @@ impl Civil {
         let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
         let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
         let year = yoe + era * 400 + if month <= 2 { 1 } else { 0 };
-        Civil {
-            year,
-            month,
-            day,
-            hour: (secs / 3600) as u32,
-            minute: (secs % 3600 / 60) as u32,
-            second: (secs % 60) as u32,
-        }
+        Civil { year, month, day, hour: (secs / 3600) as u32, minute: (secs % 3600 / 60) as u32, second: (secs % 60) as u32 }
     }
 
     pub fn valid(&self) -> bool {
-        (1..=12).contains(&self.month) && (1..=31).contains(&self.day) && self.hour < 24 && self.minute < 60 && self.second < 61
-            && Civil::from_unix(self.as_unix()) == *self
+        (1..=12).contains(&self.month) && (1..=31).contains(&self.day) && self.hour < 24 && self.minute < 60 && self.second < 61 && Civil::from_unix(self.as_unix()) == *self
     }
 
     pub fn iso(&self) -> String {
@@ -67,14 +59,7 @@ pub fn parse_iso_utc(s: &str) -> Option<i64> {
         return None;
     }
     let n = |a: usize, z: usize| s[a..z].parse::<i64>().ok();
-    let c = Civil {
-        year: n(0, 4)?,
-        month: n(5, 7)? as u32,
-        day: n(8, 10)? as u32,
-        hour: n(11, 13)? as u32,
-        minute: n(14, 16)? as u32,
-        second: n(17, 19)? as u32,
-    };
+    let c = Civil { year: n(0, 4)?, month: n(5, 7)? as u32, day: n(8, 10)? as u32, hour: n(11, 13)? as u32, minute: n(14, 16)? as u32, second: n(17, 19)? as u32 };
     if !c.valid() {
         return None;
     }

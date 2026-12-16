@@ -3,7 +3,7 @@
 //! attached disks, the word the person must type, the manifest's lines,
 //! the disk line and the evidence row. Pure: it reads no machine.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use upgrade_scan::ps::{eq_ci, fmt_n, num, re, round1};
 
 /// `$v.K` as a string, nothing when absent or null.
@@ -11,7 +11,13 @@ pub fn s(v: &Value, k: &str) -> String {
     match v.get(k) {
         None | Some(Value::Null) => String::new(),
         Some(Value::String(t)) => t.clone(),
-        Some(Value::Bool(b)) => if *b { "True".into() } else { "False".into() },
+        Some(Value::Bool(b)) => {
+            if *b {
+                "True".into()
+            } else {
+                "False".into()
+            }
+        }
         Some(other) => other.to_string(),
     }
 }
@@ -161,7 +167,16 @@ pub fn disk_line(disk: &Value) -> String {
         })
         .collect();
     let system = if flag(disk, "IsSystem") || flag(disk, "IsBoot") { "[SYSTEM] " } else { "" };
-    format!("  disk {}  {:<28} {:>7} GB  {:<5} {:<11} {}{}", int(disk, "Number"), s(disk, "FriendlyName"), fmt_n(int(disk, "SizeBytes") as f64 / 1e9, 1), s(disk, "BusType"), s(disk, "MediaType"), system, vols.join(", "))
+    format!(
+        "  disk {}  {:<28} {:>7} GB  {:<5} {:<11} {}{}",
+        int(disk, "Number"),
+        s(disk, "FriendlyName"),
+        fmt_n(int(disk, "SizeBytes") as f64 / 1e9, 1),
+        s(disk, "BusType"),
+        s(disk, "MediaType"),
+        system,
+        vols.join(", ")
+    )
 }
 
 /// The per-disk words of the evidence row's notes.

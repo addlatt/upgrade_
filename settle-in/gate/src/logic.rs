@@ -7,7 +7,7 @@
 //! there, a drive that is there twice, the stick named as a drive to erase.
 //! The words on the screens are drafts until the owner approves them.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub const SCHEMA: &str = "go-back-job/1";
 /// DRAFT, awaiting the owner's approval (the Linux program asks for the same words).
@@ -91,7 +91,7 @@ pub fn identity_match(serial: &str, wwn: &str, seen: &Seen) -> Option<&'static s
         return Some(h);
     }
     let w = wwn_hex(wwn);
-    if w.len() >= 16 && seen.ids.iter().any(|i| *i == w) {
+    if w.len() >= 16 && seen.ids.contains(&w) {
         return Some("world-wide name");
     }
     // NVMe: Windows gives the namespace's EUI as its "serial", in groups
@@ -139,10 +139,11 @@ pub fn check_job(job: &Value, previous: Option<&Value>) -> Result<(), String> {
     if job["consent"]["sentence"] != json!(SENTENCE) {
         return Err("the instructions on this stick do not carry the sentence you typed".into());
     }
-    if let Some(p) = previous {
-        if p["job_id"] == job["job_id"] && p["result"] == json!("crossed") {
-            return Err("this stick has already started erasing this computer once. It never starts twice".into());
-        }
+    if let Some(p) = previous
+        && p["job_id"] == job["job_id"]
+        && p["result"] == json!("crossed")
+    {
+        return Err("this stick has already started erasing this computer once. It never starts twice".into());
     }
     let drives = job["drives"].as_array().ok_or("the instructions name no drives")?;
     let roles: Vec<&str> = drives.iter().filter_map(|d| d["role"].as_str()).collect();
@@ -372,17 +373,17 @@ pub fn first_logon(account: &str) -> String {
         format!(r#"net user "{}" /logonpasswordchg:yes"#, account),
         "shutdown /l".to_string(),
     ];
-    cmds.iter().enumerate().map(|(i, c)| format!(
-        "        <SynchronousCommand wcm:action=\"add\"><Order>{}</Order><CommandLine>{}</CommandLine><RequiresUserInput>false</RequiresUserInput></SynchronousCommand>\n",
-        i + 1, esc(c))).collect()
+    cmds.iter()
+        .enumerate()
+        .map(|(i, c)| {
+            format!("        <SynchronousCommand wcm:action=\"add\"><Order>{}</Order><CommandLine>{}</CommandLine><RequiresUserInput>false</RequiresUserInput></SynchronousCommand>\n", i + 1, esc(c))
+        })
+        .collect()
 }
 
 /// The refusal screen. DRAFT words.
 pub fn refusal_screen(why: &str) -> String {
-    format!(
-        "\n\n   NOTHING WAS ERASED.\n\n   Going back to Windows stopped before changing anything, because\n   {}.\n\n   This computer restarts into Linux in a minute (or press any key).\n",
-        why
-    )
+    format!("\n\n   NOTHING WAS ERASED.\n\n   Going back to Windows stopped before changing anything, because\n   {}.\n\n   This computer restarts into Linux in a minute (or press any key).\n", why)
 }
 
 #[cfg(test)]
