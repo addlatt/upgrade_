@@ -1,0 +1,6 @@
+# Commits that only moved code about. git blame skips them with:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# GitHub reads this file by itself.
+
+# cargo fmt over every crate, by rustfmt.toml (2026-12-16)
+d24f7c16adeba77929ee3f3ad1e22a92fd9a9d29

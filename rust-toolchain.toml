@@ -5,3 +5,6 @@
 channel = "1.93.1"
 targets = ["x86_64-pc-windows-gnu", "x86_64-unknown-linux-musl"]
 profile = "minimal"
+# the checks' tools (./port-check.sh): they lay out and read the source, and
+# put nothing in a built program
+components = ["rustfmt", "clippy"]

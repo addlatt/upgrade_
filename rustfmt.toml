@@ -4,10 +4,10 @@
 # The settings were measured against the code as it stood on 2026-12-16, to
 # keep the house style and move as little as possible: 99 lines in 100 were
 # already 194 columns or shorter. rustfmt's own default (100 columns) would
-# have changed 146 of 150 files in 3,047 places; these change 119 in 573.
+# have changed 146 of 150 files in 3,047 places; these changed 119 in 573.
 #
-# Check:  cargo fmt --all -- --check     (in the root, and in each crate the
-# Apply:  cargo fmt --all                 workspace leaves out)
+# ./port-check.sh fails if a file is not laid out this way. To lay one out:
+# cargo fmt --all (in the root, and in each crate the workspace leaves out).
 edition = "2024"
 
 # A line may be this wide. Long lines are the house style: one call, one line.
