@@ -18,9 +18,9 @@
 
 use crate::util::*;
 use crate::verify::{blockdev_size, copy_tree, resolve_disk, with_esp};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::Path;
-use upgrade_autoinstall::{Disk, Kept, New, Storage, ESP_TYPE, STICK};
+use upgrade_autoinstall::{Disk, ESP_TYPE, Kept, New, STICK, Storage};
 
 const REPORT: &str = "/cdrom/upgrade_/report";
 const LOG: &str = "/tmp/upgrade_-early.log";
@@ -156,7 +156,11 @@ pub fn judge(f: &Facts) -> Decision {
         return refuse(10, "this USB stick was prepared by a different version of this tool", &format!("the job's distro is '{distro}', and this is Ubuntu's installer"));
     }
     if let Some(head) = &f.converted {
-        return refuse(28, "this USB stick has already converted this computer, and it never installs twice. Take the stick out and restart", &format!("the stick carries upgrade_/converted ({head}) - refusing a second install (R35)"));
+        return refuse(
+            28,
+            "this USB stick has already converted this computer, and it never installs twice. Take the stick out and restart",
+            &format!("the stick carries upgrade_/converted ({head}) - refusing a second install (R35)"),
+        );
     }
     let (j_uid, j_size) = (jq(j, "identity.system_disk.unique_id"), jq(j, "identity.system_disk.size_bytes"));
     let mismatch = |detail: String| refuse(20, "this USB stick was prepared for a different computer, or one of its drives has changed since", &format!("IDENTITY MISMATCH - {detail}"));
@@ -203,10 +207,18 @@ pub fn judge(f: &Facts) -> Decision {
             return refuse(21, "the installer could not work out where to put Linux", "the job keeps Windows and also carries an erase consent");
         }
         let [esp] = f.windows_esp.as_slice() else {
-            return refuse(22, "Windows' startup files were not where the preparation found them", &format!("keep-windows needs one EFI boot partition holding Windows' loader on {}; found {}", f.system.dev, f.windows_esp.len()));
+            return refuse(
+                22,
+                "Windows' startup files were not where the preparation found them",
+                &format!("keep-windows needs one EFI boot partition holding Windows' loader on {}; found {}", f.system.dev, f.windows_esp.len()),
+            );
         };
         if j.pointer("/storage/esp/fits_alongside_install") != Some(&Value::Bool(true)) {
-            return refuse(22, "Windows' startup partition has no room for Linux's startup files", "the job does not say the boot partition fits an install alongside (storage.esp.fits_alongside_install)");
+            return refuse(
+                22,
+                "Windows' startup partition has no room for Linux's startup files",
+                "the job does not say the boot partition fits an install alongside (storage.esp.fits_alongside_install)",
+            );
         }
         let Some(table) = &f.table else {
             return refuse(21, "the installer could not work out where to put Linux", &format!("the partition table of {} could not be read", f.system.dev));
@@ -441,7 +453,10 @@ fn refuse_and_restart(log: &Log, code: i32, plain: &str, detail: &str) -> ! {
     log.say(&format!("!! {detail}"));
     log.say(&format!("== REFUSED (exit {code}): {plain}"));
     stick_rw();
-    save("refusal.json", &serde_json::to_string_pretty(&json!({"schema": "refusal/1", "exit_code": code, "reason": plain, "detail": detail, "installer": "subiquity", "created_utc": utc_now()})).unwrap_or_default());
+    save(
+        "refusal.json",
+        &serde_json::to_string_pretty(&json!({"schema": "refusal/1", "exit_code": code, "reason": plain, "detail": detail, "installer": "subiquity", "created_utc": utc_now()})).unwrap_or_default(),
+    );
     // one line a refusal, never rewritten: a stick that refused twice says so
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(format!("{REPORT}/refusals.log")) {
         use std::io::Write;
@@ -451,7 +466,9 @@ fn refuse_and_restart(log: &Log, code: i32, plain: &str, detail: &str) -> ! {
     sync();
     sync();
     let secs = test_secs("UPG_TEST_REFUSAL_SECS", 60) as u64;
-    let body = format!("\n\n   NOTHING WAS CHANGED ON THIS COMPUTER.\n\n   The installer stopped before touching anything, because\n   {plain}.\n\n   It restarts in {secs} seconds, exactly as it was before.\n\n   The details are saved on the USB stick, in upgrade_\\report.\n");
+    let body = format!(
+        "\n\n   NOTHING WAS CHANGED ON THIS COMPUTER.\n\n   The installer stopped before touching anything, because\n   {plain}.\n\n   It restarts in {secs} seconds, exactly as it was before.\n\n   The details are saved on the USB stick, in upgrade_\\report.\n"
+    );
     // every screen that is open says so: the text consoles, and the desktop's users
     for tty in ["/dev/tty1", "/dev/tty9", "/dev/console"] {
         let _ = std::fs::write(tty, format!("\x1b[2J\x1b[H{body}"));
@@ -540,8 +557,15 @@ pub fn early(job_path: &str) -> i32 {
         refuse_and_restart(&log, CHARGER_CODE, CHARGER_REFUSED, "on battery: the charger did not come within 15 minutes");
     }
     // NVIDIA's own driver, from the stick, only for a card the stick carries one for (R47)
-    let nvidia = crate::nvidia::plan(&serde_json::from_str(crate::nvidia::TABLE).unwrap_or(Value::Null), &format!("{}-{}", jq(&facts.job, "intent.distro.name"), jq(&facts.job, "intent.distro.release")), &crate::nvidia::cards("/sys/bus/pci/devices"));
-    log.say(&format!("== NVIDIA: {}", if nvidia.cards.is_empty() { "no NVIDIA graphics card".to_string() } else { format!("{} -> drivers {}", nvidia.record()["cards"], if nvidia.install() { "on" } else { "off" }) }));
+    let nvidia = crate::nvidia::plan(
+        &serde_json::from_str(crate::nvidia::TABLE).unwrap_or(Value::Null),
+        &format!("{}-{}", jq(&facts.job, "intent.distro.name"), jq(&facts.job, "intent.distro.release")),
+        &crate::nvidia::cards("/sys/bus/pci/devices"),
+    );
+    log.say(&format!(
+        "== NVIDIA: {}",
+        if nvidia.cards.is_empty() { "no NVIDIA graphics card".to_string() } else { format!("{} -> drivers {}", nvidia.record()["cards"], if nvidia.install() { "on" } else { "off" }) }
+    ));
     if !nvidia.why_not.is_empty() {
         log.say(&format!("   drivers stay off: {}", nvidia.why_not));
     }
@@ -558,7 +582,12 @@ pub fn early(job_path: &str) -> i32 {
     sync();
     if !std::fs::metadata(&converted).map(|m| m.len() > 0).unwrap_or(false) || exists(&armed) {
         let _ = std::fs::remove_file(&converted);
-        refuse_and_restart(&log, 29, "this USB stick could not be switched off as an installer, and without that it could install again by itself", "could not write upgrade_/converted or remove upgrade_/boot-install on the stick - no install without a disarmed stick (R35)");
+        refuse_and_restart(
+            &log,
+            29,
+            "this USB stick could not be switched off as an installer, and without that it could install again by itself",
+            "could not write upgrade_/converted or remove upgrade_/boot-install on the stick - no install without a disarmed stick (R35)",
+        );
     }
     log.say("== the stick is disarmed: upgrade_/converted written");
     // the real answer file, over the stick's placeholder: the installer reads it again after this hook
@@ -567,7 +596,11 @@ pub fn early(job_path: &str) -> i32 {
         refuse_and_restart(&log, 27, "the installer could not work out where to put Linux", &format!("could not write {ANSWER}: {e}"));
     }
     save("autoinstall.yaml", &text);
-    save("nvidia.json", &serde_json::to_string_pretty(&json!({"schema": "nvidia/1", "job_id": jq(&facts.job, "job_id"), "created_utc": utc_now(), "plan": nvidia.record(), "branches": nvidia.branches()})).unwrap_or_default());
+    save(
+        "nvidia.json",
+        &serde_json::to_string_pretty(&json!({"schema": "nvidia/1", "job_id": jq(&facts.job, "job_id"), "created_utc": utc_now(), "plan": nvidia.record(), "branches": nvidia.branches()}))
+            .unwrap_or_default(),
+    );
     save("commit.json", &serde_json::to_string_pretty(&json!({"schema": "commit/1", "by": "the-window", "crossed_utc": utc_now()})).unwrap_or_default());
     save("early.json", &serde_json::to_string_pretty(&json!({"schema": "early/1", "mode": "install", "job_id": jq(&facts.job, "job_id"), "system": facts.system.dev, "matched_by": facts.system.matched_by, "system_serial": facts.system.serial, "home": facts.home.as_ref().map(|h| h.dev.clone()), "payload": facts.payload.clone().unwrap_or_default(), "secure_boot": run("mokutil", &["--sb-state"]).out.trim(), "created_utc": utc_now()})).unwrap_or_default());
     // the record `outcome` reads after the install, in the shape `verify` writes it for Fedora.
@@ -613,11 +646,17 @@ pub fn late(job_path: &str) -> i32 {
     // the bench's first-start marker, only on a stick the rig marked (as Fedora's bench marker)
     if exists(&format!("{STICK}/upgrade_/bench-ubuntu")) && exists(&format!("{STICK}/upgrade_/bench-firstboot.sh")) {
         let _ = std::fs::copy(format!("{STICK}/upgrade_/bench-firstboot.sh"), "/target/usr/local/sbin/upg-bench-firstboot.sh");
-        let _ = std::fs::write("/target/etc/systemd/system/upg-bench-firstboot.service", "[Unit]\nDescription=upgrade_ rig: record the first start\nAfter=multi-user.target\n[Service]\nType=oneshot\nExecStart=/bin/sh /usr/local/sbin/upg-bench-firstboot.sh\n[Install]\nWantedBy=multi-user.target\n");
+        let _ = std::fs::write(
+            "/target/etc/systemd/system/upg-bench-firstboot.service",
+            "[Unit]\nDescription=upgrade_ rig: record the first start\nAfter=multi-user.target\n[Service]\nType=oneshot\nExecStart=/bin/sh /usr/local/sbin/upg-bench-firstboot.sh\n[Install]\nWantedBy=multi-user.target\n",
+        );
         let _ = std::os::unix::fs::symlink("/etc/systemd/system/upg-bench-firstboot.service", "/target/etc/systemd/system/multi-user.target.wants/upg-bench-firstboot.service");
     }
     stick_rw();
-    let expected: Vec<String> = serde_json::from_str::<Value>(&read_to_string(&format!("{REPORT}/nvidia.json"))).ok().and_then(|v| v["branches"].as_array().map(|a| a.iter().filter_map(|b| b.as_str().map(str::to_string)).collect())).unwrap_or_default();
+    let expected: Vec<String> = serde_json::from_str::<Value>(&read_to_string(&format!("{REPORT}/nvidia.json")))
+        .ok()
+        .and_then(|v| v["branches"].as_array().map(|a| a.iter().filter_map(|b| b.as_str().map(str::to_string)).collect()))
+        .unwrap_or_default();
     let rec = json!({"schema": "late/1", "job_id": jq(&job, "job_id"), "created_utc": utc_now(),
         "lsblk": run("lsblk", &["-b", "-o", "NAME,SIZE,TYPE,FSTYPE,PARTTYPENAME,MOUNTPOINTS"]).out,
         "firmware_entries": run("efibootmgr", &["-v"]).merged(), "fstab": read_to_string("/target/etc/fstab"),
@@ -636,7 +675,13 @@ pub fn late(job_path: &str) -> i32 {
 pub fn failed(job_path: &str) -> i32 {
     let job: Value = std::fs::read_to_string(job_path).ok().and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()).unwrap_or(Value::Null);
     stick_rw();
-    save("failed.json", &serde_json::to_string_pretty(&json!({"schema": "failed/1", "job_id": jq(&job, "job_id"), "created_utc": utc_now(), "lsblk": run("lsblk", &["-b", "-o", "NAME,SIZE,TYPE,FSTYPE,PARTTYPENAME"]).out})).unwrap_or_default());
+    save(
+        "failed.json",
+        &serde_json::to_string_pretty(
+            &json!({"schema": "failed/1", "job_id": jq(&job, "job_id"), "created_utc": utc_now(), "lsblk": run("lsblk", &["-b", "-o", "NAME,SIZE,TYPE,FSTYPE,PARTTYPENAME"]).out}),
+        )
+        .unwrap_or_default(),
+    );
     run("tar", &["czf", &format!("{REPORT}/installer-logs.tgz"), "/var/log/installer"]);
     sync();
     0
@@ -663,7 +708,17 @@ mod tests {
         Found { dev: "/dev/sda".into(), matched_by: "unique_id via wwn-0x60022480d990bd51d172abb88dc5d7c3".into(), size: "42949672960".into(), serial: "3600224".into() }
     }
     fn facts() -> Facts {
-        Facts { job: job("clean-slate", 1), mode_verify: false, system: sda(), home: None, converted: None, payload: Ok("ok".into()), table: None, windows_esp: vec![], snapshot: Err("not taken".into()) }
+        Facts {
+            job: job("clean-slate", 1),
+            mode_verify: false,
+            system: sda(),
+            home: None,
+            converted: None,
+            payload: Ok("ok".into()),
+            table: None,
+            windows_esp: vec![],
+            snapshot: Err("not taken".into()),
+        }
     }
     fn code(f: &Facts) -> i32 {
         match judge(f) {
@@ -726,11 +781,17 @@ mod tests {
     const WIN: &str = "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7";
     /// The rig's Windows disk after the shrink: 100 MiB boot, 16 MiB reserved, Windows, then free.
     fn table() -> Table {
-        Table { label: "gpt".into(), sector: 512, first: 34, last: 83886046 + 83886080, parts: vec![
-            Part { number: 1, start: 2048, sectors: 204800, type_guid: ESP_TYPE.into() },
-            Part { number: 2, start: 206848, sectors: 32768, type_guid: "e3c9e316-0b5c-4db8-817d-f92df00215ae".into() },
-            Part { number: 3, start: 239616, sectors: 100421632, type_guid: WIN.into() },
-        ] }
+        Table {
+            label: "gpt".into(),
+            sector: 512,
+            first: 34,
+            last: 83886046 + 83886080,
+            parts: vec![
+                Part { number: 1, start: 2048, sectors: 204800, type_guid: ESP_TYPE.into() },
+                Part { number: 2, start: 206848, sectors: 32768, type_guid: "e3c9e316-0b5c-4db8-817d-f92df00215ae".into() },
+                Part { number: 3, start: 239616, sectors: 100421632, type_guid: WIN.into() },
+            ],
+        }
     }
     fn keep() -> Facts {
         let mut f = facts();
@@ -825,7 +886,10 @@ mod tests {
         f.home = Some(Found { dev: "/dev/sda".into(), size: "1000".into(), ..Found::default() });
         assert_eq!(code(&f), 20, "the system drive");
         f.home = Some(Found { dev: "/dev/sdb".into(), size: "1000".into(), ..Found::default() });
-        assert_eq!(judge(&f), Decision::Install(Storage::Erase { system: Disk { path: "/dev/sda".into(), serial: "3600224".into() }, home: Some(Disk { path: "/dev/sdb".into(), serial: String::new() }) }));
+        assert_eq!(
+            judge(&f),
+            Decision::Install(Storage::Erase { system: Disk { path: "/dev/sda".into(), serial: "3600224".into() }, home: Some(Disk { path: "/dev/sdb".into(), serial: String::new() }) })
+        );
     }
 
     #[test]
@@ -850,7 +914,19 @@ mod tests {
     #[test]
     fn the_manifest_must_name_what_the_installer_starts_from_and_everything_it_installs_from() {
         let h = "a".repeat(64);
-        let full: String = ["casper/vmlinuz", "casper/initrd", "casper/install-sources.yaml", "casper/minimal.squashfs", "EFI/boot/bootx64.efi", "EFI/boot/grubx64.efi", "pool/main/s/shim/shim.deb", "upgrade_/job.json"].iter().map(|p| format!("{h}  ./{p}\n")).collect();
+        let full: String = [
+            "casper/vmlinuz",
+            "casper/initrd",
+            "casper/install-sources.yaml",
+            "casper/minimal.squashfs",
+            "EFI/boot/bootx64.efi",
+            "EFI/boot/grubx64.efi",
+            "pool/main/s/shim/shim.deb",
+            "upgrade_/job.json",
+        ]
+        .iter()
+        .map(|p| format!("{h}  ./{p}\n"))
+        .collect();
         let stick: Vec<String> = ["casper/vmlinuz", "casper/initrd", "casper/install-sources.yaml", "casper/minimal.squashfs", "pool/main/s/shim/shim.deb"].iter().map(|s| s.to_string()).collect();
         let plan = payload_plan(&full, &stick).unwrap();
         assert_eq!(plan.len(), 7, "the kit's own files are not Ubuntu's");

@@ -6,7 +6,7 @@
 use crate::check::{ReleaseVerdict, Scan, Status};
 use crate::data::Release;
 use crate::facts::{KitBootFile, SbatSource};
-use crate::ps::{eq_ci, matches, s, truthy, Version};
+use crate::ps::{Version, eq_ci, matches, s, truthy};
 
 /// `component -> generation`, in the order first seen, plus the level's date.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -68,10 +68,7 @@ pub fn merge(levels: &[SbatMap]) -> SbatMap {
 /// The components of one boot file that the level refuses, as
 /// `grub,3 < grub,5`. Empty means the level allows the file.
 pub fn revoked(level: &SbatMap, file: &SbatMap) -> Vec<String> {
-    file.parts
-        .iter()
-        .filter_map(|(k, g)| level.get(k).filter(|need| g < need).map(|need| format!("{k},{g} < {k},{need}")))
-        .collect()
+    file.parts.iter().filter_map(|(k, g)| level.get(k).filter(|need| g < need).map(|need| format!("{k},{g} < {k},{need}"))).collect()
 }
 
 const TITLE: &str = "Secure Boot revocations";
@@ -93,9 +90,8 @@ pub fn judge_sbat(scan: &mut Scan, secure_boot: Option<i64>, levels: &[SbatSourc
 
     if files.is_empty() {
         let from = if sources.is_empty() { "nothing readable" } else { &sources };
-        scan.add("Fundamentals", TITLE, Status::Info, lv_text).note(format!(
-            "Secure Boot refuses Linux boot programs older than this level (from: {from}). Run the scanner from the upgrade_ stick to check the stick's own boot files against it."
-        ));
+        scan.add("Fundamentals", TITLE, Status::Info, lv_text)
+            .note(format!("Secure Boot refuses Linux boot programs older than this level (from: {from}). Run the scanner from the upgrade_ stick to check the stick's own boot files against it."));
         return;
     }
     let (mut bad, mut unread) = (Vec::new(), Vec::new());
@@ -130,8 +126,7 @@ pub fn judge_sbat(scan: &mut Scan, secure_boot: Option<i64>, levels: &[SbatSourc
         return;
     }
     let names = files.iter().map(|f| s(&f.name)).collect::<Vec<_>>().join(", ");
-    scan.add("Fundamentals", TITLE, Status::Ok, format!("the stick's boot files meet this computer's {lv_text}"))
-        .note(format!("Checked: {names} (from: {sources})."));
+    scan.add("Fundamentals", TITLE, Status::Ok, format!("the stick's boot files meet this computer's {lv_text}")).note(format!("Checked: {names} (from: {sources})."));
 }
 
 /// Test-UpgReleases: which releases in the table this computer can start,
@@ -165,7 +160,13 @@ pub fn judge_releases(scan: &mut Scan, secure_boot: Option<i64>, level: &SbatMap
                 }
             }
         }
-        let starts = if !why.is_empty() { "no" } else if !unknown.is_empty() { "unknown" } else { "yes" };
+        let starts = if !why.is_empty() {
+            "no"
+        } else if !unknown.is_empty() {
+            "unknown"
+        } else {
+            "yes"
+        };
         let kernel = r.installed_kernel().map_or(String::new(), |(_, text)| text.to_string());
         scan.releases.push(ReleaseVerdict { id: r.id.clone(), name: r.name.clone(), starts: starts.into(), why, kernel });
     }
@@ -216,8 +217,11 @@ fn releases_check(scan: &mut Scan, by_kernel: bool) {
     const T: &str = RELEASES_TITLE;
     if !yes.is_empty() {
         let names = yes.iter().map(|r| r.name.as_str()).collect::<Vec<_>>().join(", ");
-        scan.add("Fundamentals", T, Status::Ok, format!("starts on this computer: {names}"))
-            .note(if no.is_empty() { "Every release in the kit's table starts here.".to_string() } else { format!("Not these: {no_text}") });
+        scan.add("Fundamentals", T, Status::Ok, format!("starts on this computer: {names}")).note(if no.is_empty() {
+            "Every release in the kit's table starts here.".to_string()
+        } else {
+            format!("Not these: {no_text}")
+        });
     } else if !unk.is_empty() {
         scan.add("Fundamentals", T, Status::Unknown, "could not read which signing keys this computer trusts")
             .note(if no.is_empty() { "The release check needs the firmware's key list.".to_string() } else { format!("Not these: {no_text}") })
@@ -235,7 +239,13 @@ mod kernel_tests {
     use crate::data::Kernel;
 
     fn release(id: &str, kernel: &str) -> Release {
-        Release { id: id.into(), name: id.into(), installer: Some("kickstart".into()), kernels: vec![Kernel { role: "installed".into(), file: "vmlinuz".into(), release: kernel.into(), sha256: String::new() }], ..Default::default() }
+        Release {
+            id: id.into(),
+            name: id.into(),
+            installer: Some("kickstart".into()),
+            kernels: vec![Kernel { role: "installed".into(), file: "vmlinuz".into(), release: kernel.into(), sha256: String::new() }],
+            ..Default::default()
+        }
     }
 
     /// The rewritten line stays where the first one stood: the report and

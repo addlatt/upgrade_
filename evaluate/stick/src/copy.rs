@@ -245,7 +245,10 @@ mod tests {
         std::fs::write(dir.join("EFI/BOOT/BOOTX64.EFI"), b"boot").unwrap();
         std::fs::write(dir.join("README-STICK.txt"), b"readme").unwrap();
         std::fs::write(dir.join("KIT-MANIFEST.txt"), "line 1\nline 2\nline 3\nline 4\n").unwrap();
-        let entries: Vec<(String, String)> = [("EFI/BOOT/BOOTX64.EFI", "boot"), ("README-STICK.txt", "readme"), ("KIT-MANIFEST.txt", "line 1\nline 2\nline 3\nline 4\n")].iter().map(|(p, c)| (p.to_string(), format!("{:x}", Sha256::digest(c.as_bytes())))).collect();
+        let entries: Vec<(String, String)> = [("EFI/BOOT/BOOTX64.EFI", "boot"), ("README-STICK.txt", "readme"), ("KIT-MANIFEST.txt", "line 1\nline 2\nline 3\nline 4\n")]
+            .iter()
+            .map(|(p, c)| (p.to_string(), format!("{:x}", Sha256::digest(c.as_bytes()))))
+            .collect();
         let text: String = entries.iter().map(|(p, h)| format!("{h}  ./{p}\n")).collect();
         std::fs::write(dir.join("SHA256SUMS"), text).unwrap();
         entries

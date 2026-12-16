@@ -4,8 +4,10 @@
 
 use super::win::{utc_to_local, wide};
 use crate::ps::Stamp;
+use windows::Win32::System::EventLog::{
+    EVT_HANDLE, EvtClose, EvtFormatMessage, EvtFormatMessageEvent, EvtNext, EvtOpenPublisherMetadata, EvtQuery, EvtQueryChannelPath, EvtQueryReverseDirection, EvtRender, EvtRenderEventXml,
+};
 use windows::core::PCWSTR;
-use windows::Win32::System::EventLog::{EvtClose, EvtFormatMessage, EvtFormatMessageEvent, EvtNext, EvtOpenPublisherMetadata, EvtQuery, EvtQueryChannelPath, EvtQueryReverseDirection, EvtRender, EvtRenderEventXml, EVT_HANDLE};
 
 #[derive(Debug, Clone)]
 pub struct Event {

@@ -337,7 +337,17 @@ pub mod tests {
         assert_eq!(dest_of("EFI/boot/bootx64.efi"), "EFI\\BOOT\\bootx64.efi");
         assert_eq!(dest_of("casper/minimal.squashfs"), "casper\\minimal.squashfs");
         assert_eq!(dest_of("pool/main/g/grub2/grub-efi_2.14_amd64.deb"), "pool\\main\\g\\grub2\\grub-efi_2.14_amd64.deb");
-        for p in ["casper\\vmlinuz", "pool\\main\\a\\b.deb", "dists\\resolute\\Release", ".disk\\info", "boot\\grub\\loopback.cfg", "boot\\grub\\x86_64-efi\\normal.mod", "EFI\\BOOT\\mmx64.efi", "md5sum.txt", "boot.catalog"] {
+        for p in [
+            "casper\\vmlinuz",
+            "pool\\main\\a\\b.deb",
+            "dists\\resolute\\Release",
+            ".disk\\info",
+            "boot\\grub\\loopback.cfg",
+            "boot\\grub\\x86_64-efi\\normal.mod",
+            "EFI\\BOOT\\mmx64.efi",
+            "md5sum.txt",
+            "boot.catalog",
+        ] {
             assert!(release_owned(p), "{p}");
         }
         for p in ["boot\\grub\\grub.cfg", "autoinstall.yaml", "upgrade_\\job.json", "casper", "EFI\\BOOT\\grub.cfg", "EFI\\ubuntu\\shimx64.efi"] {

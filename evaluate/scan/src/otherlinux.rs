@@ -38,8 +38,36 @@ const LINUX_TYPES: [(&str, &str); 14] = [
 /// known to use. A folder not named here still counts when a Linux boot
 /// loader is found in it (`boot_loader`).
 const LINUX_FOLDERS: [&str; 30] = [
-    "fedora", "ubuntu", "debian", "centos", "redhat", "rhel", "almalinux", "rocky", "opensuse", "sled", "sles", "arch", "manjaro", "endeavouros", "cachyos", "garuda", "pop", "neon",
-    "elementary", "zorin", "kali", "gentoo", "void", "nixos", "bazzite", "grub", "systemd", "linux", "refind", "qubes",
+    "fedora",
+    "ubuntu",
+    "debian",
+    "centos",
+    "redhat",
+    "rhel",
+    "almalinux",
+    "rocky",
+    "opensuse",
+    "sled",
+    "sles",
+    "arch",
+    "manjaro",
+    "endeavouros",
+    "cachyos",
+    "garuda",
+    "pop",
+    "neon",
+    "elementary",
+    "zorin",
+    "kali",
+    "gentoo",
+    "void",
+    "nixos",
+    "bazzite",
+    "grub",
+    "systemd",
+    "linux",
+    "refind",
+    "qubes",
 ];
 
 /// The kind of Linux partition a GPT type names, or nothing.
@@ -155,7 +183,14 @@ mod tests {
     fn the_boot_partition_is_read_folder_by_folder() {
         let root = std::env::temp_dir().join(format!("upgrade-scan-otherlinux-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        for (dir, file) in [("EFI/Microsoft/Boot", "bootmgfw.efi"), ("EFI/Boot", "bootx64.efi"), ("EFI/fedora", "shimx64.efi"), ("EFI/Mystery", "grubx64.efi"), ("EFI/Insyde", "isflash.efi"), ("upgrade_", "rolled-back.json")] {
+        for (dir, file) in [
+            ("EFI/Microsoft/Boot", "bootmgfw.efi"),
+            ("EFI/Boot", "bootx64.efi"),
+            ("EFI/fedora", "shimx64.efi"),
+            ("EFI/Mystery", "grubx64.efi"),
+            ("EFI/Insyde", "isflash.efi"),
+            ("upgrade_", "rolled-back.json"),
+        ] {
             std::fs::create_dir_all(root.join(dir)).unwrap();
             std::fs::write(root.join(dir).join(file), b"x").unwrap();
         }

@@ -5,7 +5,7 @@
 //! writes it checks that this drive looks like the kit's stick and is not
 //! in the middle of a conversion.
 
-use crate::plan::{release_owned, Plan};
+use crate::plan::{Plan, release_owned};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -143,7 +143,17 @@ pub fn owned_on_stick(root: &Path, sums: &str) -> Vec<String> {
             }
         }
     }
-    for f in ["EFI\\BOOT\\mmx64.efi", "md5sum.txt", "boot.catalog", "EFI\\BOOT\\BOOTX64.EFI", "EFI\\BOOT\\grubx64.efi", "images\\pxeboot\\vmlinuz", "images\\pxeboot\\initrd.img", "images\\install.img", "release.json"] {
+    for f in [
+        "EFI\\BOOT\\mmx64.efi",
+        "md5sum.txt",
+        "boot.catalog",
+        "EFI\\BOOT\\BOOTX64.EFI",
+        "EFI\\BOOT\\grubx64.efi",
+        "images\\pxeboot\\vmlinuz",
+        "images\\pxeboot\\initrd.img",
+        "images\\install.img",
+        "release.json",
+    ] {
         if under(root, f).exists() && !v.iter().any(|x| x.eq_ignore_ascii_case(f)) {
             v.push(f.into());
         }
@@ -159,7 +169,13 @@ pub fn holds(root: &Path, plan: &Plan) -> Result<(), String> {
     let (id, desktop) = (rel["id"].as_str().unwrap_or(""), rel["desktop"].as_str().unwrap_or(""));
     // a stick make-kit.sh built whole carries every desktop and says none; its files are checked below
     if id != plan.id || (!desktop.is_empty() && desktop != plan.desktop) {
-        return Err(format!("this stick carries {} ({}), not {} ({})", rel["name"].as_str().unwrap_or(id), if desktop.is_empty() { "a kit-built stick" } else { desktop }, plan.name, plan.desktop_label));
+        return Err(format!(
+            "this stick carries {} ({}), not {} ({})",
+            rel["name"].as_str().unwrap_or(id),
+            if desktop.is_empty() { "a kit-built stick" } else { desktop },
+            plan.name,
+            plan.desktop_label
+        ));
     }
     let sums = read_sums(&std::fs::read_to_string(root.join("SHA256SUMS")).unwrap_or_default());
     let sum_of = |p: &str| sums.iter().find(|(q, _)| q.eq_ignore_ascii_case(p)).map(|(_, h)| h.clone());

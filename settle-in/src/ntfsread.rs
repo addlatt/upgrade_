@@ -87,9 +87,7 @@ impl Volume {
             let next = {
                 let index = f.directory_index(&mut *fs).map_err(|e| format!("{}: {}", rel, e))?;
                 let mut finder = index.finder();
-                let entry = NtfsFileNameIndex::find(&mut finder, &self.ntfs, &mut *fs, part)
-                    .ok_or_else(|| format!("{}: {} is not there", rel, part))?
-                    .map_err(err)?;
+                let entry = NtfsFileNameIndex::find(&mut finder, &self.ntfs, &mut *fs, part).ok_or_else(|| format!("{}: {} is not there", rel, part))?.map_err(err)?;
                 entry.to_file(&self.ntfs, &mut *fs).map_err(err)?
             };
             f = next;
@@ -231,7 +229,7 @@ fn read_full<V: NtfsReadSeek, T: Read + Seek>(v: &mut V, fs: &mut T, b: &mut [u8
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pull::{walk, Listing, Seen, Tree};
+    use crate::pull::{Listing, Seen, Tree, walk};
     use serde_json::Value;
     use sha2::{Digest, Sha256};
 
@@ -318,10 +316,12 @@ mod tests {
         for (rel, size) in &w.copy {
             let e = entries.iter().find(|e| e["rel"] == rel.as_str()).unwrap();
             let mut h = Sha256::new();
-            let n = v.read(&format!("{}/{}", docs, rel), &mut |b| {
-                h.update(b);
-                Ok(())
-            }).unwrap();
+            let n = v
+                .read(&format!("{}/{}", docs, rel), &mut |b| {
+                    h.update(b);
+                    Ok(())
+                })
+                .unwrap();
             assert_eq!(n, *size, "{}", rel);
             if let Some(want) = e["sha256"].as_str() {
                 assert_eq!(hex(&h.finalize()), want, "{} reads back as Windows wrote it", rel);

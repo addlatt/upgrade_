@@ -7,7 +7,7 @@
 //! 2026-09-26). The rest is listed with the reason, never guessed.
 
 use crate::val::{at, eq_ci, items, one_of, s, truthy};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 type Node<'a> = roxmltree::Node<'a, 'a>;
 
@@ -106,7 +106,13 @@ pub fn harvest_wifi(api: &Value, stored_count: i64, dir: &str) -> Result<(Value,
         }
         return Ok((json!({"result": "no-wireless", "secrets_dir": null, "profiles": []}), Vec::new()));
     }
-    let rows: Vec<(Value, String)> = items(at(api, "Profiles")).into_iter().filter_map(|pr| { let xml = s(at(pr, "Xml")); profile_row(&xml).map(|r| (r, xml)) }).collect();
+    let rows: Vec<(Value, String)> = items(at(api, "Profiles"))
+        .into_iter()
+        .filter_map(|pr| {
+            let xml = s(at(pr, "Xml"));
+            profile_row(&xml).map(|r| (r, xml))
+        })
+        .collect();
     if rows.len() as i64 != stored_count {
         return Err(format!("Windows has {stored_count} saved Wi-Fi network(s) on disk but {} could be read - one would be missing after the move", rows.len()));
     }

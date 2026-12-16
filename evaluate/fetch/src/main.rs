@@ -37,11 +37,7 @@ fn own_drive() -> (String, std::path::PathBuf) {
     let dir = upgrade_scan::kit::own_root().unwrap_or_default();
     let s = dir.to_string_lossy().to_string();
     // a drive's root: `E:\` (and nothing after it)
-    if s.len() == 3 && s.as_bytes()[1] == b':' && s.ends_with('\\') && s.as_bytes()[0].is_ascii_alphabetic() {
-        (s[..2].to_uppercase(), std::path::PathBuf::from(&s))
-    } else {
-        (String::new(), dir)
-    }
+    if s.len() == 3 && s.as_bytes()[1] == b':' && s.ends_with('\\') && s.as_bytes()[0].is_ascii_alphabetic() { (s[..2].to_uppercase(), std::path::PathBuf::from(&s)) } else { (String::new(), dir) }
 }
 
 #[cfg(windows)]
@@ -74,7 +70,8 @@ mod machine {
             };
             let mut label = vec![0u16; 64];
             let mut fs = vec![0u16; 64];
-            let ok = !self.drive.is_empty() && unsafe { GetVolumeInformationW(root.as_ptr(), label.as_mut_ptr(), 64, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), fs.as_mut_ptr(), 64) } != 0;
+            let ok = !self.drive.is_empty()
+                && unsafe { GetVolumeInformationW(root.as_ptr(), label.as_mut_ptr(), 64, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), fs.as_mut_ptr(), 64) } != 0;
             let text = |v: &[u16]| String::from_utf16_lossy(&v[..v.iter().position(|c| *c == 0).unwrap_or(v.len())]);
             StickFacts {
                 drive: self.drive.clone(),
@@ -170,7 +167,11 @@ fn rehearse(plan: &plan::Plan, from: Option<&str>) -> ExitCode {
     let root = std::env::temp_dir().join("upgrade_-fetch-rehearsal");
     if !root.join("KIT-MANIFEST.txt").exists() {
         let _ = std::fs::remove_dir_all(&root);
-        if let Err(e) = std::fs::create_dir_all(root.join("upgrade_")).and_then(|_| std::fs::write(root.join("KIT-MANIFEST.txt"), "a rehearsal folder, not a stick\n")).and_then(|_| std::fs::write(root.join("UPGRADE.exe"), "")).and_then(|_| std::fs::write(root.join("SHA256SUMS"), "")) {
+        if let Err(e) = std::fs::create_dir_all(root.join("upgrade_"))
+            .and_then(|_| std::fs::write(root.join("KIT-MANIFEST.txt"), "a rehearsal folder, not a stick\n"))
+            .and_then(|_| std::fs::write(root.join("UPGRADE.exe"), ""))
+            .and_then(|_| std::fs::write(root.join("SHA256SUMS"), ""))
+        {
             println!("REFUSED: could not make {}: {e}", root.display());
             return ExitCode::from(1);
         }

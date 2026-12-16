@@ -6,7 +6,7 @@
 use crate::check::{Scan, Status};
 use crate::data::tables;
 use crate::facts::{BitLockerState, DiskFacts, EspFacts, PhysicalDiskFacts, Pnp, VolumeHealth};
-use crate::parse::{ntfs98_fresh, pci_id, shrink_blocker, shrink_mitigable, ShrinkBlocker};
+use crate::parse::{ShrinkBlocker, ntfs98_fresh, pci_id, shrink_blocker, shrink_mitigable};
 use crate::ps::{eq_ci, matches, n, num, round1, s, starts_with_ci, truthy};
 
 const GB: f64 = 1073741824.0;
@@ -170,8 +170,9 @@ pub fn physical_disk(scan: &mut Scan, facts: Option<&PhysicalDiskFacts>) {
     const T: &str = "Disk health";
     let Some(f) = facts.filter(|f| f.found) else {
         let why = facts.filter(|f| truthy(&f.error)).map(|f| format!(" ({})", s(&f.error))).unwrap_or_default();
-        scan.add("Storage", T, Status::Unknown, "could not read the drive health")
-            .note(format!("Windows did not report a health status for the drive that holds C:{why}. The converter reads this again before it does anything and refuses the disk-check step without it."));
+        scan.add("Storage", T, Status::Unknown, "could not read the drive health").note(format!(
+            "Windows did not report a health status for the drive that holds C:{why}. The converter reads this again before it does anything and refuses the disk-check step without it."
+        ));
         return;
     };
     let mut counters = String::new();
@@ -256,8 +257,9 @@ pub fn physical_disk(scan: &mut Scan, facts: Option<&PhysicalDiskFacts>) {
         return;
     }
     if eq_ci(health, "Healthy") {
-        scan.add("Storage", T, Status::Ok, what)
-            .note(format!("Windows' own health check reports nothing wrong with the drive that holds Windows, and the last 30 days of its error log hold no bad-block, paging or reset events for it.{counters}"));
+        scan.add("Storage", T, Status::Ok, what).note(format!(
+            "Windows' own health check reports nothing wrong with the drive that holds Windows, and the last 30 days of its error log hold no bad-block, paging or reset events for it.{counters}"
+        ));
     } else if eq_ci(health, "Warning") {
         scan.add("Storage", T, Status::Warn, what)
             .note(format!("Windows reports a warning for the drive that holds Windows - it is showing early signs of trouble.{counters} The converter will not shrink this drive or run a disk check on it, so keeping Windows as a fallback is not offered; converting is still possible by erasing everything, which keeps no files: copy what you cannot lose to another place first."))
@@ -355,8 +357,7 @@ pub fn volume_health(scan: &mut Scan, is_admin: bool, health: Option<&VolumeHeal
         return;
     }
     let why = if truthy(&h.error) { format!(": {}", s(&h.error)) } else { String::new() };
-    scan.add("Storage", T, Status::Unknown, "could not read the volume flag")
-        .note(format!("fsutil did not answer in a form this scanner understands{why}."));
+    scan.add("Storage", T, Status::Unknown, "could not read the volume flag").note(format!("fsutil did not answer in a form this scanner understands{why}."));
 }
 
 /// `hiberboot_enabled`: 1 on, 0 off, nothing = the key could not be read
@@ -436,6 +437,5 @@ pub fn esp(scan: &mut Scan, is_admin: bool, facts: Option<&EspFacts>) {
             .remedy("Nothing to do by hand - do not resize or delete files on the boot partition yourself. Keeping Windows is not offered on this computer; nothing is erased unless you choose it.");
         return;
     }
-    scan.add("Storage", T, Status::Ok, format!("{free} MiB free; Windows boots from it"))
-        .note("The boot partition has room to add Linux's boot files while keeping Windows bootable alongside.");
+    scan.add("Storage", T, Status::Ok, format!("{free} MiB free; Windows boots from it")).note("The boot partition has room to add Linux's boot files while keeping Windows bootable alongside.");
 }

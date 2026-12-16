@@ -97,8 +97,27 @@ pub fn sha512_crypt_with(password: &str, salt: &str, rounds: u32, rounds_given: 
     }
     // step 22: the SHA-512 byte order into crypt's base-64
     const ORDER: [[usize; 3]; 21] = [
-        [0, 21, 42], [22, 43, 1], [44, 2, 23], [3, 24, 45], [25, 46, 4], [47, 5, 26], [6, 27, 48], [28, 49, 7], [50, 8, 29], [9, 30, 51], [31, 52, 10],
-        [53, 11, 32], [12, 33, 54], [34, 55, 13], [56, 14, 35], [15, 36, 57], [37, 58, 16], [59, 17, 38], [18, 39, 60], [40, 61, 19], [62, 20, 41],
+        [0, 21, 42],
+        [22, 43, 1],
+        [44, 2, 23],
+        [3, 24, 45],
+        [25, 46, 4],
+        [47, 5, 26],
+        [6, 27, 48],
+        [28, 49, 7],
+        [50, 8, 29],
+        [9, 30, 51],
+        [31, 52, 10],
+        [53, 11, 32],
+        [12, 33, 54],
+        [34, 55, 13],
+        [56, 14, 35],
+        [15, 36, 57],
+        [37, 58, 16],
+        [59, 17, 38],
+        [18, 39, 60],
+        [40, 61, 19],
+        [62, 20, 41],
     ];
     let mut out = String::with_capacity(86);
     for t in ORDER {
@@ -127,7 +146,7 @@ pub fn new_salt() -> Result<String, String> {
 
 #[cfg(windows)]
 pub fn os_random(buf: &mut [u8]) -> Result<(), String> {
-    use windows::Win32::Security::Cryptography::{BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG};
+    use windows::Win32::Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom};
     unsafe { BCryptGenRandom(None, buf, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }.ok().map_err(|e| format!("the OS random source failed: {e}"))
 }
 

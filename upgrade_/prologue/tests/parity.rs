@@ -4,9 +4,9 @@
 //! inputs, plus more. `golden.json` is what the PowerShell returned for
 //! each (written by `golden.ps1`). Every return must be equal in full.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use upgrade_prologue::val::{int, items, s, truthy};
-use upgrade_prologue::{judge, state, FOLLOWS_PROLOGUE};
+use upgrade_prologue::{FOLLOWS_PROLOGUE, judge, state};
 use upgrade_scan::facts::DiskEvent;
 use upgrade_scan::ps::Stamp;
 
@@ -86,7 +86,10 @@ fn run(fn_name: &str, a: &Value) -> Value {
             json!({"Verdict": r.verdict, "Records": r.records, "Queued": r.queued})
         }
         "ConvertFrom-PrologueDiskEvents" => {
-            let events: Vec<DiskEvent> = items(arg("Events")).into_iter().map(|e| DiskEvent { id: int(&e["Id"]), time_created: Stamp::parse(e["TimeCreated"]["date"].as_str().unwrap()).unwrap(), message: Some(s(&e["Message"])) }).collect();
+            let events: Vec<DiskEvent> = items(arg("Events"))
+                .into_iter()
+                .map(|e| DiskEvent { id: int(&e["Id"]), time_created: Stamp::parse(e["TimeCreated"]["date"].as_str().unwrap()).unwrap(), message: Some(s(&e["Message"])) })
+                .collect();
             let r = upgrade_scan::parse::disk_events(&events, int(arg("DiskNumber")));
             json!({"BadBlock": r.bad_block, "Paging": r.paging, "Reset": r.reset, "First": r.first.map(|t| t.iso()), "Last": r.last.map(|t| t.iso())})
         }
@@ -113,7 +116,9 @@ fn run(fn_name: &str, a: &Value) -> Value {
             // the round trip through the state file is the identity here
             state::block(&st)
         }
-        "stopped" => state::stopped_outcome(arg("Job"), &edited_state(arg("State")), &text(a, "StoppedAt"), &text(a, "Reason"), arg("WindowsPartition"), &format!("prologue {FOLLOWS_PROLOGUE}"), NOW_Z),
+        "stopped" => {
+            state::stopped_outcome(arg("Job"), &edited_state(arg("State")), &text(a, "StoppedAt"), &text(a, "Reason"), arg("WindowsPartition"), &format!("prologue {FOLLOWS_PROLOGUE}"), NOW_Z)
+        }
         "state" => {
             let st = state::new_state("j", "s", "E:\\", FOLLOWS_PROLOGUE, NOW_O);
             let mut old = st.clone();
@@ -250,7 +255,8 @@ fn stopped_outcomes_pass_the_contract() {
 #[test]
 fn a_crossed_commit_never_says_nothing_was_erased() {
     // upgrade-installer 0.2.0 writes commit.json just before the erase (2026-11-02)
-    let crossed = judge::erase_return(&json!({"schema": "commit/1", "by": "the-window", "crossed_utc": "2026-11-02T12:00:00Z"}), &json!({"identity": {"result": "pass"}, "payload": {"result": "pass"}}));
+    let crossed =
+        judge::erase_return(&json!({"schema": "commit/1", "by": "the-window", "crossed_utc": "2026-11-02T12:00:00Z"}), &json!({"identity": {"result": "pass"}, "payload": {"result": "pass"}}));
     assert_eq!(s(&crossed["StoppedAt"]), "install");
     assert!(s(&crossed["Reason"]).contains("may be partly erased"), "{crossed}");
     assert!(!s(&crossed["Reason"]).contains("nothing was erased"), "{crossed}");
@@ -263,11 +269,22 @@ fn a_crossed_commit_never_says_nothing_was_erased() {
 /// or its words promise a step the ladder does not take.
 #[test]
 fn the_scanner_names_the_ladders_rungs() {
-    use upgrade_scan::parse::{shrink_blocker, ShrinkBlocker};
+    use upgrade_scan::parse::{ShrinkBlocker, shrink_blocker};
     for name in [
-        r"\$Extend\$UsnJrnl:$J:$DATA", r"\$Extend\$UsnJrnl:$J", r"$Extend\$UsnJrnl", r"\$Extend\$UsnJrnl::$DATA", r"\$Extend\$UsnJrnl:$Max",
-        r"\System Volume Information\{9a1b2c3d-0000-0000-0000-000000000000}{3808876b-c176-4e48-b7ae-04046e6cc752}", r"\System Volume Information\tracking.log",
-        r"\hiberfil.sys", r"\pagefile.sys", r"\swapfile.sys", r"\$Mft::$BITMAP", r"\$Mft", r"\Users\someone\big.iso", "",
+        r"\$Extend\$UsnJrnl:$J:$DATA",
+        r"\$Extend\$UsnJrnl:$J",
+        r"$Extend\$UsnJrnl",
+        r"\$Extend\$UsnJrnl::$DATA",
+        r"\$Extend\$UsnJrnl:$Max",
+        r"\System Volume Information\{9a1b2c3d-0000-0000-0000-000000000000}{3808876b-c176-4e48-b7ae-04046e6cc752}",
+        r"\System Volume Information\tracking.log",
+        r"\hiberfil.sys",
+        r"\pagefile.sys",
+        r"\swapfile.sys",
+        r"\$Mft::$BITMAP",
+        r"\$Mft",
+        r"\Users\someone\big.iso",
+        "",
     ] {
         let said = shrink_blocker(name);
         assert_eq!(said == ShrinkBlocker::ChangeJournal, judge::usn_journal_file(name), "the change journal: '{name}'");
@@ -290,7 +307,10 @@ fn a_restart_is_only_taken_for_a_pagefile_that_is_known_to_be_off() {
         assert!(!judge::pagefile_off_confirmed(now), "{now:?} is not off");
     }
     // the reason says what Windows holds and what the write answered, for the log and the record
-    assert_eq!(judge::pagefile_not_off_reason(Some("AutomaticManagedPagefile = false: WMI error 0x8004100f"), Ok((true, 0))), "Windows still holds: managed by itself true, 0 set by hand; the write said: AutomaticManagedPagefile = false: WMI error 0x8004100f");
+    assert_eq!(
+        judge::pagefile_not_off_reason(Some("AutomaticManagedPagefile = false: WMI error 0x8004100f"), Ok((true, 0))),
+        "Windows still holds: managed by itself true, 0 set by hand; the write said: AutomaticManagedPagefile = false: WMI error 0x8004100f"
+    );
     assert_eq!(judge::pagefile_not_off_reason(None, Ok((false, 1))), "Windows still holds: managed by itself false, 1 set by hand; the write reported no error");
     assert_eq!(judge::pagefile_not_off_reason(None, Err("WMI: gone")), "Windows could not be asked what it holds now (WMI: gone); the write reported no error");
 }

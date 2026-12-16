@@ -47,9 +47,9 @@ fn tree(w: &Work) -> PathBuf {
 }
 
 fn set_offline(p: &Path) {
-    use windows::core::PCWSTR;
-    use windows::Win32::Storage::FileSystem::{GetFileAttributesW, SetFileAttributesW, FILE_FLAGS_AND_ATTRIBUTES};
     use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::Storage::FileSystem::{FILE_FLAGS_AND_ATTRIBUTES, GetFileAttributesW, SetFileAttributesW};
+    use windows::core::PCWSTR;
     let w: Vec<u16> = p.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
     unsafe {
         let a = GetFileAttributesW(PCWSTR(w.as_ptr()));
@@ -105,4 +105,3 @@ fn folder_stats_offline_attribute_file_counts_as_cloud_only() {
     set_offline(&w.file("tree\\placeholder.txt", 1, b'x'));
     assert_eq!(folder_stats(&t, 250000).cloud_only_files, 1);
 }
-

@@ -5,8 +5,8 @@
 //! `password-golden.json` is what the PowerShell returned for each (written
 //! by `password-golden.ps1`). Every return must be equal in full.
 
-use serde_json::{json, Value};
-use upgrade_job::password::{new_salt, pair_refusal, sha512_crypt, sha512_crypt_with, CRYPT_ALPHABET};
+use serde_json::{Value, json};
+use upgrade_job::password::{CRYPT_ALPHABET, new_salt, pair_refusal, sha512_crypt, sha512_crypt_with};
 
 fn cases() -> Vec<Value> {
     serde_json::from_str(include_str!("password-cases.json")).unwrap()
@@ -79,10 +79,22 @@ fn every_call_matches_powershell() {
 #[test]
 fn the_specification_vectors_hold() {
     assert_eq!(sha512_crypt("Hello world!", "saltstring", None), "$6$saltstring$svn8UoSVapNtMuq1ukKS4tPQd8iKwSMHWjl/O817G3uBnIFNjnQJuesI68u4OTLiBFdcbYEdFCoEOfaS35inz1");
-    assert_eq!(sha512_crypt("Hello world!", "saltstringsaltstring", Some(10000)), "$6$rounds=10000$saltstringsaltst$OW1/O6BYHV6BcXZu8QVeXbDWra3Oeqh0sbHbbMCVNSnCM/UrjmM0Dp8vOuZeHBy/YTBmSK6H9qs/y3RnOaw5v.");
-    assert_eq!(sha512_crypt("This is just a test", "toolongsaltstring", Some(5000)), "$6$rounds=5000$toolongsaltstrin$lQ8jolhgVRVhY4b5pZKaysCLi0QBxGoNeKQzQ3glMhwllF7oGDZxUhx1yxdYcz/e1JSbq3y6JMxxl8audkUEm0");
-    assert_eq!(sha512_crypt("a very much longer text to encrypt.  This one even stretches over morethan one line.", "anotherlongsaltstring", Some(1400)), "$6$rounds=1400$anotherlongsalts$POfYwTEok97VWcjxIiSOjiykti.o/pQs.wPvMxQ6Fm7I6IoYN3CmLs66x9t0oSwbtEW7o7UmJEiDwGqd8p4ur1");
-    assert_eq!(sha512_crypt("the minimum number is still observed", "roundstoolow", Some(10)), "$6$rounds=1000$roundstoolow$kUMsbe306n21p9R.FRkW3IGn.S9NPN0x50YhH1xhLsPuWGsUSklZt58jaTfF4ZEQpyUNGc0dqbpBYYBaHHrsX.");
+    assert_eq!(
+        sha512_crypt("Hello world!", "saltstringsaltstring", Some(10000)),
+        "$6$rounds=10000$saltstringsaltst$OW1/O6BYHV6BcXZu8QVeXbDWra3Oeqh0sbHbbMCVNSnCM/UrjmM0Dp8vOuZeHBy/YTBmSK6H9qs/y3RnOaw5v."
+    );
+    assert_eq!(
+        sha512_crypt("This is just a test", "toolongsaltstring", Some(5000)),
+        "$6$rounds=5000$toolongsaltstrin$lQ8jolhgVRVhY4b5pZKaysCLi0QBxGoNeKQzQ3glMhwllF7oGDZxUhx1yxdYcz/e1JSbq3y6JMxxl8audkUEm0"
+    );
+    assert_eq!(
+        sha512_crypt("a very much longer text to encrypt.  This one even stretches over morethan one line.", "anotherlongsaltstring", Some(1400)),
+        "$6$rounds=1400$anotherlongsalts$POfYwTEok97VWcjxIiSOjiykti.o/pQs.wPvMxQ6Fm7I6IoYN3CmLs66x9t0oSwbtEW7o7UmJEiDwGqd8p4ur1"
+    );
+    assert_eq!(
+        sha512_crypt("the minimum number is still observed", "roundstoolow", Some(10)),
+        "$6$rounds=1000$roundstoolow$kUMsbe306n21p9R.FRkW3IGn.S9NPN0x50YhH1xhLsPuWGsUSklZt58jaTfF4ZEQpyUNGc0dqbpBYYBaHHrsX."
+    );
     // checked 2026-09-26 against glibc crypt(3) and openssl passwd -6
     assert_eq!(sha512_crypt("pässwörd", "abcdefghijklmnop", None), "$6$abcdefghijklmnop$Z142AM4CbyHnvFikRKauX.vgsnvjYLvt4bZlZZZrlgVhDW0zltnUun6G9I5xvVirZ/Y9MRz96lJh5eoUicidR.");
 }
