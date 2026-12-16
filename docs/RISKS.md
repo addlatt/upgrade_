@@ -293,9 +293,10 @@ settle-in window's test is in neither `port-check.sh` nor `make-kit.sh`
 **Closes when.** A GitHub Action runs `./port-check.sh` on every PR, and
 every crate in the tree is in it.
 
-**Where it stands.** `[#...]` planned. No `.github/` folder, no workflow;
-GitHub enforces the pull request, not the checks
-([log](log/2026-11.md#2026-11-01-an-audit-of-the-code-against-the-docs-roadmap-items-2-4-16-17-19-20-21-r9-r31-r32-r33-r39-v10-v12-v13)).
+**Where it stands.** `[#...]` planned. One workflow builds the kit on
+every pull request and runs the tests `make-kit.sh` runs; none runs
+`./port-check.sh`
+([log](log/2026-12.md#2026-12-13-the-kit-workflows-first-runs-the-installers-parity-test-cannot-pass-on-github-r14-r32)).
 
 ## R10: NVIDIA detection matches rendered display text · low · planned
 

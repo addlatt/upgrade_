@@ -608,7 +608,7 @@ class BothFamiliesTests(unittest.TestCase):
             with open(os.path.join(d, n), "w") as f:
                 f.write("#!/bin/sh\necho ran-%s \"$@\"\n" % n)
             os.chmod(os.path.join(d, n), 0o755)
-        r = subprocess.run(["/bin/sh", "-c", oneclick.GRUB_TOOLS + "\"$GR\" x; \"$GE\" list"], env={"PATH": d + ":/usr/bin:/bin"}, capture_output=True, text=True)
+        r = subprocess.run(["/bin/sh", "-c", oneclick.GRUB_TOOLS + "\"$GR\" x; \"$GE\" list"], env={"PATH": d}, capture_output=True, text=True)
         shutil.rmtree(d)
         return r.stdout
 

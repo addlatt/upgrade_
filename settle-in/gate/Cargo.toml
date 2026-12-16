@@ -2,6 +2,7 @@
 name = "upgrade-gate"
 version = "0.5.2"
 edition = "2024"
+license = "GPL-3.0-only"
 
 # The gate on a "Go back to Windows" stick (RISKS R33): it runs first inside
 # Windows Setup's own environment (WinPE), finds the drives the job names,
