@@ -24,6 +24,7 @@ mod imp {
     }
 
     pub fn is_elevated() -> bool {
+        // SAFETY: no pointers are passed.
         unsafe { IsUserAnAdmin() != 0 }
     }
 
@@ -32,6 +33,8 @@ mod imp {
     pub fn relaunch_elevated(args: &str) -> bool {
         let Ok(exe) = std::env::current_exe() else { return false };
         let (verb, file, params) = (w("runas"), w(&exe.to_string_lossy()), w(args));
+        // SAFETY: verb, file and params are NUL-terminated wide strings that outlive the call; the
+        // null pointers mean no owner window and no folder.
         let h = unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), params.as_ptr(), std::ptr::null(), SW_SHOWNORMAL) };
         h as isize > 32
     }
@@ -39,7 +42,9 @@ mod imp {
     /// Windows' (ACLineStatus, BatteryFlag), or None if it could not say
     /// (GetSystemPowerStatus returned zero).
     pub fn power_status() -> Option<(u8, u8)> {
+        // SAFETY: SYSTEM_POWER_STATUS is plain integers, so all zeroes is a value it can hold.
         let mut s: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
+        // SAFETY: s is a live SYSTEM_POWER_STATUS for the call to fill.
         if unsafe { GetSystemPowerStatus(&mut s) } == 0 {
             return None;
         }
@@ -48,6 +53,8 @@ mod imp {
 
     pub fn message_box(title: &str, text: &str) {
         let (t, x) = (w(title), w(text));
+        // SAFETY: x and t are NUL-terminated wide strings that outlive the call; null means no
+        // owner window.
         unsafe { MessageBoxW(std::ptr::null_mut(), x.as_ptr(), t.as_ptr(), MB_OK | MB_ICONINFORMATION) };
     }
 
@@ -55,6 +62,7 @@ mod imp {
     pub fn volume_path(root: &str) -> Option<String> {
         let r = w(root);
         let mut buf = [0u16; 64];
+        // SAFETY: r is a NUL-terminated wide string; buf is passed with its own length.
         let ok = unsafe { GetVolumeNameForVolumeMountPointW(r.as_ptr(), buf.as_mut_ptr(), buf.len() as u32) };
         if ok == 0 {
             return None;

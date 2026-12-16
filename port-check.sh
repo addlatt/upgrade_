@@ -22,8 +22,8 @@
 #      manager's cases, the harvester's filesystem cases on Windows, and the
 #      schema differential against check.py
 #   4. the layout: every Rust file is as rustfmt lays it out (rustfmt.toml)
-#   5. clippy has nothing to say, for Linux and for Windows (the lints it is
-#      asked to let pass: the root Cargo.toml)
+#   5. clippy has nothing to say, for each target a crate is built for (the
+#      lints it is asked to let pass or to add: the root Cargo.toml)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
@@ -93,7 +93,9 @@ say; say "  5. clippy"; say
 # Most of the product is behind cfg(windows), so each crate that has a Windows
 # side is read twice: as this machine builds it, and as Windows does.
 WIN="--target x86_64-pc-windows-gnu"
-for run in ".|--workspace" ".|--workspace $WIN" "settle-in|" "settle-in/window|" "settle-in/gate|" "settle-in/gate|$WIN" "upgrade_/linux/installer|"; do
+# settle-in and the installer ship built for musl, where some of libc's types differ
+MUSL="--target x86_64-unknown-linux-musl"
+for run in ".|--workspace" ".|--workspace $WIN" "settle-in|" "settle-in|$MUSL" "settle-in/window|" "settle-in/gate|" "settle-in/gate|$WIN" "upgrade_/linux/installer|" "upgrade_/linux/installer|$MUSL"; do
     crate="${run%%|*}"; args="${run#*|}"
     if (cd "$crate" && cargo clippy --locked $args --all-targets --quiet -- -D warnings) > "$TMP/clippy.txt" 2>&1; then pass "cargo clippy in $crate${args:+ ($args)}"
     else fail "cargo clippy in $crate${args:+ ($args)}"; grep -E '^(warning|error)|^ +--> ' "$TMP/clippy.txt" | sed 's/^/          /' | head -40; fi

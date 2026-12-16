@@ -52,6 +52,7 @@ pub fn local_to_utc_o(local: Stamp) -> String {
         ..Default::default()
     };
     let mut utc = SYSTEMTIME::default();
+    // SAFETY: st and utc are live SYSTEMTIMEs; no time zone means this machine's own.
     if unsafe { TzSpecificLocalTimeToSystemTime(None, &st, &mut utc) }.is_err() {
         return format!("{}.0000000Z", local.iso());
     }
@@ -741,9 +742,12 @@ pub fn live_resume_context() -> Value {
     use windows::Win32::System::StationsAndDesktops::{GetProcessWindowStation, GetUserObjectInformationW, UOI_FLAGS, USEROBJECTFLAGS};
     use windows::Win32::System::Threading::GetCurrentProcessId;
     let mut session: u32 = 0;
+    // SAFETY: session is a live integer for the call to fill.
     let _ = unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut session) };
     let mut flags = USEROBJECTFLAGS::default();
     let mut needed: u32 = 0;
+    // SAFETY: the window station handle is this process's own and needs no closing; flags is a
+    // live USEROBJECTFLAGS passed with its own size, read only after the call said it succeeded.
     let interactive = unsafe {
         match GetProcessWindowStation() {
             Ok(h) => {
@@ -768,6 +772,7 @@ fn user_name() -> String {
 
 /// Seconds since the machine started.
 pub fn uptime_seconds() -> i64 {
+    // SAFETY: no pointers are passed.
     (unsafe { windows::Win32::System::SystemInformation::GetTickCount64() } / 1000) as i64
 }
 
@@ -846,6 +851,8 @@ pub fn show_popup(text_: &str, title: &str, seconds: i64, buttons: i64) -> i64 {
     let t: Vec<u16> = text_.encode_utf16().chain(std::iter::once(0)).collect();
     let c: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
     // MB_SETFOREGROUND | MB_TOPMOST
+    // SAFETY: t and c are NUL-terminated wide strings that outlive the call; 0 means no owner
+    // window.
     let r = unsafe { MessageBoxTimeoutW(0, t.as_ptr(), c.as_ptr(), buttons as u32 | 0x00010000 | 0x00040000, 0, (seconds.max(1) * 1000) as u32) };
     if r == 32000 { -1 } else { r as i64 }
 }
@@ -863,6 +870,8 @@ pub fn show_or_queue(state: &str, title: &str, text_: &str, seconds: i64, button
 /// The session at the computer's own screen, when somebody is signed in there.
 fn console_session_with_a_person() -> Option<u32> {
     use windows::Win32::System::RemoteDesktop::{WTS_CURRENT_SERVER_HANDLE, WTSFreeMemory, WTSGetActiveConsoleSessionId, WTSQuerySessionInformationW, WTSUserName};
+    // SAFETY: buf is read only after the call succeeded and is not null, as a NUL-terminated
+    // string; it is freed once, after the last read.
     unsafe {
         let id = WTSGetActiveConsoleSessionId();
         if id == 0xFFFF_FFFF {
@@ -892,6 +901,8 @@ fn show_in_console_session(title: &str, text_: &str, seconds: i64, buttons: i64)
     let mut answer = MESSAGEBOX_RESULT(0);
     // MB_SETFOREGROUND | MB_TOPMOST, as show_popup
     let style = MESSAGEBOX_STYLE(buttons as u32 | 0x00010000 | 0x00040000);
+    // SAFETY: t and x are live wide strings passed with their own lengths in bytes; answer
+    // outlives the call, which waits for it.
     unsafe {
         WTSSendMessageW(
             Some(WTS_CURRENT_SERVER_HANDLE),

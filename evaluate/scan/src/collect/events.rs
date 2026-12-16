@@ -30,6 +30,9 @@ pub fn round_trip(system_time: &str) -> String {
 }
 
 fn xml_of(event: EVT_HANDLE) -> Option<String> {
+    // SAFETY: the callers pass an event handle that is still open; the first call has no buffer
+    // and only writes the size; buf is at least that many bytes, and its own size is what the
+    // second call is told.
     unsafe {
         let (mut used, mut count) = (0u32, 0u32);
         let _ = EvtRender(None, event, EvtRenderEventXml.0, 0, None, &mut used, &mut count);
@@ -44,6 +47,9 @@ fn xml_of(event: EVT_HANDLE) -> Option<String> {
 }
 
 fn message_of(provider: &str, event: EVT_HANDLE) -> String {
+    // SAFETY: p is a NUL-terminated wide string that outlives the call; the callers pass an event
+    // handle that is still open; buf is one longer than the size asked for and is passed as a
+    // slice; meta is closed once.
     unsafe {
         let p = wide(provider);
         let Ok(meta) = EvtOpenPublisherMetadata(None, PCWSTR(p.as_ptr()), PCWSTR::null(), 0, 0) else { return String::new() };
@@ -76,6 +82,8 @@ fn local_time(system_time: &str) -> Option<Stamp> {
 pub fn query(channel: &str, xpath: &str) -> Result<Vec<Event>, String> {
     let (c, x) = (wide(channel), wide(xpath));
     let mut out = Vec::new();
+    // SAFETY: c and x are NUL-terminated wide strings that outlive the call; handles is passed as
+    // a slice, and only the returned ones are used, each closed once after its last use.
     unsafe {
         let results = EvtQuery(None, PCWSTR(c.as_ptr()), PCWSTR(x.as_ptr()), EvtQueryChannelPath.0 | EvtQueryReverseDirection.0).map_err(|e| format!("{channel}: {}", e.message()))?;
         loop {

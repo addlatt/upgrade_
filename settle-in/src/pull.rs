@@ -613,6 +613,8 @@ pub mod live {
         let cp = CString::new(p.as_os_str().as_encoded_bytes()).ok()?;
         // SAFETY: statvfs fills the struct it is given.
         let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+        // SAFETY: cp is a NUL-terminated string; st is a live statvfs for the call to fill, read
+        // only if it returned 0.
         (unsafe { libc::statvfs(cp.as_ptr(), &mut st) } == 0).then(|| st.f_bavail * st.f_frsize)
     }
 
@@ -675,6 +677,7 @@ mod tests {
         std::fs::write(t.join("win/Users/Ann/Pictures/cat.jpg"), vec![1u8; 3000]).unwrap();
         // a pipe, as ntfs-3g shows Windows' empty system files
         let fifo = std::ffi::CString::new(docs.join("pipe").to_string_lossy().as_bytes()).unwrap();
+        // SAFETY: fifo is a NUL-terminated string that outlives the call.
         assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o644) }, 0);
         std::fs::write(t.join("home/.config/user-dirs.dirs"), "XDG_DOCUMENTS_DIR=\"$HOME/Dokumente\"\nXDG_PICTURES_DIR=\"$HOME/Bilder\"\n").unwrap();
         t

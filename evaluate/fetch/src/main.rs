@@ -59,6 +59,7 @@ mod machine {
             let kind = if self.drive.is_empty() {
                 DriveKind::Unknown
             } else {
+                // SAFETY: root is a NUL-terminated wide string that outlives the call.
                 match unsafe { GetDriveTypeW(root.as_ptr()) } {
                     2 => DriveKind::Removable,
                     3 => DriveKind::Fixed,
@@ -71,6 +72,8 @@ mod machine {
             let mut label = vec![0u16; 64];
             let mut fs = vec![0u16; 64];
             let ok = !self.drive.is_empty()
+                // SAFETY: root is a NUL-terminated wide string; label and fs are each 64 long, the
+                // lengths passed; the null pointers mean "not asked for".
                 && unsafe { GetVolumeInformationW(root.as_ptr(), label.as_mut_ptr(), 64, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), fs.as_mut_ptr(), 64) } != 0;
             let text = |v: &[u16]| String::from_utf16_lossy(&v[..v.iter().position(|c| *c == 0).unwrap_or(v.len())]);
             StickFacts {
@@ -84,6 +87,8 @@ mod machine {
         fn free_bytes(&self, root: &std::path::Path) -> Result<u64, String> {
             let r = wide(&root.to_string_lossy());
             let mut free = 0u64;
+            // SAFETY: r is a NUL-terminated wide string; free outlives the call; the null pointers
+            // mean "not asked for".
             if unsafe { GetDiskFreeSpaceExW(r.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut()) } == 0 {
                 return Err(format!("could not read the free space on {}", root.display()));
             }

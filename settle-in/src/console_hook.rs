@@ -29,6 +29,8 @@ impl Session {
         // SAFETY: isatty and ttyname take a descriptor and have no other preconditions;
         // ttyname's static buffer is read at once, on this thread, before any other call.
         let (stdin_tty, stdout_tty) = unsafe { (libc::isatty(0) == 1, libc::isatty(1) == 1) };
+        // SAFETY: ttyname's answer is checked for null, then copied at once, on this thread,
+        // before any other call can change it.
         let tty = unsafe {
             let p = libc::ttyname(0);
             if p.is_null() { None } else { Some(std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned()) }

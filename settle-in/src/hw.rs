@@ -93,6 +93,8 @@ impl Machine for Real {
     fn kernel_synchronized(&mut self) -> bool {
         // SAFETY: modes = 0 only reads the kernel's time state.
         let mut tx: libc::timex = unsafe { std::mem::zeroed() };
+        // SAFETY: tx is a live timex with modes = 0, so the call only reads the kernel's time
+        // state into it.
         let state = unsafe { libc::adjtimex(&mut tx) };
         state >= 0 && state != libc::TIME_ERROR && (tx.status & STA_UNSYNC) == 0
     }

@@ -151,6 +151,7 @@ pub fn clock_facts() -> Value {
     let rtu = registry::dword(&Hive::LocalMachine, TZ, "RealTimeIsUniversal").map_or(Value::Null, |v| json!(v));
     let dst_disabled = registry::dword(&Hive::LocalMachine, TZ, "DynamicDaylightTimeDisabled").map_or(Value::Null, |v| json!(v));
     let mut tzi = windows::Win32::System::Time::DYNAMIC_TIME_ZONE_INFORMATION::default();
+    // SAFETY: tzi is a live value for the call to fill.
     let kind = unsafe { GetDynamicTimeZoneInformation(&mut tzi) };
     let dst = kind == 2; // TIME_ZONE_ID_DAYLIGHT
     let base = -(tzi.Bias as i64);
@@ -318,6 +319,7 @@ pub fn wlan_profiles() -> Value {
     };
     const ERROR_SERVICE_NOT_ACTIVE: u32 = 1062;
     let (mut negotiated, mut handle) = (0u32, HANDLE::default());
+    // SAFETY: negotiated and handle are live values for the call to fill.
     let rc = unsafe { WlanOpenHandle(2, None, &mut negotiated, &mut handle) };
     if rc == ERROR_SERVICE_NOT_ACTIVE {
         return json!({"Present": false, "Profiles": [], "Error": null});
@@ -327,6 +329,10 @@ pub fn wlan_profiles() -> Value {
     }
     let mut profiles = Vec::new();
     let mut error: Option<u32> = None;
+    // SAFETY: handle was opened above (rc was 0) and is closed once, at the end. Each list is read
+    // only after the call that fills it returned 0, through the count it carries, and is freed
+    // once after its last read, on the early ways out too. Each profile's XML is a NUL-terminated
+    // string Windows hands over, freed once after it is copied.
     unsafe {
         let mut ifaces: *mut WLAN_INTERFACE_INFO_LIST = std::ptr::null_mut();
         let rc = WlanEnumInterfaces(handle, None, &mut ifaces);
@@ -651,6 +657,7 @@ pub fn job_facts(scan_dir: Option<&Path>, stick_drive: Option<&str>) -> Result<V
 fn system_locale() -> String {
     use windows::Win32::Globalization::GetSystemDefaultLocaleName;
     let mut buf = [0u16; 85];
+    // SAFETY: buf is a live array, passed as a slice with its own length.
     let n = unsafe { GetSystemDefaultLocaleName(&mut buf) };
     if n <= 1 { String::new() } else { String::from_utf16_lossy(&buf[..(n as usize - 1)]) }
 }

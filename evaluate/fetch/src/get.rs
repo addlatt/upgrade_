@@ -132,6 +132,9 @@ pub fn sha256_file(p: &Path) -> Result<String, String> {
     // 1 MiB, aligned to 4096 bytes (a whole number of any sector size)
     let mut store = vec![0u64; (1 << 20) / 8 + 512];
     let off = (store.as_ptr() as usize).wrapping_neg() % 4096 / 8;
+    // SAFETY: the megabyte starts at most 4,088 bytes into store, which is a megabyte and 4,096
+    // bytes long, and store outlives it; store is not touched by its own name while bytes is in
+    // use.
     let bytes: &mut [u8] = unsafe { std::slice::from_raw_parts_mut(store.as_mut_ptr().add(off) as *mut u8, 1 << 20) };
     let buf = bytes;
     loop {

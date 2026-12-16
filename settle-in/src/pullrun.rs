@@ -219,6 +219,8 @@ impl Dir {
         let c = cname(name).ok()?;
         // SAFETY: st is filled by fstatat.
         let mut st: libc::stat = unsafe { std::mem::zeroed() };
+        // SAFETY: the folder's descriptor is open for as long as self lives; c is a NUL-terminated
+        // string; st is a live stat for the call to fill, read only if it returned 0.
         (unsafe { libc::fstatat(self.raw(), c.as_ptr(), &mut st, libc::AT_SYMLINK_NOFOLLOW) } == 0).then_some((st.st_dev, st.st_ino, st.st_mode & libc::S_IFMT == libc::S_IFREG))
     }
 
@@ -1007,6 +1009,7 @@ mod tests {
         // a pipe: opened without waiting, refused
         let fifo = d.join("pipe");
         let c = CString::new(fifo.as_os_str().as_bytes()).unwrap();
+        // SAFETY: c is a NUL-terminated string that outlives the call.
         assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o644) }, 0);
         assert!(matches!(copy_one(&fifo, 0, &td, "pipe", "k", None, &mut |_, _| Ok(())), Err(CopyErr::Skip(w)) if w.contains("no longer an ordinary file")));
         // a link: not followed

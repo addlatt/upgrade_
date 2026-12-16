@@ -26,6 +26,9 @@ pub const BITLOCKER: &str = "ROOT\\CIMV2\\Security\\MicrosoftVolumeEncryption";
 impl Wmi {
     /// Connect to one namespace.
     pub fn connect(namespace: &str) -> Result<Wmi, String> {
+        // SAFETY: COM is started on this thread before any other COM call; every string passed is
+        // an owned BSTR that outlives its call; each interface handed back is counted, and the
+        // windows crate releases it when dropped.
         unsafe {
             // S_FALSE (already initialised on this thread) is fine
             let hr = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -59,6 +62,9 @@ impl Wmi {
     pub fn wql(&self, wql: &str, properties: &[&str]) -> Result<Vec<Value>, String> {
         let class = wql.split(" FROM ").nth(1).unwrap_or(wql).split(' ').next().unwrap_or(wql).to_string();
         let mut out = Vec::new();
+        // SAFETY: self.services is a live interface. Each name is a NUL-terminated wide string
+        // that outlives its call. Each VARIANT is a live value the call fills, read only after the
+        // call said it succeeded, and cleared once after.
         unsafe {
             let rows = self.services.ExecQuery(&BSTR::from("WQL"), &BSTR::from(wql), WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY, None).map_err(|e| wmi_error(&e))?;
             loop {
@@ -105,6 +111,10 @@ impl Wmi {
     /// A method call with input parameters (booleans and whole numbers).
     pub fn call_with(&self, class: &str, path: &str, method: &str, inputs: &[(&str, Value)], out_names: &[&str]) -> Result<Value, String> {
         use windows::Win32::System::Wmi::IWbemClassObject;
+        // SAFETY: self.services is a live interface, and so is each object it hands back (checked
+        // before use). Each name is a NUL-terminated wide string that outlives its call. Each
+        // VARIANT is live for its call, and an output one is read only after the call said it
+        // succeeded, then cleared once.
         unsafe {
             // an empty input object, as Invoke-CimMethod sends one
             let mut class_obj: Option<IWbemClassObject> = None;
@@ -147,6 +157,9 @@ impl Wmi {
     /// One object by its path, with the properties named.
     pub fn get_object(&self, path: &str, properties: &[&str]) -> Result<Value, String> {
         use windows::Win32::System::Wmi::IWbemClassObject;
+        // SAFETY: self.services is a live interface, and obj is checked before use. Each name is a
+        // NUL-terminated wide string that outlives its call. Each VARIANT is read only after the
+        // call said it succeeded, then cleared once.
         unsafe {
             let mut obj: Option<IWbemClassObject> = None;
             self.services.GetObject(&BSTR::from(path), windows::Win32::System::Wmi::WBEM_GENERIC_FLAG_TYPE(0), None, Some(&mut obj), None).map_err(|e| wmi_error(&e))?;
@@ -190,6 +203,8 @@ impl Wmi {
     /// (`Set-CimInstance -Property @{ name = value }`).
     pub fn put_property(&self, path: &str, name: &str, value: &Value) -> Result<(), String> {
         use windows::Win32::System::Wmi::{IWbemClassObject, WBEM_FLAG_UPDATE_ONLY};
+        // SAFETY: self.services is a live interface, and obj is checked before use. name is a NUL-
+        // terminated wide string and v a live VARIANT, both alive across the call.
         unsafe {
             let mut obj: Option<IWbemClassObject> = None;
             self.services.GetObject(&BSTR::from(path), windows::Win32::System::Wmi::WBEM_GENERIC_FLAG_TYPE(0), None, Some(&mut obj), None).map_err(|e| wmi_error(&e))?;
@@ -203,6 +218,8 @@ impl Wmi {
 
     /// Remove one object by its path (`Remove-CimInstance`).
     pub fn delete_instance(&self, path: &str) -> Result<(), String> {
+        // SAFETY: self.services is a live interface; the path is an owned BSTR that outlives the
+        // call.
         unsafe { self.services.DeleteInstance(&BSTR::from(path), windows::Win32::System::Wmi::WBEM_GENERIC_FLAG_TYPE(0), None, None).map_err(|e| wmi_error(&e)) }
     }
 
@@ -210,6 +227,9 @@ impl Wmi {
     /// (`New-CimInstance -ClassName ... -Property @{...}`).
     pub fn create_instance(&self, class: &str, properties: &[(&str, Value)]) -> Result<(), String> {
         use windows::Win32::System::Wmi::{IWbemClassObject, WBEM_FLAG_CREATE_ONLY};
+        // SAFETY: self.services is a live interface, and the class object is checked before use.
+        // Each name is a NUL-terminated wide string and each v a live VARIANT, alive across the
+        // call.
         unsafe {
             let mut class_obj: Option<IWbemClassObject> = None;
             self.services.GetObject(&BSTR::from(class), windows::Win32::System::Wmi::WBEM_GENERIC_FLAG_TYPE(0), None, Some(&mut class_obj), None).map_err(|e| wmi_error(&e))?;
@@ -228,6 +248,8 @@ impl Wmi {
 /// that fits 32 bits, a larger whole number as text (how WMI carries uint64),
 /// or a string.
 pub fn variant_from_json(value: &Value) -> Option<VARIANT> {
+    // SAFETY: v is a new, empty VARIANT; the one field of its union that is written is the one its
+    // type tag names, set in the same arm.
     unsafe {
         let mut v = VARIANT::default();
         let inner = &mut *v.Anonymous.Anonymous;
@@ -285,6 +307,9 @@ pub fn wmi_error(e: &windows::core::Error) -> String {
 /// text here, and the collector that knows the property turns them into
 /// numbers.
 pub fn variant_to_json(v: &VARIANT) -> Value {
+    // SAFETY: v is a VARIANT WMI filled. The union field read is always the one its type tag
+    // names. An array is read through its own bounds, one element at a time, into a value of the
+    // element's type.
     unsafe {
         let raw = &*v.Anonymous.Anonymous;
         let vt = raw.vt;

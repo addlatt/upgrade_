@@ -19,13 +19,17 @@ members = [
 ]
 exclude = ["settle-in", "settle-in/window", "settle-in/gate", "upgrade_/linux/installer"]
 
-# What clippy is asked to let pass, here and in the four crates the workspace
+# What clippy is asked to let pass and to add, here and in the four crates the workspace
 # leaves out. Everything else it says fails ./port-check.sh.
 #   too_many_arguments, type_complexity: the judging halves take their facts
 #   as plain arguments so a test can hand them made-up ones (rule #5).
+# And one it is asked for beyond its defaults:
+#   undocumented_unsafe_blocks: every unsafe block says, in a SAFETY comment
+#   above it, why what it does is sound (rule #4).
 [workspace.lints.clippy]
 too_many_arguments = "allow"
 type_complexity = "allow"
+undocumented_unsafe_blocks = "warn"
 
 # the same bytes from any machine: symbols out, one codegen unit; the window
 # is built for size as before
