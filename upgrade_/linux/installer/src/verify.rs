@@ -15,9 +15,9 @@
 //! Everything it learns goes to the stick under upgrade_/report/. With
 //! upg.mode=verify on the command line it reports and reboots: no install.
 
-use crate::tty::{is_char_device, Console};
+use crate::tty::{Console, is_char_device};
 use crate::util::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::Path;
 
 pub const FOLLOWS: &str = "0.6.0";
@@ -55,7 +55,16 @@ fn refuse(c: &Ctx, code: i32, plain: &str, detail: &str) -> ! {
             Ok(con) => {
                 let plain = plain.to_string();
                 let screen = move |left: u64| {
-                    let body = ["NOTHING WAS CHANGED ON THIS COMPUTER.".to_string(), String::new(), format!("The installer stopped before touching anything, because {plain}."), String::new(), format!("It restarts in {left} seconds, exactly as it was before."), "Press any key to restart now.".into(), String::new(), "The details are saved on the USB stick, in upgrade_\\report.".into()];
+                    let body = [
+                        "NOTHING WAS CHANGED ON THIS COMPUTER.".to_string(),
+                        String::new(),
+                        format!("The installer stopped before touching anything, because {plain}."),
+                        String::new(),
+                        format!("It restarts in {left} seconds, exactly as it was before."),
+                        "Press any key to restart now.".into(),
+                        String::new(),
+                        "The details are saved on the USB stick, in upgrade_\\report.".into(),
+                    ];
                     let mut lines = Vec::new();
                     for b in &body {
                         let w = wrap(b, 60);
@@ -384,7 +393,11 @@ fn exit_code_main(label: &str, job_path: &str) -> i32 {
     } else if !Path::new(&format!("{STICK}/SHA256SUMS")).is_file() {
         image_detail = "no SHA256SUMS on the stick".into();
     } else {
-        let want = read_to_string(&format!("{STICK}/SHA256SUMS")).lines().find(|l| l.ends_with(&format!(" ./{img_rel}")) || l.ends_with(&format!("\t./{img_rel}")) || l.ends_with(&format!(" {img_rel}")) || l.ends_with(&format!("\t{img_rel}"))).map(|l| l.chars().take(64).collect::<String>()).unwrap_or_default();
+        let want = read_to_string(&format!("{STICK}/SHA256SUMS"))
+            .lines()
+            .find(|l| l.ends_with(&format!(" ./{img_rel}")) || l.ends_with(&format!("\t./{img_rel}")) || l.ends_with(&format!(" {img_rel}")) || l.ends_with(&format!("\t{img_rel}")))
+            .map(|l| l.chars().take(64).collect::<String>())
+            .unwrap_or_default();
         if want.is_empty() {
             image_detail = format!("{img_rel} not in SHA256SUMS");
         } else {
@@ -468,7 +481,12 @@ fn exit_code_main(label: &str, job_path: &str) -> i32 {
                 esp_result = "pass";
                 let bl_extra = if exists(&format!("{STICK}/upgrade_/bench")) { " --timeout=20" } else { "" };
                 let esp_name = Path::new(&esp).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let _ = std::fs::write(STORAGE_KS, format!("# written by verify.sh: keep-windows on {disk} ({matched_by}), ESP {esp} reused unformatted\nignoredisk --only-use={dev}\nbootloader --location=mbr --boot-drive={dev}{bl_extra}\npart /boot/efi --onpart={esp_name} --noformat\npart /boot --fstype=ext4 --size=1024 --ondisk={dev}\npart /     --fstype=ext4 --size=4096 --grow --ondisk={dev}\n"));
+                let _ = std::fs::write(
+                    STORAGE_KS,
+                    format!(
+                        "# written by verify.sh: keep-windows on {disk} ({matched_by}), ESP {esp} reused unformatted\nignoredisk --only-use={dev}\nbootloader --location=mbr --boot-drive={dev}{bl_extra}\npart /boot/efi --onpart={esp_name} --noformat\npart /boot --fstype=ext4 --size=1024 --ondisk={dev}\npart /     --fstype=ext4 --size=4096 --grow --ondisk={dev}\n"
+                    ),
+                );
             } else {
                 esp_result = "fail";
                 c.log.say(&format!("!! keep-windows: no EFI partition holding bootmgfw.efi on {disk}"));
@@ -477,14 +495,21 @@ fn exit_code_main(label: &str, job_path: &str) -> i32 {
             esp_result = "skipped";
             let hdev = if home_disk.is_empty() { String::new() } else { Path::new(&home_disk).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() };
             let drives = if hdev.is_empty() { dev.clone() } else { format!("{dev},{hdev}") };
-            let mut t = format!("# written by verify.sh: erase-and-install on {drives} - the window's last click was the commit line (R27)\nzerombr\nignoredisk --only-use={drives}\nclearpart --all --initlabel --drives={drives}\nbootloader --location=mbr --boot-drive={dev}\npart /boot/efi --fstype=efi --size=600 --ondisk={dev}\npart /boot     --fstype=ext4 --size=1024 --ondisk={dev}\npart /         --fstype=ext4 --size=4096 --grow --ondisk={dev}\n");
+            let mut t = format!(
+                "# written by verify.sh: erase-and-install on {drives} - the window's last click was the commit line (R27)\nzerombr\nignoredisk --only-use={drives}\nclearpart --all --initlabel --drives={drives}\nbootloader --location=mbr --boot-drive={dev}\npart /boot/efi --fstype=efi --size=600 --ondisk={dev}\npart /boot     --fstype=ext4 --size=1024 --ondisk={dev}\npart /         --fstype=ext4 --size=4096 --grow --ondisk={dev}\n"
+            );
             if !hdev.is_empty() {
                 t.push_str(&format!("part /home     --fstype=ext4 --size=1024 --grow --ondisk={hdev}\n"));
             }
             let _ = std::fs::write(STORAGE_KS, t);
         } else {
             esp_result = if esp.is_empty() { "skipped" } else { "pass" };
-            let _ = std::fs::write(STORAGE_KS, format!("# written by verify.sh: clean-slate on {disk} ({matched_by}) - the wipe is the commit line\nignoredisk --only-use={dev}\nclearpart --all --initlabel --drives={dev}\nbootloader --location=mbr --boot-drive={dev}\npart /boot/efi --fstype=efi --size=600 --ondisk={dev}\npart /boot     --fstype=ext4 --size=1024 --ondisk={dev}\npart /         --fstype=ext4 --grow --ondisk={dev}\n"));
+            let _ = std::fs::write(
+                STORAGE_KS,
+                format!(
+                    "# written by verify.sh: clean-slate on {disk} ({matched_by}) - the wipe is the commit line\nignoredisk --only-use={dev}\nclearpart --all --initlabel --drives={dev}\nbootloader --location=mbr --boot-drive={dev}\npart /boot/efi --fstype=efi --size=600 --ondisk={dev}\npart /boot     --fstype=ext4 --size=1024 --ondisk={dev}\npart /         --fstype=ext4 --grow --ondisk={dev}\n"
+                ),
+            );
         }
         c.log.say("== storage include:");
         if exists(STORAGE_KS) {
@@ -534,7 +559,12 @@ fn exit_code_main(label: &str, job_path: &str) -> i32 {
     let converted = format!("{STICK}/upgrade_/converted");
     if exists(&converted) {
         let head: String = std::fs::read(&converted).unwrap_or_default().into_iter().take(200).map(|b| b as char).collect::<String>().replace('\n', " ");
-        refuse(&c, 28, "this USB stick has already converted this computer, and it never installs twice. Take the stick out and restart", &format!("the stick carries upgrade_/converted ({head}) - refusing a second install (R35)"));
+        refuse(
+            &c,
+            28,
+            "this USB stick has already converted this computer, and it never installs twice. Take the stick out and restart",
+            &format!("the stick carries upgrade_/converted ({head}) - refusing a second install (R35)"),
+        );
     }
     if identity != "pass" {
         refuse(&c, 20, "this USB stick was prepared for a different computer, or one of its drives has changed since", "IDENTITY MISMATCH - refusing to install on this machine");
@@ -569,7 +599,12 @@ fn exit_code_main(label: &str, job_path: &str) -> i32 {
     let written = std::fs::metadata(&converted).map(|m| m.len() > 0).unwrap_or(false);
     if !written || exists(&format!("{STICK}/upgrade_/boot-install")) {
         let _ = std::fs::remove_file(&converted);
-        refuse(&c, 29, "this USB stick could not be switched off as an installer, and without that it could install again by itself", "could not write upgrade_/converted or remove upgrade_/boot-install on the stick - no install without a disarmed stick (R35)");
+        refuse(
+            &c,
+            29,
+            "this USB stick could not be switched off as an installer, and without that it could install again by itself",
+            "could not write upgrade_/converted or remove upgrade_/boot-install on the stick - no install without a disarmed stick (R35)",
+        );
     }
     c.log.say("== the stick is disarmed: upgrade_/converted written, upgrade_/boot-install removed");
     // --- 5. the commit record (erase jobs, R27). Decided 2026-11-02, the

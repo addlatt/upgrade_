@@ -8,7 +8,7 @@
 //! (RISKS R32: the PowerShell prologue never kept this, and its physical
 //! runs cannot be replayed).
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 /// One call of a tool, as it happened.
@@ -100,8 +100,18 @@ impl Recorder {
         let utc = now_utc();
         let out = std::process::Command::new(program).args(args).stdin(std::process::Stdio::null()).output();
         let run = match out {
-            Ok(o) => ToolRun { utc, program: program.to_string(), args: args.iter().map(|a| a.to_string()).collect(), exit: o.status.code(), stdout: decode(&o.stdout), stderr: decode(&o.stderr), error: None },
-            Err(e) => ToolRun { utc, program: program.to_string(), args: args.iter().map(|a| a.to_string()).collect(), exit: None, stdout: String::new(), stderr: String::new(), error: Some(e.to_string()) },
+            Ok(o) => ToolRun {
+                utc,
+                program: program.to_string(),
+                args: args.iter().map(|a| a.to_string()).collect(),
+                exit: o.status.code(),
+                stdout: decode(&o.stdout),
+                stderr: decode(&o.stderr),
+                error: None,
+            },
+            Err(e) => {
+                ToolRun { utc, program: program.to_string(), args: args.iter().map(|a| a.to_string()).collect(), exit: None, stdout: String::new(), stderr: String::new(), error: Some(e.to_string()) }
+            }
         };
         self.keep(run)
     }

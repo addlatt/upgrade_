@@ -127,7 +127,14 @@ fn every_volume_case_says_what_the_launcher_said() {
             continue;
         }
         let at = ours.iter().zip(&theirs).position(|(a, b)| a != b).unwrap_or(ours.len().min(theirs.len()));
-        failures.push(format!("{name}\n  Rust {} lines, launcher {}; first difference at line {}:\n    launcher: {:?}\n    Rust:     {:?}", ours.len(), theirs.len(), at + 1, theirs.get(at), ours.get(at)));
+        failures.push(format!(
+            "{name}\n  Rust {} lines, launcher {}; first difference at line {}:\n    launcher: {:?}\n    Rust:     {:?}",
+            ours.len(),
+            theirs.len(),
+            at + 1,
+            theirs.get(at),
+            ours.get(at)
+        ));
     }
     assert!(failures.is_empty(), "{} of {} volume cases differ from the launcher:\n{}", failures.len(), cases.len(), failures.join("\n"));
     assert_eq!(cases.len(), 3, "the three cases");

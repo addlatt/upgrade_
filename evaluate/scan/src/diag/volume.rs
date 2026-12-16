@@ -152,7 +152,14 @@ fn cut(message: &str, limit: usize) -> Option<String> {
 
 /// `Format-List` of the volume's six properties, as `Out-String` gives it.
 pub fn format_list(v: &Volume) -> String {
-    let rows = [("DriveLetter", v.drive_letter.clone()), ("FileSystem", v.file_system.clone()), ("HealthStatus", v.health_status.clone()), ("OperationalStatus", v.operational_status.clone()), ("Size", v.size.to_string()), ("SizeRemaining", v.size_remaining.to_string())];
+    let rows = [
+        ("DriveLetter", v.drive_letter.clone()),
+        ("FileSystem", v.file_system.clone()),
+        ("HealthStatus", v.health_status.clone()),
+        ("OperationalStatus", v.operational_status.clone()),
+        ("Size", v.size.to_string()),
+        ("SizeRemaining", v.size_remaining.to_string()),
+    ];
     let width = rows.iter().map(|(k, _)| k.len()).max().unwrap_or(0);
     let mut s = String::from("\r\n\r\n");
     for (k, val) in rows {

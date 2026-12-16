@@ -216,7 +216,15 @@ pub fn render(f: &Facts) -> Vec<String> {
     for d in &f.physical_disks {
         o.push(format!(
             "  disk {}: {}  bus={} media={} health={} op={} size={} GB firmware={} serial={}",
-            d.device_id, d.friendly_name, d.bus_type, d.media_type, d.health_status, d.operational_status.join(","), gb(d.size), d.firmware_version, d.serial_number
+            d.device_id,
+            d.friendly_name,
+            d.bus_type,
+            d.media_type,
+            d.health_status,
+            d.operational_status.join(","),
+            gb(d.size),
+            d.firmware_version,
+            d.serial_number
         ));
         match &d.reliability_error {
             Some(e) => o.push(format!("      reliability counters: {e}")),
@@ -290,7 +298,16 @@ pub fn render(f: &Facts) -> Vec<String> {
     }
     o.push("-- volumes".into());
     for v in &f.volumes {
-        o.push(format!("  {}: {} {} health={} op={} size={} GB free={} GB", v.drive_letter, v.file_system_label, v.file_system, v.health_status, v.operational_status, gb(v.size), gb(v.size_remaining)));
+        o.push(format!(
+            "  {}: {} {} health={} op={} size={} GB free={} GB",
+            v.drive_letter,
+            v.file_system_label,
+            v.file_system,
+            v.health_status,
+            v.operational_status,
+            gb(v.size),
+            gb(v.size_remaining)
+        ));
     }
     o
 }

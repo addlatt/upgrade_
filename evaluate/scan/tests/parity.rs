@@ -12,12 +12,12 @@
 //! self-test's own expectations hold here without looking at the golden file.
 
 use serde::de::DeserializeOwned;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::path::PathBuf;
-use upgrade_scan::data::{tables, Release};
+use upgrade_scan::data::{Release, tables};
 use upgrade_scan::facts::*;
 use upgrade_scan::ps::{Stamp, Version};
-use upgrade_scan::{hardware, parse, report, run, sbat, software, storage, system, verdict, Scan};
+use upgrade_scan::{Scan, hardware, parse, report, run, sbat, software, storage, system, verdict};
 
 fn cases() -> Vec<Value> {
     serde_json::from_str(include_str!("cases.json")).unwrap()
@@ -85,11 +85,26 @@ fn run(scan: &mut Scan, fn_name: &str, a: &Value, extra: &mut Map<String, Value>
             sbat::judge_release_kernels(scan, Version::parse(a["Required"].as_str().unwrap_or("")), &table);
             Value::Null
         }
-        "Test-UpgArchitecture" => { system::architecture(scan, &arg(a, "Sys")); Value::Null }
-        "Test-UpgMemory" => { system::memory(scan, &arg(a, "Sys")); Value::Null }
-        "Test-UpgFirmware" => { system::firmware(scan, &arg(a, "Sys"), arg(a, "SecureBoot")); Value::Null }
-        "Test-UpgResume" => { system::resume(scan, arg::<Option<ResumeFacts>>(a, "Facts").as_ref()); Value::Null }
-        "Test-UpgWin11Context" => { system::current_os(scan, &arg(a, "Sys")); Value::Null }
+        "Test-UpgArchitecture" => {
+            system::architecture(scan, &arg(a, "Sys"));
+            Value::Null
+        }
+        "Test-UpgMemory" => {
+            system::memory(scan, &arg(a, "Sys"));
+            Value::Null
+        }
+        "Test-UpgFirmware" => {
+            system::firmware(scan, &arg(a, "Sys"), arg(a, "SecureBoot"));
+            Value::Null
+        }
+        "Test-UpgResume" => {
+            system::resume(scan, arg::<Option<ResumeFacts>>(a, "Facts").as_ref());
+            Value::Null
+        }
+        "Test-UpgWin11Context" => {
+            system::current_os(scan, &arg(a, "Sys"));
+            Value::Null
+        }
         "Test-UpgSbat" => {
             sbat::judge_sbat(scan, arg(a, "SecureBoot"), &arg::<Vec<SbatSource>>(a, "Levels"), &arg::<Vec<KitBootFile>>(a, "Files"));
             Value::Null
@@ -101,21 +116,54 @@ fn run(scan: &mut Scan, fn_name: &str, a: &Value, extra: &mut Map<String, Value>
             sbat::judge_releases(scan, arg(a, "SecureBoot"), &level, db.as_deref(), &table);
             Value::Null
         }
-        "Test-UpgStorageMode" => { storage::storage_mode(scan, &arg::<Vec<Pnp>>(a, "Pnp")); Value::Null }
+        "Test-UpgStorageMode" => {
+            storage::storage_mode(scan, &arg::<Vec<Pnp>>(a, "Pnp"));
+            Value::Null
+        }
         "Test-UpgDisk" => {
             storage::disk(scan, &arg(a, "Facts"), arg(a, "IsAdmin"), arg::<Option<bool>>(a, "RepairQueued").unwrap_or(false));
             Value::Null
         }
-        "Test-UpgPhysicalDisk" => { storage::physical_disk(scan, arg::<Option<PhysicalDiskFacts>>(a, "Facts").as_ref()); Value::Null }
-        "Test-UpgVolumeHealth" => { storage::volume_health(scan, arg(a, "IsAdmin"), arg::<Option<VolumeHealth>>(a, "Health").as_ref()); Value::Null }
-        "Test-UpgFastStartup" => { storage::fast_startup(scan, arg(a, "HiberbootEnabled")); Value::Null }
-        "Test-UpgBitLocker" => { storage::bitlocker(scan, arg(a, "IsAdmin"), arg::<Option<BitLockerState>>(a, "State").as_ref()); Value::Null }
-        "Test-UpgEsp" => { storage::esp(scan, arg(a, "IsAdmin"), arg::<Option<EspFacts>>(a, "Facts").as_ref()); Value::Null }
-        "Test-UpgWifi" => { hardware::wifi(scan, &arg::<Vec<Pnp>>(a, "Pnp")); Value::Null }
-        "Test-UpgGpu" => { hardware::gpu(scan, &arg::<Vec<Pnp>>(a, "Pnp")); Value::Null }
-        "Test-UpgAudio" => { hardware::audio(scan, &arg::<Vec<Pnp>>(a, "Pnp")); Value::Null }
-        "Test-UpgVendor" => { hardware::vendor(scan, &arg(a, "Sys")); Value::Null }
-        "Test-UpgApps" => { software::apps(scan, &arg::<Vec<String>>(a, "Apps")); Value::Null }
+        "Test-UpgPhysicalDisk" => {
+            storage::physical_disk(scan, arg::<Option<PhysicalDiskFacts>>(a, "Facts").as_ref());
+            Value::Null
+        }
+        "Test-UpgVolumeHealth" => {
+            storage::volume_health(scan, arg(a, "IsAdmin"), arg::<Option<VolumeHealth>>(a, "Health").as_ref());
+            Value::Null
+        }
+        "Test-UpgFastStartup" => {
+            storage::fast_startup(scan, arg(a, "HiberbootEnabled"));
+            Value::Null
+        }
+        "Test-UpgBitLocker" => {
+            storage::bitlocker(scan, arg(a, "IsAdmin"), arg::<Option<BitLockerState>>(a, "State").as_ref());
+            Value::Null
+        }
+        "Test-UpgEsp" => {
+            storage::esp(scan, arg(a, "IsAdmin"), arg::<Option<EspFacts>>(a, "Facts").as_ref());
+            Value::Null
+        }
+        "Test-UpgWifi" => {
+            hardware::wifi(scan, &arg::<Vec<Pnp>>(a, "Pnp"));
+            Value::Null
+        }
+        "Test-UpgGpu" => {
+            hardware::gpu(scan, &arg::<Vec<Pnp>>(a, "Pnp"));
+            Value::Null
+        }
+        "Test-UpgAudio" => {
+            hardware::audio(scan, &arg::<Vec<Pnp>>(a, "Pnp"));
+            Value::Null
+        }
+        "Test-UpgVendor" => {
+            hardware::vendor(scan, &arg(a, "Sys"));
+            Value::Null
+        }
+        "Test-UpgApps" => {
+            software::apps(scan, &arg::<Vec<String>>(a, "Apps"));
+            Value::Null
+        }
         "ConvertFrom-UpgDiskpartQueryMax" => opt_num(parse::diskpart_query_max(&arg::<Vec<String>>(a, "Lines"))),
         "ConvertFrom-UpgFsutilDirty" => json!(parse::fsutil_dirty(&arg::<Vec<String>>(a, "Lines"))),
         "ConvertFrom-UpgChkdskEvent" => {

@@ -11,7 +11,7 @@
 
 use crate::efi::{self, LoadOption};
 use crate::gpt::{self, Partition};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const WINDOWS_LOADER: &str = "\\efi\\microsoft\\boot\\bootmgfw.efi";
 
@@ -49,12 +49,7 @@ pub fn plan(f: &Facts) -> Plan {
         Ok(true) => return refuse("a disk in this computer still has a Windows startup partition"),
         Err(e) => return refuse(&format!("whether a disk still has Windows could not be checked ({})", e)),
     }
-    let stale: Vec<(u16, LoadOption)> = f
-        .entries
-        .iter()
-        .filter(|(_, lo)| is_windows_loader(lo) && lo.partition.map(|g| !parts.iter().any(|p| p.unique == g)).unwrap_or(false))
-        .cloned()
-        .collect();
+    let stale: Vec<(u16, LoadOption)> = f.entries.iter().filter(|(_, lo)| is_windows_loader(lo) && lo.partition.map(|g| !parts.iter().any(|p| p.unique == g)).unwrap_or(false)).cloned().collect();
     if stale.is_empty() {
         return Plan { stale, refusal: None };
     }
@@ -77,9 +72,10 @@ fn part_name(root: &str, disk: &str, number: u32) -> Option<String> {
         let n = e.file_name().to_string_lossy().to_string();
         if n.starts_with(disk)
             && let Ok(t) = std::fs::read_to_string(e.path().join("partition"))
-                && t.trim() == number.to_string() {
-                    return Some(n);
-                }
+            && t.trim() == number.to_string()
+        {
+            return Some(n);
+        }
     }
     None
 }
@@ -196,8 +192,7 @@ pub fn remove_ours(root: &str, outcome: &Value) -> Value {
     if cur.is_none() || cur == Some(ours[0].0) {
         return json!({ "result": "refused", "why": "this computer started from that entry, or which entry it started from is not known" });
     }
-    let f = Facts { clean_slate: true, partitions: Ok(Vec::new()), windows_esp: Ok(false), entries, boot_current: cur,
-                    boot_order: efi::read_var(root, "BootOrder").map(|d| efi::u16_list(&d)) };
+    let f = Facts { clean_slate: true, partitions: Ok(Vec::new()), windows_esp: Ok(false), entries, boot_current: cur, boot_order: efi::read_var(root, "BootOrder").map(|d| efi::u16_list(&d)) };
     let mut r = delete_entries(root, &f, &ours);
     r["entry_guid"] = json!(guid);
     r
@@ -235,7 +230,7 @@ fn delete_entries(root: &str, f: &Facts, stale: &[(u16, LoadOption)]) -> Value {
 mod tests {
     use super::*;
     use crate::efi::tests::load_option;
-    use crate::gpt::{guid_bytes, tests::image, ESP_TYPE};
+    use crate::gpt::{ESP_TYPE, guid_bytes, tests::image};
 
     const OLD: &str = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"; // Windows' ESP, erased
     const NEW: &str = "11111111-2222-3333-4444-555555555555"; // Fedora's ESP

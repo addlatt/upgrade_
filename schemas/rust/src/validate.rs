@@ -63,9 +63,7 @@ impl Contract {
                         self.check_schema(sub, &format!("{here}/{name}"), patterns)?;
                     }
                 }
-                "additionalProperties" | "not" | "if" | "then" | "else" | "contains" | "additionalItems" => {
-                    self.check_schema(v, &here, patterns)?
-                }
+                "additionalProperties" | "not" | "if" | "then" | "else" | "contains" | "additionalItems" => self.check_schema(v, &here, patterns)?,
                 "items" => match v {
                     Value::Array(list) => {
                         for (i, sub) in list.iter().enumerate() {
@@ -284,9 +282,7 @@ impl Contract {
                 match props.and_then(|p| p.get(name)) {
                     Some(sub) => self.check(sub, value, &here, out),
                     None => match s.get("additionalProperties") {
-                        Some(Value::Bool(false)) => {
-                            out.push(Violation { path: path.to_string(), message: format!("'{name}' is not a known field") })
-                        }
+                        Some(Value::Bool(false)) => out.push(Violation { path: path.to_string(), message: format!("'{name}' is not a known field") }),
                         Some(sub) => self.check(sub, value, &here, out),
                         None => {}
                     },
@@ -359,9 +355,7 @@ fn json_eq(a: &Value, b: &Value) -> bool {
             x.as_f64() == y.as_f64()
         }
         (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| json_eq(p, q)),
-        (Value::Object(x), Value::Object(y)) => {
-            x.len() == y.len() && x.iter().all(|(k, p)| y.get(k).is_some_and(|q| json_eq(p, q)))
-        }
+        (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().all(|(k, p)| y.get(k).is_some_and(|q| json_eq(p, q))),
         _ => a == b,
     }
 }
@@ -388,7 +382,13 @@ pub(crate) fn is_date_time(text: &str) -> bool {
     let days = match mo {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
-        2 => if leap { 29 } else { 28 },
+        2 => {
+            if leap {
+                29
+            } else {
+                28
+            }
+        }
         _ => return false,
     };
     if d < 1 || d > days || h > 23 || mi > 59 || s > 60 {
@@ -423,7 +423,19 @@ mod tests {
         for ok in ["2026-10-04T12:00:00Z", "2024-02-29T23:59:60Z", "2026-10-04t12:00:00.250+02:00"] {
             assert!(is_date_time(ok), "{ok}");
         }
-        for bad in ["", "nope", "2026-10-04", "2026-10-04 12:00:00Z", "2026-13-01T00:00:00Z", "2025-02-29T00:00:00Z", "2026-10-04T24:00:00Z", "2026-10-04T12:00:00", "2026-10-04T12:00:00.Z", "2026-10-04T12:00:00Zx", "2026-10-04T12:00:00+2:00"] {
+        for bad in [
+            "",
+            "nope",
+            "2026-10-04",
+            "2026-10-04 12:00:00Z",
+            "2026-13-01T00:00:00Z",
+            "2025-02-29T00:00:00Z",
+            "2026-10-04T24:00:00Z",
+            "2026-10-04T12:00:00",
+            "2026-10-04T12:00:00.Z",
+            "2026-10-04T12:00:00Zx",
+            "2026-10-04T12:00:00+2:00",
+        ] {
             assert!(!is_date_time(bad), "{bad}");
         }
     }

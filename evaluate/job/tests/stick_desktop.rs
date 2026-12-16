@@ -3,9 +3,9 @@
 //! parallel, 2026-11-13: an Ubuntu stick carries GNOME only). The Rust's own
 //! cases, beside `parity.rs`, not in its goldens.
 
-use serde_json::{json, Value};
-use upgrade_job::document::{job_document, Choices, Stamp};
+use serde_json::{Value, json};
 use upgrade_job::FOLLOWS_JOB_WRITER;
+use upgrade_job::document::{Choices, Stamp, job_document};
 
 const HASH: &str = "$6$rounds=5000$saltsaltsaltsalt$0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ./0123456789abcdefghijklmnopqrstuv";
 

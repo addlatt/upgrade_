@@ -2,13 +2,16 @@
 //! firmware variables, local time, running a Windows tool for its text.
 
 use crate::ps::Stamp;
-use windows::core::PCWSTR;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, LUID, SYSTEMTIME};
-use windows::Win32::Security::{AdjustTokenPrivileges, AllocateAndInitializeSid, CheckTokenMembership, FreeSid, LookupPrivilegeValueW, LUID_AND_ATTRIBUTES, PSID, SECURITY_NT_AUTHORITY, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY};
+use windows::Win32::Security::{
+    AdjustTokenPrivileges, AllocateAndInitializeSid, CheckTokenMembership, FreeSid, LUID_AND_ATTRIBUTES, LookupPrivilegeValueW, PSID, SE_PRIVILEGE_ENABLED, SECURITY_NT_AUTHORITY,
+    TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY,
+};
 use windows::Win32::System::SystemServices::{DOMAIN_ALIAS_RID_ADMINS, SECURITY_BUILTIN_DOMAIN_RID};
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::Win32::System::Time::SystemTimeToTzSpecificLocalTime;
 use windows::Win32::System::WindowsProgramming::GetFirmwareEnvironmentVariableExW;
+use windows::core::PCWSTR;
 
 pub fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()
@@ -35,8 +38,8 @@ pub fn is_admin() -> bool {
 /// the Rust prologue's first rig run recorded (2026-10-07). Empty when the
 /// token cannot be read.
 pub fn account_name() -> String {
+    use windows::Win32::Security::{GetTokenInformation, LookupAccountSidW, SID_NAME_USE, TOKEN_USER, TokenUser};
     use windows::core::PWSTR;
-    use windows::Win32::Security::{GetTokenInformation, LookupAccountSidW, TokenUser, SID_NAME_USE, TOKEN_USER};
     unsafe {
         let mut token = HANDLE::default();
         if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
@@ -152,7 +155,8 @@ fn civil_from_seconds(secs: i64) -> Stamp {
 /// A UTC moment as this machine's local time, as PowerShell shows every
 /// date it reads.
 pub fn utc_to_local(utc: Stamp) -> Stamp {
-    let st = SYSTEMTIME { wYear: utc.year as u16, wMonth: utc.month as u16, wDay: utc.day as u16, wHour: utc.hour as u16, wMinute: utc.minute as u16, wSecond: utc.second as u16, ..Default::default() };
+    let st =
+        SYSTEMTIME { wYear: utc.year as u16, wMonth: utc.month as u16, wDay: utc.day as u16, wHour: utc.hour as u16, wMinute: utc.minute as u16, wSecond: utc.second as u16, ..Default::default() };
     let mut local = SYSTEMTIME::default();
     if unsafe { SystemTimeToTzSpecificLocalTime(None, &st, &mut local) }.is_err() {
         return utc;
@@ -177,7 +181,7 @@ pub fn now_local() -> Stamp {
 /// This account's Desktop folder (`[Environment]::GetFolderPath('Desktop')`).
 pub fn desktop_folder() -> Option<std::path::PathBuf> {
     use windows::Win32::System::Com::CoTaskMemFree;
-    use windows::Win32::UI::Shell::{FOLDERID_Desktop, SHGetKnownFolderPath, KNOWN_FOLDER_FLAG};
+    use windows::Win32::UI::Shell::{FOLDERID_Desktop, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath};
     let p = unsafe { SHGetKnownFolderPath(&FOLDERID_Desktop, KNOWN_FOLDER_FLAG(0), None) }.ok()?;
     let path = unsafe { p.to_string() }.ok();
     unsafe { CoTaskMemFree(Some(p.0 as *const std::ffi::c_void)) };

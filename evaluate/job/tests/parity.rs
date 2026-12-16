@@ -7,11 +7,11 @@
 //! `golden.ps1`). Every return must be equal in full, so everything the
 //! self-test asserts about these returns holds here too.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use upgrade_job::decide::{self, Moment};
-use upgrade_job::document::{job_document, Choices, Stamp};
+use upgrade_job::document::{Choices, Stamp, job_document};
 use upgrade_job::val::{int, items, s};
-use upgrade_job::{maps, records, wifi, FOLLOWS_JOB_WRITER};
+use upgrade_job::{FOLLOWS_JOB_WRITER, maps, records, wifi};
 use upgrade_scan::parse;
 
 const NOW: &str = "2026-10-04T12:00:00Z";
@@ -55,7 +55,16 @@ fn run(fn_name: &str, a: &Value) -> Value {
         "ConvertFrom-JobDefrag259" => json!(parse::defrag_259(&text(a, "Message"))),
         "Test-JobShrinkMitigable" => json!(parse::shrink_mitigable(&text(a, "LastUnmovable"))),
         "ConvertTo-JobClock" => {
-            match records::clock(&text(a, "WindowsZone"), &text(a, "Iana"), arg("RealTimeIsUniversal"), arg("DynamicDstDisabled"), int(arg("OffsetMinutes")), int(arg("BaseOffsetMinutes")), arg("DstActive").as_bool().unwrap_or(false), &text(a, "NowUtc")) {
+            match records::clock(
+                &text(a, "WindowsZone"),
+                &text(a, "Iana"),
+                arg("RealTimeIsUniversal"),
+                arg("DynamicDstDisabled"),
+                int(arg("OffsetMinutes")),
+                int(arg("BaseOffsetMinutes")),
+                arg("DstActive").as_bool().unwrap_or(false),
+                &text(a, "NowUtc"),
+            ) {
                 Ok(clock) => json!({"Refusal": null, "Clock": clock}),
                 Err(why) => json!({"Refusal": why, "Clock": null}),
             }
@@ -92,7 +101,8 @@ fn run(fn_name: &str, a: &Value) -> Value {
         },
         "Get-JobReleaseRefusal" => json!(decide::release_refusal(arg("Kit"), arg("Releases"))),
         "New-JobDocument" => {
-            let (desktop, start_at, hash, rel, ack, erase) = (text(a, "Desktop"), a.get("StartAt").map_or("desktop".to_string(), s), text(a, "PasswordHash"), text(a, "ReportRel"), text(a, "AcknowledgeDataLoss"), text(a, "EraseEverything"));
+            let (desktop, start_at, hash, rel, ack, erase) =
+                (text(a, "Desktop"), a.get("StartAt").map_or("desktop".to_string(), s), text(a, "PasswordHash"), text(a, "ReportRel"), text(a, "AcknowledgeDataLoss"), text(a, "EraseEverything"));
             let choice = Choices { desktop: &desktop, start_at: &start_at, password_hash: &hash, report_rel: &rel, acknowledge_data_loss: &ack, erase_everything: &erase, linux_name: "" };
             match job_document(&facts(arg("F")), &choice, &Stamp { job_id: JOB_ID, now_utc: NOW, writer_version: FOLLOWS_JOB_WRITER }) {
                 Ok(job) => json!({"Refusals": [], "Job": job}),

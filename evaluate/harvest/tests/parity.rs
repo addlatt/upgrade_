@@ -3,8 +3,8 @@
 //! self-test's pure cases under their own names, plus more inputs.
 //! `golden.json` is what the PowerShell returned (written by `golden.ps1`).
 
-use serde_json::{json, Value};
-use upgrade_harvest::capacity::{capacity, Drive};
+use serde_json::{Value, json};
+use upgrade_harvest::capacity::{Drive, capacity};
 use upgrade_harvest::{cloud, names, wlan};
 
 fn cases() -> Vec<Value> {
@@ -26,13 +26,16 @@ fn run(fn_name: &str, a: &Value) -> Value {
             let mut bytes = vec![0xEF, 0xBB, 0xBF];
             bytes.extend_from_slice(a["Xml"].as_str().unwrap().as_bytes());
             match wlan::parse_profile(&bytes, a["IncludeSecrets"].as_bool().unwrap()) {
-                Ok(p) => json!({"Ssid": p.ssid, "Authentication": p.authentication, "NmKeyMgmt": p.nm_key_mgmt, "Supported": p.supported, "AutoConnect": p.auto_connect, "HasSecret": p.has_secret, "Secret": p.secret}),
+                Ok(p) => {
+                    json!({"Ssid": p.ssid, "Authentication": p.authentication, "NmKeyMgmt": p.nm_key_mgmt, "Supported": p.supported, "AutoConnect": p.auto_connect, "HasSecret": p.has_secret, "Secret": p.secret})
+                }
                 Err(_) => json!({"threw": true}),
             }
         }
         "Get-HarvestCapacity" => {
             let bytes = |name: &str| a[name].as_array().unwrap().iter().map(|x| int(x, "Bytes")).collect::<Vec<_>>();
-            let drives: Vec<Drive> = a["ExternalDrives"].as_array().unwrap().iter().map(|d| Drive { drive_letter: d["DriveLetter"].as_str().unwrap().to_string(), free_bytes: int(d, "FreeBytes") }).collect();
+            let drives: Vec<Drive> =
+                a["ExternalDrives"].as_array().unwrap().iter().map(|d| Drive { drive_letter: d["DriveLetter"].as_str().unwrap().to_string(), free_bytes: int(d, "FreeBytes") }).collect();
             let c = capacity(&bytes("UserFolders"), &bytes("Browsers"), &drives, int(a, "WindowsUsedBytes"));
             json!({"WindowsUsedBytes": c.windows_used_bytes, "UserDataBytes": c.user_data_bytes, "BrowserDataBytes": c.browser_data_bytes, "BackupNeededBytes": c.backup_needed_bytes,
                    "BackupNeededGB": c.backup_needed_gb, "ExternalPresent": c.external_present, "ExternalSufficient": c.external_sufficient,

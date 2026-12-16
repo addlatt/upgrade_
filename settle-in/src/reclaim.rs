@@ -26,7 +26,7 @@
 
 use crate::gpt::guid_text;
 use crate::gpttable::{Entry, Table};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Seek, SeekFrom, Write};
 
@@ -152,7 +152,10 @@ pub fn plan(f: &Facts) -> Value {
         no.push("the job carries a data-loss acknowledgement that is not the sentence, word for word: it lifts nothing".into());
     }
     if health != "Healthy" && !accepted {
-        no.push(format!("the drive did not report itself healthy when it was scanned ({}): moving every block of Linux on it could lose Linux too", if health.is_empty() { "not recorded" } else { health }));
+        no.push(format!(
+            "the drive did not report itself healthy when it was scanned ({}): moving every block of Linux on it could lose Linux too",
+            if health.is_empty() { "not recorded" } else { health }
+        ));
     }
     // BitLocker on is no refusal by itself any more (the owner, 2026-12-12): what matters is that
     // Windows was read before anything of it is deleted. The check opens it with the recovery key
@@ -168,7 +171,11 @@ pub fn plan(f: &Facts) -> Value {
     if !f.other_disks_in_use.is_empty() {
         no.push(format!("another internal disk holds a Windows drive ({}): Windows' files may live there too, and reclaim works on one disk only", f.other_disks_in_use.join(", ")));
     }
-    let off_c: Vec<&str> = job.pointer("/harvest/folders").and_then(Value::as_array).into_iter().flatten()
+    let off_c: Vec<&str> = job
+        .pointer("/harvest/folders")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
         .filter(|x| x.get("exists") == Some(&json!(true)))
         .filter(|x| !x["path"].as_str().is_some_and(|p| p.to_ascii_lowercase().starts_with("c:\\")))
         .filter_map(|x| x["name"].as_str())
@@ -296,7 +303,11 @@ pub fn plan(f: &Facts) -> Value {
     if let Err(e) = new.check() {
         return json!({ "result": "refused", "why": [format!("the new table would not be whole ({})", e)] });
     }
-    let folders: Vec<Value> = job.pointer("/harvest/folders").and_then(Value::as_array).into_iter().flatten()
+    let folders: Vec<Value> = job
+        .pointer("/harvest/folders")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
         .filter(|x| x.get("exists") == Some(&json!(true)))
         .map(|x| json!({ "name": x["name"], "files": x["files"], "bytes": x["bytes"] }))
         .collect();
@@ -432,11 +443,15 @@ pub mod live {
 
     /// (major:minor, mount point, options, source) for every mount.
     pub(crate) fn mounts(r: &str) -> Vec<(String, String, String, String)> {
-        read(&format!("{}/proc/self/mountinfo", r)).unwrap_or_default().lines().filter_map(|l| {
-            let f: Vec<&str> = l.split(' ').collect();
-            let dash = f.iter().position(|x| *x == "-")?;
-            Some((f.get(2)?.to_string(), f.get(4)?.replace("\\040", " "), f.get(5)?.to_string(), f.get(dash + 2).unwrap_or(&"").to_string()))
-        }).collect()
+        read(&format!("{}/proc/self/mountinfo", r))
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| {
+                let f: Vec<&str> = l.split(' ').collect();
+                let dash = f.iter().position(|x| *x == "-")?;
+                Some((f.get(2)?.to_string(), f.get(4)?.replace("\\040", " "), f.get(5)?.to_string(), f.get(dash + 2).unwrap_or(&"").to_string()))
+            })
+            .collect()
     }
 
     /// major:minor -> (disk, partition number), from /sys/dev/block.
@@ -541,13 +556,15 @@ pub mod live {
     /// Each partition's file system label on `disk`, by number (udev's ID_FS_LABEL).
     fn labels(r: &str, disk: &str) -> Vec<(u32, String)> {
         let Ok(rd) = std::fs::read_dir(format!("{}/sys/block/{}", r, disk)) else { return vec![] };
-        rd.flatten().filter_map(|e| {
-            let p = e.path();
-            let n: u32 = read(&format!("{}/partition", p.display()))?.parse().ok()?;
-            let devnum = read(&format!("{}/dev", p.display()))?;
-            let label = crate::rollback::live::udev(r, &devnum).get("ID_FS_LABEL").cloned()?;
-            Some((n, label))
-        }).collect()
+        rd.flatten()
+            .filter_map(|e| {
+                let p = e.path();
+                let n: u32 = read(&format!("{}/partition", p.display()))?.parse().ok()?;
+                let devnum = read(&format!("{}/dev", p.display()))?;
+                let label = crate::rollback::live::udev(r, &devnum).get("ID_FS_LABEL").cloned()?;
+                Some((n, label))
+            })
+            .collect()
     }
 
     /// The plan, and the facts it was made from that the arm records.
@@ -572,11 +589,14 @@ pub mod live {
                     None => Err(format!("{} is not a mount point", m)),
                     // ntfs-3g is a FUSE mount: its own number is not the partition's, its source is
                     // a drive BitLocker keeps unlocked is read through our own read-only mapping of that partition
-                    Some((dev, _, src)) if Some(&dev) != want_num.as_ref() && Some(&src) != want.as_ref() && mapping_of(r, &src) != want => Err(format!("{} is not the Windows partition the install recorded", m)),
+                    Some((dev, _, src)) if Some(&dev) != want_num.as_ref() && Some(&src) != want.as_ref() && mapping_of(r, &src) != want => {
+                        Err(format!("{} is not the Windows partition the install recorded", m))
+                    }
                     Some((_, opts, _)) if !opts.split(',').any(|o| o == "ro") => Err(format!("{} is mounted read-write; reclaim reads Windows only read-only", m)),
                     Some(_) => {
                         let base = format!("{}{}", r, m.trim_end_matches('/'));
-                        let users = std::fs::read_dir(format!("{}/Users", base)).map(|rd| rd.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().to_string()).collect::<Vec<_>>());
+                        let users =
+                            std::fs::read_dir(format!("{}/Users", base)).map(|rd| rd.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().to_string()).collect::<Vec<_>>());
                         match users {
                             Err(e) => Err(format!("its Users folder: {}", e)),
                             Ok(mut users) => {
@@ -737,17 +757,26 @@ mod tests {
         // a disk whose writes to one sector are silently lost
         struct Liar(Cursor<Vec<u8>>);
         impl Read for Liar {
-            fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> { self.0.read(b) }
+            fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
+                self.0.read(b)
+            }
         }
         impl Seek for Liar {
-            fn seek(&mut self, p: SeekFrom) -> std::io::Result<u64> { self.0.seek(p) }
+            fn seek(&mut self, p: SeekFrom) -> std::io::Result<u64> {
+                self.0.seek(p)
+            }
         }
         impl Write for Liar {
             fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-                if self.0.position() == 4096 { self.0.seek(SeekFrom::Current(b.len() as i64))?; return Ok(b.len()); }
+                if self.0.position() == 4096 {
+                    self.0.seek(SeekFrom::Current(b.len() as i64))?;
+                    return Ok(b.len());
+                }
                 self.0.write(b)
             }
-            fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
         }
         let mut v = vec![0u8; 1 << 16];
         v[8192..16384].copy_from_slice(&pattern(8192));
@@ -984,12 +1013,7 @@ mod tests {
     #[test]
     fn move_then_table_on_an_image() {
         let sec = 512u64;
-        let (mut img, t) = image(4096, vec![
-            entry(0, ESP, 0x11, 64, 127),
-            entry(2, MSDATA, WIN_GUID, 128, 1151),
-            entry(4, LINUX_DATA, 0x55, 1152, 1663),
-            entry(5, LINUX_DATA, 0x66, 1664, 3999),
-        ]);
+        let (mut img, t) = image(4096, vec![entry(0, ESP, 0x11, 64, 127), entry(2, MSDATA, WIN_GUID, 128, 1151), entry(4, LINUX_DATA, 0x55, 1152, 1663), entry(5, LINUX_DATA, 0x66, 1664, 3999)]);
         let data = pattern(((3999 - 1152 + 1) * sec) as usize);
         img.seek(SeekFrom::Start(1152 * sec)).unwrap();
         img.write_all(&data).unwrap();

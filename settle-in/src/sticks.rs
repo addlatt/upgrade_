@@ -10,7 +10,7 @@
 //! size must match to the byte, and the word they typed must be the one they
 //! were shown. Disk names (sdb, sdc) are never accepted: they move.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const DESKTOP_MEDIA: [&str; 2] = ["/run/media/", "/media/"];
 const SYSTEM_MOUNTS: [&str; 7] = ["/", "/boot", "/boot/efi", "/efi", "/home", "/usr", "/var"];
@@ -34,10 +34,14 @@ fn udev(root: &str, devnum: &str) -> std::collections::BTreeMap<String, String> 
 
 /// Mount points by major:minor, from the kernel's own table.
 fn mounts(root: &str) -> Vec<(String, String)> {
-    read(&format!("{}/proc/self/mountinfo", root)).unwrap_or_default().lines().filter_map(|l| {
-        let f: Vec<&str> = l.split(' ').collect();
-        Some((f.get(2)?.to_string(), f.get(4)?.replace("\\040", " ")))
-    }).collect()
+    read(&format!("{}/proc/self/mountinfo", root))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split(' ').collect();
+            Some((f.get(2)?.to_string(), f.get(4)?.replace("\\040", " ")))
+        })
+        .collect()
 }
 
 /// Facts about every whole disk. No judgement here.
@@ -60,8 +64,8 @@ pub fn collect(root: &str) -> Value {
         let mut parts = Vec::new();
         let mut all = vec![(name.clone(), devnum.clone(), sys.clone())];
         if let Ok(rd) = std::fs::read_dir(&sys) {
-            let mut pn: Vec<String> = rd.flatten().map(|e| e.file_name().to_string_lossy().to_string())
-                .filter(|n| n.starts_with(&name) && std::path::Path::new(&format!("{}/{}/partition", sys, n)).exists()).collect();
+            let mut pn: Vec<String> =
+                rd.flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.starts_with(&name) && std::path::Path::new(&format!("{}/{}/partition", sys, n)).exists()).collect();
             pn.sort();
             for p in pn {
                 let d = read(&format!("{}/{}/dev", sys, p)).unwrap_or_default();
@@ -131,8 +135,11 @@ pub fn erased_outcome(outcome: &Value) -> bool {
 
 /// Was the kept Windows deleted since, by reclaim, on this conversion? Pure.
 pub fn reclaimed(outcome: &Value, job: &Value, mark: &Value) -> bool {
-    s(outcome, "status") == "completed" && outcome.pointer("/windows/kept") == Some(&json!(true))
-        && s(mark, "schema") == "reclaimed/1" && !s(job, "job_id").is_empty() && s(mark, "job_id") == s(job, "job_id")
+    s(outcome, "status") == "completed"
+        && outcome.pointer("/windows/kept") == Some(&json!(true))
+        && s(mark, "schema") == "reclaimed/1"
+        && !s(job, "job_id").is_empty()
+        && s(mark, "job_id") == s(job, "job_id")
 }
 
 /// The same, read on this computer: the record itself (root reads it), else
@@ -236,18 +243,22 @@ pub fn judge(disks: &Value, min_bytes: u64) -> Value {
 /// offered upgrade_ stick carries `note`, the words the person must see.
 pub fn judge_kit(disks: &Value, min_bytes: u64, kit_may_go: bool) -> Value {
     let all = disks.as_array().cloned().unwrap_or_default();
-    Value::Array(all.iter().map(|d| {
-        let why = refusals_kit(d, &all, min_bytes, kit_may_go);
-        json!({
-            "upgrade_stick": is_kit(d),
-            "note": if is_kit(d) && why.is_empty() { json!(KIT_NOTE) } else { Value::Null },
-            "name": d["name"], "serial": d["serial"], "size_bytes": d["size_bytes"],
-            "shown_as": format!("{} {} ({:.1} GB)", s(d, "vendor"), s(d, "model"), d["size_bytes"].as_u64().unwrap_or(0) as f64 / 1e9).trim().to_string(),
-            "confirm_word": confirm_word(d),
-            "offered": why.is_empty(),
-            "refused_because": why,
-        })
-    }).collect())
+    Value::Array(
+        all.iter()
+            .map(|d| {
+                let why = refusals_kit(d, &all, min_bytes, kit_may_go);
+                json!({
+                    "upgrade_stick": is_kit(d),
+                    "note": if is_kit(d) && why.is_empty() { json!(KIT_NOTE) } else { Value::Null },
+                    "name": d["name"], "serial": d["serial"], "size_bytes": d["size_bytes"],
+                    "shown_as": format!("{} {} ({:.1} GB)", s(d, "vendor"), s(d, "model"), d["size_bytes"].as_u64().unwrap_or(0) as f64 / 1e9).trim().to_string(),
+                    "confirm_word": confirm_word(d),
+                    "offered": why.is_empty(),
+                    "refused_because": why,
+                })
+            })
+            .collect(),
+    )
 }
 
 /// The writer's pick, from a FRESH collect: by serial, exact size, the typed
@@ -320,11 +331,15 @@ mod tests {
         assert!(!reclaimed(&kept, &job, &json!({ "schema": "reclaimed/1", "job_id": "another" })));
         assert!(!reclaimed(&kept, &json!({}), &json!({ "schema": "reclaimed/1" })));
         // Windows kept, a stopped conversion, a record that does not say, no record: the stick stays
-        for o in [json!({ "status": "completed", "path_taken": "keep-windows", "windows": { "kept": true } }),
-                  json!({ "status": "completed", "path_taken": "clean-slate", "windows": { "kept": true } }),
-                  json!({ "status": "stopped", "path_taken": "clean-slate", "windows": { "kept": false } }),
-                  json!({ "status": "completed", "path_taken": "clean-slate" }),
-                  json!({ "status": "completed", "windows": { "kept": false } }), json!({}), Value::Null] {
+        for o in [
+            json!({ "status": "completed", "path_taken": "keep-windows", "windows": { "kept": true } }),
+            json!({ "status": "completed", "path_taken": "clean-slate", "windows": { "kept": true } }),
+            json!({ "status": "stopped", "path_taken": "clean-slate", "windows": { "kept": false } }),
+            json!({ "status": "completed", "path_taken": "clean-slate" }),
+            json!({ "status": "completed", "windows": { "kept": false } }),
+            json!({}),
+            Value::Null,
+        ] {
             assert!(!erased_outcome(&o), "{o}");
         }
         let d = kit_stick();
