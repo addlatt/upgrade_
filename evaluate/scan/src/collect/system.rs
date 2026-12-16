@@ -83,10 +83,10 @@ fn installed_apps() -> Vec<String> {
         (Hive::CurrentUser, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
     ] {
         for sub in registry::subkeys(&hive, key) {
-            if let Some(name) = registry::string(&hive, &format!("{key}\\{sub}"), "DisplayName").filter(|n| !n.is_empty()) {
-                if !names.iter().any(|x| x.to_lowercase() == name.to_lowercase()) {
-                    names.push(name);
-                }
+            if let Some(name) = registry::string(&hive, &format!("{key}\\{sub}"), "DisplayName").filter(|n| !n.is_empty())
+                && !names.iter().any(|x| x.to_lowercase() == name.to_lowercase())
+            {
+                names.push(name);
             }
         }
     }

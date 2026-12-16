@@ -336,17 +336,17 @@ pub fn volume_facts() -> volume::Facts {
         }
     }
     if let Ok(w) = storage_wmi() {
-        if let Ok(l) = w.query_where("MSFT_Volume", &["DriveLetter", "FileSystem", "HealthStatus", "OperationalStatus", "Size", "SizeRemaining"], "DriveLetter='C'") {
-            if let Some(v) = l.first() {
-                f.volume = Some(volume::Volume {
-                    drive_letter: "C".into(),
-                    file_system: text(&v["FileSystem"]),
-                    health_status: health_status(&v["HealthStatus"]),
-                    operational_status: operational_status(&v["OperationalStatus"], true),
-                    size: int(&v["Size"]).unwrap_or(0),
-                    size_remaining: int(&v["SizeRemaining"]).unwrap_or(0),
-                });
-            }
+        if let Ok(l) = w.query_where("MSFT_Volume", &["DriveLetter", "FileSystem", "HealthStatus", "OperationalStatus", "Size", "SizeRemaining"], "DriveLetter='C'")
+            && let Some(v) = l.first()
+        {
+            f.volume = Some(volume::Volume {
+                drive_letter: "C".into(),
+                file_system: text(&v["FileSystem"]),
+                health_status: health_status(&v["HealthStatus"]),
+                operational_status: operational_status(&v["OperationalStatus"], true),
+                size: int(&v["Size"]).unwrap_or(0),
+                size_remaining: int(&v["SizeRemaining"]).unwrap_or(0),
+            });
         }
         for d in w.query("MSFT_PhysicalDisk", &["ObjectId", "DeviceId", "FriendlyName", "MediaType", "HealthStatus", "OperationalStatus", "Size"]).unwrap_or_default() {
             f.physical_disks.push(volume::PhysicalDisk {
@@ -373,10 +373,10 @@ pub fn volume_facts() -> volume::Facts {
     f.disk_events = volume_events("System", &format!("*[System[Provider[{providers}] and {recent}]]"));
     f.hiberboot_enabled = registry::dword(&Hive::LocalMachine, r"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled");
     f.hiberfil = std::path::Path::new("C:\\hiberfil.sys").exists();
-    if let Ok(w) = Wmi::connect(CIMV2) {
-        if let Some(os) = w.query("Win32_OperatingSystem", &["LastBootUpTime"]).ok().and_then(|l| l.into_iter().next()) {
-            f.last_boot_up_time = cim_local(&text(&os["LastBootUpTime"])).map(|t| t.iso()).unwrap_or_else(|| text(&os["LastBootUpTime"]));
-        }
+    if let Ok(w) = Wmi::connect(CIMV2)
+        && let Some(os) = w.query("Win32_OperatingSystem", &["LastBootUpTime"]).ok().and_then(|l| l.into_iter().next())
+    {
+        f.last_boot_up_time = cim_local(&text(&os["LastBootUpTime"])).map(|t| t.iso()).unwrap_or_else(|| text(&os["LastBootUpTime"]));
     }
     f
 }

@@ -382,12 +382,11 @@ pub mod live {
         if let Some(c) = given {
             return c.to_string();
         }
-        if let Ok(me) = std::env::current_exe() {
-            if let Some(repo) = me.parent().and_then(|d| d.parent()).and_then(|d| d.parent()).map(|d| d.join("docs").join("validation-results")) {
-                if repo.is_dir() {
-                    return repo.join("v0-handoff.csv").to_string_lossy().to_string();
-                }
-            }
+        if let Ok(me) = std::env::current_exe()
+            && let Some(repo) = me.parent().and_then(|d| d.parent()).and_then(|d| d.parent()).map(|d| d.join("docs").join("validation-results"))
+            && repo.is_dir()
+        {
+            return repo.join("v0-handoff.csv").to_string_lossy().to_string();
         }
         state.join("v0-handoff.csv").to_string_lossy().to_string()
     }

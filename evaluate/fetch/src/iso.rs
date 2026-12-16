@@ -146,7 +146,7 @@ fn records(data: &[u8]) -> Result<Vec<Entry>, String> {
         if raw == [0] || raw == [1] {
             continue;
         }
-        let pad = if name_len % 2 == 0 { 1 } else { 0 };
+        let pad = if name_len.is_multiple_of(2) { 1 } else { 0 };
         let su = if 33 + name_len + pad <= len { &r[33 + name_len + pad..] } else { &[][..] };
         let name = match rock_ridge_name(su) {
             Some(n) => n,
@@ -348,7 +348,7 @@ pub mod tests {
             } else {
                 format!("{};1", name.to_uppercase()).into_bytes()
             };
-            let pad = if iso_name.len() % 2 == 0 { 1 } else { 0 };
+            let pad = if iso_name.len().is_multiple_of(2) { 1 } else { 0 };
             let mut su = vec![];
             if rr && name != "\0" && name != "\x01" {
                 su.extend_from_slice(b"NM");

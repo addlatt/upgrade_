@@ -167,10 +167,10 @@ pub fn edition_index(info: &str, edition: &str) -> Option<u32> {
     for l in info.lines() {
         if let Some(v) = l.strip_prefix("Index:") {
             idx = v.trim().parse().ok();
-        } else if let Some(v) = l.strip_prefix("Edition ID:") {
-            if v.trim() == edition {
-                return idx;
-            }
+        } else if let Some(v) = l.strip_prefix("Edition ID:")
+            && v.trim() == edition
+        {
+            return idx;
         }
     }
     None
@@ -232,7 +232,7 @@ pub fn free_bytes(dir: &str) -> u64 {
     if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
         return 0;
     }
-    st.f_bavail as u64 * st.f_frsize as u64
+    st.f_bavail * st.f_frsize
 }
 
 /// The same rule the gate applies (settle-in/gate, logic::account_ok). Pure.
@@ -409,10 +409,10 @@ pub fn person(root: &str) -> Option<String> {
     let passwd = std::fs::read_to_string(format!("{}/etc/passwd", root.trim_end_matches('/'))).unwrap_or_default();
     let rows: Vec<Vec<&str>> = passwd.lines().map(|l| l.split(':').collect::<Vec<_>>()).filter(|f| f.len() >= 7).collect();
     for var in ["PKEXEC_UID", "SUDO_UID"] {
-        if let Ok(uid) = std::env::var(var) {
-            if let Some(f) = rows.iter().find(|f| f[2] == uid && uid != "0") {
-                return Some(f[0].to_string());
-            }
+        if let Ok(uid) = std::env::var(var)
+            && let Some(f) = rows.iter().find(|f| f[2] == uid && uid != "0")
+        {
+            return Some(f[0].to_string());
         }
     }
     let people: Vec<&Vec<&str>> = rows.iter().filter(|f| f[2].parse::<u32>().map(|u| (1000..60000).contains(&u)).unwrap_or(false)).collect();
@@ -599,7 +599,7 @@ pub fn boot_once_as(stick_disk: &str, usb_disks: usize, label: &str) -> Result<V
     }
     let dev = format!("/dev/{}", stick_disk);
     let out = run("efibootmgr", &["-C", "-d", &dev, "-p", "1", "-L", label, "-l", "\\EFI\\BOOT\\BOOTX64.EFI"])?;
-    let ours = out.lines().filter_map(|l| l.strip_prefix("Boot")).filter(|l| l.contains(label)).filter_map(|l| l.get(0..4)).last().ok_or("the new firmware entry could not be found")?.to_string();
+    let ours = out.lines().filter_map(|l| l.strip_prefix("Boot")).filter(|l| l.contains(label)).filter_map(|l| l.get(0..4)).next_back().ok_or("the new firmware entry could not be found")?.to_string();
     let (num, why) = pick_boot_next(&run("efibootmgr", &[])?, &ours, usb_disks);
     run("efibootmgr", &["-n", &num])?;
     Ok(json!({ "entry": format!("Boot{}", ours), "boot_next": num, "chosen": why, "usb_disks": usb_disks }))
@@ -623,10 +623,10 @@ pub fn undo_as(label: &str) -> Result<Value, String> {
     // BootNext is ours to clear when it points at our entry, or at the
     // firmware's generic USB entry that boot_once may have chosen instead
     let generic = pick_boot_next(&out, "----", 1);
-    if let Some(n) = &next {
-        if ours.contains(n) || (generic.1 == "the firmware's own USB entry" && generic.0 == n.to_ascii_uppercase()) {
-            run("efibootmgr", &["-N"])?;
-        }
+    if let Some(n) = &next
+        && (ours.contains(n) || (generic.1 == "the firmware's own USB entry" && generic.0 == n.to_ascii_uppercase()))
+    {
+        run("efibootmgr", &["-N"])?;
     }
     for n in &ours {
         run("efibootmgr", &["-b", n, "-B"])?;

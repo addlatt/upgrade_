@@ -89,18 +89,17 @@ pub fn secure_boot() -> &'static str {
 
 /// Get-BitLockerState: `{State, Source, Raw}`.
 pub fn bitlocker_state(rec: &mut Recorder) -> Value {
-    if let Ok(w) = Wmi::connect(BITLOCKER) {
-        if let Ok(l) = w.query_where("Win32_EncryptableVolume", &["ProtectionStatus"], "DriveLetter='C:'") {
-            if let Some(v) = l.first() {
-                let st = match int(&v["ProtectionStatus"]) {
-                    1 => "on",
-                    0 => "off",
-                    _ => "unknown",
-                };
-                if st != "unknown" {
-                    return json!({"State": st, "Source": "cmdlet"});
-                }
-            }
+    if let Ok(w) = Wmi::connect(BITLOCKER)
+        && let Ok(l) = w.query_where("Win32_EncryptableVolume", &["ProtectionStatus"], "DriveLetter='C:'")
+        && let Some(v) = l.first()
+    {
+        let st = match int(&v["ProtectionStatus"]) {
+            1 => "on",
+            0 => "off",
+            _ => "unknown",
+        };
+        if st != "unknown" {
+            return json!({"State": st, "Source": "cmdlet"});
         }
     }
     let r = rec.run("manage-bde", &["-status", "C:"]).clone();
@@ -433,7 +432,7 @@ pub fn memory_files_before() -> Value {
     // the G16, 2026-12-06: Windows had hibernation on with no HibernateEnabled value at all, so
     // the record said "unknown" and a stop could not put it back. The file is the second witness.
     let reg = registry::dword(&Hive::LocalMachine, r"SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled");
-    b["HibernateEnabled"] = json!(judge::hibernate_before(reg.map(|h| h as i64), Path::new("C:\\hiberfil.sys").exists()));
+    b["HibernateEnabled"] = json!(judge::hibernate_before(reg, Path::new("C:\\hiberfil.sys").exists()));
     if let Ok(w) = Wmi::connect(CIMV2) {
         if let Some(cs) = w.query("Win32_ComputerSystem", &["AutomaticManagedPagefile"]).ok().and_then(|l| l.into_iter().next()) {
             b["AutoPagefile"] = json!(truthy(&cs["AutomaticManagedPagefile"]));
@@ -475,10 +474,10 @@ pub fn pagefile_off() -> Result<Option<String>, String> {
     // stopped the G16's conversion (2026-12-06), found with `pagefile-check`.
     let cs = w.query("Win32_ComputerSystem", &["Name", "AutomaticManagedPagefile"]).map_err(|e| format!("Win32_ComputerSystem: {e}"))?.into_iter().next().ok_or("Win32_ComputerSystem: no instance")?;
     let mut said = Vec::new();
-    if truthy(&cs["AutomaticManagedPagefile"]) {
-        if let Err(e) = w.put_property(&text(&cs["__RELPATH"]), "AutomaticManagedPagefile", &json!(false)) {
-            said.push(format!("AutomaticManagedPagefile = false: {e}"));
-        }
+    if truthy(&cs["AutomaticManagedPagefile"])
+        && let Err(e) = w.put_property(&text(&cs["__RELPATH"]), "AutomaticManagedPagefile", &json!(false))
+    {
+        said.push(format!("AutomaticManagedPagefile = false: {e}"));
     }
     // read after the write: with its own management off, Windows lists the pagefile it had as one set by hand
     for p in w.query("Win32_PageFileSetting", &["Name"]).map_err(|e| format!("Win32_PageFileSetting: {e}"))? {
@@ -792,10 +791,10 @@ pub fn volumes() -> Value {
 /// Find-Stick: by volume id, else the root recorded at the start if the job is still there.
 pub fn find_stick(st: &Value) -> Option<String> {
     let id = text(&st["StickUniqueId"]);
-    if !id.is_empty() {
-        if let Some(r) = judge::find_stick_root(&volumes(), &id) {
-            return Some(r);
-        }
+    if !id.is_empty()
+        && let Some(r) = judge::find_stick_root(&volumes(), &id)
+    {
+        return Some(r);
     }
     let root = text(&st["StickRootAtStart"]);
     if !root.is_empty() && Path::new(&root).join("upgrade_").join("job.json").exists() {

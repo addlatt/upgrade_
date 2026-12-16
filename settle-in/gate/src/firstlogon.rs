@@ -138,7 +138,7 @@ pub fn dism_ok(code: i32) -> bool {
 
 /// The last line DISM printed that says something (its error, in the machine's language).
 pub fn last_said(out: &str) -> String {
-    out.lines().map(str::trim).filter(|l| !l.is_empty()).last().unwrap_or("").to_string()
+    out.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("").to_string()
 }
 
 /// The profiles in the stick's Wi-Fi folder, in name order.
@@ -244,10 +244,10 @@ pub fn ssh_task(h: &mut dyn Host, programdata: &str) -> i32 {
     let cfg = join(&ssh, "sshd_config");
     match std::fs::read(&cfg) {
         Ok(t) => {
-            if let Some(new) = keys_only(&t) {
-                if std::fs::write(&cfg, new).is_err() {
-                    say("sshd_config could not be written; password sign-in was NOT switched off");
-                }
+            if let Some(new) = keys_only(&t)
+                && std::fs::write(&cfg, new).is_err()
+            {
+                say("sshd_config could not be written; password sign-in was NOT switched off");
             }
         }
         Err(_) => say("sshd_config was not found; password sign-in was NOT switched off"),

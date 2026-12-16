@@ -163,10 +163,10 @@ impl Live for Fake {
             if s(&n["program"]) != program || args.first().map(String::as_str) != Some(s(&n["first"]).as_str()) {
                 continue;
             }
-            if let Some(second) = n.get("second") {
-                if args.get(1).map(String::as_str) != Some(s(second).as_str()) {
-                    continue;
-                }
+            if let Some(second) = n.get("second")
+                && args.get(1).map(String::as_str) != Some(s(second).as_str())
+            {
+                continue;
             }
             exit = int(&n["exit"]);
             text = s(&n["text"]);

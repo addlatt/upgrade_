@@ -139,11 +139,11 @@ fn diag(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    if let Some(dir) = path.parent() {
-        if let Err(e) = std::fs::create_dir_all(dir) {
-            eprintln!("upgrade-scan: cannot make {}: {e}", dir.display());
-            return ExitCode::from(2);
-        }
+    if let Some(dir) = path.parent()
+        && let Err(e) = std::fs::create_dir_all(dir)
+    {
+        eprintln!("upgrade-scan: cannot make {}: {e}", dir.display());
+        return ExitCode::from(2);
     }
     if let Err(e) = std::fs::write(&path, text) {
         eprintln!("upgrade-scan: cannot write {}: {e}", path.display());

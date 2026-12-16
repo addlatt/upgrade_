@@ -148,8 +148,7 @@ pub fn refresh(kit: &Path, root: &Path, save_to: &Path, log: &mut dyn FnMut(Stri
     if !sums_path.exists() {
         return Err(format!("no SHA256SUMS in {} - run ./make-kit.sh first", kit.display()));
     }
-    let mut out = Summary::default();
-    out.saved = save_stale(root, save_to)?;
+    let mut out = Summary { saved: save_stale(root, save_to)?, ..Default::default() };
     if out.saved > 0 {
         log(format!("  saved {} file(s) of the previous run to {} (read back, SHA256SUMS there)", out.saved, save_to.display()));
     }

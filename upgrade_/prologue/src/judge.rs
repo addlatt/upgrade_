@@ -20,7 +20,7 @@ pub fn chkntfs(lines: &[String]) -> &'static str {
     if matches("has been scheduled manually to run on next reboot", &t) || matches("will be checked the next time the system restarts", &t) {
         return "scheduled";
     }
-    if matches(r"^\s*[A-Z]:\s+is\s+dirty", &format!("{t}")) || upgrade_scan::ps::re(r"^\s*[A-Z]:\s+is\s+dirty", "m").find(&t).is_some() {
+    if matches(r"^\s*[A-Z]:\s+is\s+dirty", &t.to_string()) || upgrade_scan::ps::re(r"^\s*[A-Z]:\s+is\s+dirty", "m").find(&t).is_some() {
         return "dirty";
     }
     if upgrade_scan::ps::re(r"^\s*[A-Z]:\s+is\s+not\s+dirty", "m").find(&t).is_some() {

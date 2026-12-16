@@ -6,12 +6,13 @@
 //!      at exactly its size; a moved stick must never partition a
 //!      stranger's laptop;
 //!   2. HARDWARE: display, Wi-Fi, firmware artifacts (pass / fail / skipped);
-//!   2b. the desktop image read back against the stick's manifest (R17);
-//!   2c. the ESP snapshot the rollback restores from (R21);
+//!      2b. the desktop image read back against the stick's manifest (R17);
+//!      2c. the ESP snapshot the rollback restores from (R21);
 //!   3. STORAGE: the kickstart %include for the path the job chose;
 //!   4. the stick disarms itself (R35);
 //!   5. COMMIT (erase jobs, R27): the window's last click was the commit
 //!      line (decided 2026-11-02); the record goes to the stick, no countdown.
+//!
 //! Everything it learns goes to the stick under upgrade_/report/. With
 //! upg.mode=verify on the command line it reports and reboots: no install.
 

@@ -86,17 +86,17 @@ pub fn query(channel: &str, xpath: &str) -> Result<Vec<Event>, String> {
             }
             for h in &handles[..returned as usize] {
                 let event = EVT_HANDLE(*h);
-                if let Some(xml) = xml_of(event) {
-                    if let Ok(doc) = roxmltree::Document::parse(&xml) {
-                        let system = doc.root_element().children().find(|n| n.has_tag_name("System"));
-                        let find = |name: &str| system.and_then(|s| s.children().find(|n| n.has_tag_name(name)));
-                        let provider = find("Provider").and_then(|n| n.attribute("Name")).unwrap_or("").to_string();
-                        let id = find("EventID").and_then(|n| n.text()).and_then(|t| t.trim().parse().ok()).unwrap_or(0);
-                        let system_time = find("TimeCreated").and_then(|n| n.attribute("SystemTime")).unwrap_or("");
-                        if let Some(time_local) = local_time(system_time) {
-                            let message = message_of(&provider, event);
-                            out.push(Event { id, provider, time_local, time_utc: round_trip(system_time), message });
-                        }
+                if let Some(xml) = xml_of(event)
+                    && let Ok(doc) = roxmltree::Document::parse(&xml)
+                {
+                    let system = doc.root_element().children().find(|n| n.has_tag_name("System"));
+                    let find = |name: &str| system.and_then(|s| s.children().find(|n| n.has_tag_name(name)));
+                    let provider = find("Provider").and_then(|n| n.attribute("Name")).unwrap_or("").to_string();
+                    let id = find("EventID").and_then(|n| n.text()).and_then(|t| t.trim().parse().ok()).unwrap_or(0);
+                    let system_time = find("TimeCreated").and_then(|n| n.attribute("SystemTime")).unwrap_or("");
+                    if let Some(time_local) = local_time(system_time) {
+                        let message = message_of(&provider, event);
+                        out.push(Event { id, provider, time_local, time_utc: round_trip(system_time), message });
                     }
                 }
                 let _ = EvtClose(event);

@@ -29,6 +29,12 @@ pub struct Charger {
     on_battery: bool,
 }
 
+impl Default for Charger {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Charger {
     pub fn new() -> Self {
         Charger { at: None, on_battery: false }

@@ -258,7 +258,7 @@ pub fn plan(f: &Facts) -> Value {
     if t.entries.iter().filter(|e| ty(e) == ESP).count() != 1 {
         no.push("the disk does not hold exactly one EFI system partition".into());
     }
-    if !(boot.last_lba < root.first_lba) {
+    if boot.last_lba >= root.first_lba {
         no.push("/boot does not sit before / on the disk".into());
     }
     if let Some(w) = win

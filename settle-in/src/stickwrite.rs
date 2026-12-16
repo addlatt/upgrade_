@@ -8,9 +8,10 @@
 //!      checked there) must hold Setup's files and the job;
 //!   2. the stick is found again from a FRESH list by serial number, its size
 //!      must match to the byte, the typed word must be its model name, and it
-//!      must break none of R16's rules (sticks::choose);
+//!      must break none of R16's rules (sticks::choose_kit);
 //!   3. only the desktop's own removable-media mounts are undone, and the
 //!      disk is opened exclusively (the kernel refuses if anything holds it).
+//!
 //! Then: a DOS partition table with one FAT32 partition (what Microsoft's
 //! own instructions use; UEFI starts from it), every file copied, the one
 //! file over 4 GB (sources/install.wim) split into install.swm parts as

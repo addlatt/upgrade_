@@ -53,7 +53,7 @@ impl Live for Fake {
         self.events.push(json!({"write": s(disk, "UniqueId"), "source": source, "label": boot_label, "boot_gb": boot_gb}));
         let w = &self.case["write"];
         if let Some(e) = w.get("error") {
-            return Err(s(w, "error").clone() + &String::new() + e.as_str().map(|_| "").unwrap_or(""));
+            return Err(s(w, "error").clone() + "" + e.as_str().map(|_| "").unwrap_or(""));
         }
         Ok(WriteResult {
             written: w["Written"].as_bool().unwrap_or(false),

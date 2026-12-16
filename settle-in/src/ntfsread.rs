@@ -129,28 +129,26 @@ impl Volume {
             attrib |= 0x10;
         }
         let (mut len, mut on_disk, mut packed) = (0u64, Some(0u64), false);
-        if !dir {
-            if let Some(item) = f.data(&mut *fs, "") {
-                let item = item.map_err(err)?;
-                let a = item.to_attribute().map_err(err)?;
-                packed = a.flags().intersects(NtfsAttributeFlags::COMPRESSED | NtfsAttributeFlags::ENCRYPTED);
-                let v = a.value(&mut *fs).map_err(err)?;
-                len = v.len();
-                on_disk = match &v {
-                    ntfs::attribute_value::NtfsAttributeValue::Resident(_) => Some(len),
-                    ntfs::attribute_value::NtfsAttributeValue::NonResident(nr) => {
-                        let mut n = 0u64;
-                        for run in nr.data_runs() {
-                            let run = run.map_err(err)?;
-                            if run.data_position().value().is_some() {
-                                n += run.allocated_size();
-                            }
+        if !dir && let Some(item) = f.data(&mut *fs, "") {
+            let item = item.map_err(err)?;
+            let a = item.to_attribute().map_err(err)?;
+            packed = a.flags().intersects(NtfsAttributeFlags::COMPRESSED | NtfsAttributeFlags::ENCRYPTED);
+            let v = a.value(&mut *fs).map_err(err)?;
+            len = v.len();
+            on_disk = match &v {
+                ntfs::attribute_value::NtfsAttributeValue::Resident(_) => Some(len),
+                ntfs::attribute_value::NtfsAttributeValue::NonResident(nr) => {
+                    let mut n = 0u64;
+                    for run in nr.data_runs() {
+                        let run = run.map_err(err)?;
+                        if run.data_position().value().is_some() {
+                            n += run.allocated_size();
                         }
-                        Some(n.min(len))
                     }
-                    ntfs::attribute_value::NtfsAttributeValue::AttributeListNonResident(_) => None,
-                };
-            }
+                    Some(n.min(len))
+                }
+                ntfs::attribute_value::NtfsAttributeValue::AttributeListNonResident(_) => None,
+            };
         }
         packed |= !dir && attrib & (0x800 | 0x4000) != 0;
         Ok(Entry { name, dir, len, on_disk, attrib, reparse_tag: tag, packed, mtime: unix(u64at(0x08)), atime: unix(u64at(0x18)) })

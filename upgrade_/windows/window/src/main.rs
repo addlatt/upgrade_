@@ -242,10 +242,10 @@ fn verify(stick: String, tx: Sender<Msg>, guard: Shared) {
             log_line(&root, &format!("stopped at step {} (exit {})", call.step, code));
             return stop(Stop::Refused(flow::refusal_lines(&lines)));
         }
-        if i == 0 {
-            if let Some(s) = scan_stop(&root, false) {
-                return stop(s);
-            }
+        if i == 0
+            && let Some(s) = scan_stop(&root, false)
+        {
+            return stop(s);
         }
     }
 
@@ -398,10 +398,10 @@ fn convert(stick: String, mut inputs: ConvertInputs, tx: Sender<Msg>, guard: Sha
             let _ = std::fs::remove_dir_all(&wifi_dir);
             return stop(Stop::Refused(flow::refusal_lines(&lines)));
         }
-        if i == 0 {
-            if let Some(s) = scan_stop(&root, !inputs.ack.is_empty()) {
-                return stop(s);
-            }
+        if i == 0
+            && let Some(s) = scan_stop(&root, !inputs.ack.is_empty())
+        {
+            return stop(s);
         }
     }
     let ack = inputs.ack.clone();
@@ -875,10 +875,10 @@ impl App {
         if self.setup.desktop.is_none() {
             return Some(words::DESKTOP_UNSURE.into());
         }
-        if let Some(c) = &self.fetched {
-            if !self.setup.desktop.is_some_and(|d| flow::desktops_for(&c.desktop).contains(&d)) {
-                return Some(words::DESKTOP_UNSURE.into());
-            }
+        if let Some(c) = &self.fetched
+            && !self.setup.desktop.is_some_and(|d| flow::desktops_for(&c.desktop).contains(&d))
+        {
+            return Some(words::DESKTOP_UNSURE.into());
         }
         if self.accepting_data_loss && !flow::ack_ok(&self.setup.ack) {
             return Some(format!("{} {}", words::ACK_TYPE, upgrade_job::RISK_STATEMENT));

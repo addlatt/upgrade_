@@ -84,10 +84,10 @@ pub fn run(root: &str) -> i32 {
     }
     let Ok(summary) = crate::public_summary(root) else { return 0 };
     let sections = crate::summary::sections(&summary);
-    if let Some(dir) = std::path::Path::new(&mark).parent() {
-        if std::fs::create_dir_all(dir).is_ok() {
-            let _ = std::fs::write(&mark, "shown\n");
-        }
+    if let Some(dir) = std::path::Path::new(&mark).parent()
+        && std::fs::create_dir_all(dir).is_ok()
+    {
+        let _ = std::fs::write(&mark, "shown\n");
     }
     println!();
     print!("{}", crate::summary::text(&sections));

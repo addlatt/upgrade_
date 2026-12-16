@@ -456,11 +456,9 @@ impl Pull {
                             self.rx = Some(spawn(ctx, vec!["pull".into(), "run".into()], self.typed_key(), self.only.clone()));
                             self.page = Page::Copying;
                         }
-                    } else if w["key_field"].is_string() || self.plan["result"] == "refused" {
-                        if ui.add_enabled(!busy, egui::Button::new("Check again")).clicked() {
-                            self.rx = Some(spawn(ctx, vec!["pull".into(), "check".into()], self.typed_key(), None));
-                            self.page = Page::Checking;
-                        }
+                    } else if (w["key_field"].is_string() || self.plan["result"] == "refused") && ui.add_enabled(!busy, egui::Button::new("Check again")).clicked() {
+                        self.rx = Some(spawn(ctx, vec!["pull".into(), "check".into()], self.typed_key(), None));
+                        self.page = Page::Checking;
                     }
                 }
                 Page::Result if self.result["result"] == "stopped" || self.result["result"] == "done-with-failures" => {

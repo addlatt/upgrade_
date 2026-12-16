@@ -53,10 +53,10 @@ pub fn parse(text: &str) -> SbatMap {
 pub fn merge(levels: &[SbatMap]) -> SbatMap {
     let mut m = SbatMap { date: Some(String::new()), parts: Vec::new() };
     for l in levels {
-        if let Some(d) = &l.date {
-            if d.as_str() > m.date.as_deref().unwrap_or("") {
-                m.date = Some(d.clone());
-            }
+        if let Some(d) = &l.date
+            && d.as_str() > m.date.as_deref().unwrap_or("")
+        {
+            m.date = Some(d.clone());
         }
         for (k, g) in &l.parts {
             m.raise(k, *g);

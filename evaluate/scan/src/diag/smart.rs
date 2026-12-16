@@ -190,7 +190,7 @@ fn last_sorted(events: &[Event], keep: usize) -> Vec<&Event> {
 }
 
 /// `Group-Object`: the keys in the order each is first seen, with its members.
-fn groups<'a, K: PartialEq>(events: &'a [Event], key: impl Fn(&Event) -> K) -> Vec<(K, Vec<&'a Event>)> {
+fn groups<K: PartialEq>(events: &[Event], key: impl Fn(&Event) -> K) -> Vec<(K, Vec<&Event>)> {
     let mut out: Vec<(K, Vec<&Event>)> = Vec::new();
     for e in events {
         let k = key(e);

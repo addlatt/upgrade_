@@ -67,10 +67,10 @@ pub fn from_chromium(text: &str) -> Result<Vec<Node>, String> {
     let mut out = Vec::new();
     // the bar, then the rest, as Chrome shows them
     for key in ["bookmark_bar", "other", "synced"] {
-        if let Some(n) = roots.get(key).and_then(walk) {
-            if matches!(&n, Node::Folder { children, .. } if !children.is_empty()) {
-                out.push(n);
-            }
+        if let Some(n) = roots.get(key).and_then(walk)
+            && matches!(&n, Node::Folder { children, .. } if !children.is_empty())
+        {
+            out.push(n);
         }
     }
     Ok(out)

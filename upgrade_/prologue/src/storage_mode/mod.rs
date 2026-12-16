@@ -63,12 +63,12 @@ pub fn class_codes(compatible_ids: &Value) -> Vec<String> {
     };
     let mut codes: Vec<String> = Vec::new();
     for c in entries {
-        if let Some(m) = re(r"CC_([0-9A-Fa-f]{4})", "i").find(&c) {
-            if let Some(g) = m.group(1) {
-                let x = c[g].to_uppercase();
-                if !codes.iter().any(|k| eq_ci(k, &x)) {
-                    codes.push(x);
-                }
+        if let Some(m) = re(r"CC_([0-9A-Fa-f]{4})", "i").find(&c)
+            && let Some(g) = m.group(1)
+        {
+            let x = c[g].to_uppercase();
+            if !codes.iter().any(|k| eq_ci(k, &x)) {
+                codes.push(x);
             }
         }
     }
@@ -238,10 +238,10 @@ pub fn safe_marker_line(utc: &str, run_as: &str, option_value: i64, uptime_secon
 
 /// Get-SmFlowResult: the flow's own verdict from its record.
 pub fn flow_result(stage: &str, legs: i64, last_outcome: &str) -> String {
-    if let Some(head) = stage.get(..8) {
-        if eq_ci(head, "stopped:") {
-            return stage[8..].to_string();
-        }
+    if let Some(head) = stage.get(..8)
+        && eq_ci(head, "stopped:")
+    {
+        return stage[8..].to_string();
     }
     if legs >= 3 {
         return last_outcome.to_string();

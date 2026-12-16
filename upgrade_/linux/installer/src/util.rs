@@ -389,7 +389,7 @@ mod tests {
 
     #[test]
     fn version_sort() {
-        let mut v = vec!["6.14.0-63.fc44.x86_64", "6.13.9-200.fc42.x86_64", "6.9.1"];
+        let mut v = ["6.14.0-63.fc44.x86_64", "6.13.9-200.fc42.x86_64", "6.9.1"];
         v.sort_by(|a, b| version_cmp(a, b));
         assert_eq!(v.last().unwrap(), &"6.14.0-63.fc44.x86_64");
     }
