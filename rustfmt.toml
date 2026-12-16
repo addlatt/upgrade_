@@ -1,0 +1,18 @@
+# How every Rust file in this repo is laid out. rustfmt reads this file from
+# any crate below it, the workspace's and the four outside it alike.
+#
+# The settings were measured against the code as it stood on 2026-12-16, to
+# keep the house style and move as little as possible: 99 lines in 100 were
+# already 194 columns or shorter. rustfmt's own default (100 columns) would
+# have changed 146 of 150 files in 3,047 places; these change 119 in 573.
+#
+# Check:  cargo fmt --all -- --check     (in the root, and in each crate the
+# Apply:  cargo fmt --all                 workspace leaves out)
+edition = "2024"
+
+# A line may be this wide. Long lines are the house style: one call, one line.
+max_width = 200
+
+# Fill the line before breaking a call, a struct or a chain. Without this,
+# rustfmt breaks them at 60 columns however wide the line may be.
+use_small_heuristics = "Max"
