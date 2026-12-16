@@ -25,7 +25,7 @@
 //! efivarfs, the ESP and the stick.
 
 use crate::efi::{self, LoadOption};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 pub const VERSION: &str = "0.1.0";
@@ -135,9 +135,11 @@ pub fn plan(job: &Value, outcome: &Value, stick_job: &Value, sums: &BTreeMap<Str
     }
     let want_serial = norm(s(job, "/identity/system_disk/serial_number"));
     if let Some(have) = &disk.serial
-        && !want_serial.is_empty() && norm(have) != want_serial {
-            r.push(format!("identity: the job names disk serial '{}', this disk says '{}'", want_serial, have.trim()));
-        }
+        && !want_serial.is_empty()
+        && norm(have) != want_serial
+    {
+        r.push(format!("identity: the job names disk serial '{}', this disk says '{}'", want_serial, have.trim()));
+    }
     if esp.slot.is_none() {
         r.push(format!("the ESP has no {SLOT_REL}: nothing to put first"));
     }
@@ -295,11 +297,15 @@ pub mod live {
 
     /// Mount points by major:minor, from the kernel's own table.
     fn mounts(root: &str) -> Vec<(String, String, String)> {
-        read(&format!("{}/proc/self/mountinfo", root.trim_end_matches('/'))).unwrap_or_default().lines().filter_map(|l| {
-            let f: Vec<&str> = l.split(' ').collect();
-            let dash = f.iter().position(|x| *x == "-")?;
-            Some((f.get(2)?.to_string(), f.get(4)?.replace("\\040", " "), f.get(dash + 1)?.to_string()))
-        }).collect()
+        read(&format!("{}/proc/self/mountinfo", root.trim_end_matches('/')))
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| {
+                let f: Vec<&str> = l.split(' ').collect();
+                let dash = f.iter().position(|x| *x == "-")?;
+                Some((f.get(2)?.to_string(), f.get(4)?.replace("\\040", " "), f.get(dash + 1)?.to_string()))
+            })
+            .collect()
     }
 
     fn mount_flags(dev: &str, target: &str, fstype: &str, flags: libc::c_ulong) -> Result<(), String> {
@@ -417,9 +423,10 @@ pub mod live {
         std::fs::copy(from, to).map_err(|e| format!("{}: {}", what, e))?;
         let got = sha(to).ok_or_else(|| format!("{}: the copy could not be read back", what))?;
         if let Some(w) = want
-            && !got.eq_ignore_ascii_case(w) {
-                return Err(format!("{}: the copy reads back as {} instead of {}", what, &got[..12], &w[..12.min(w.len())]));
-            }
+            && !got.eq_ignore_ascii_case(w)
+        {
+            return Err(format!("{}: the copy reads back as {} instead of {}", what, &got[..12], &w[..12.min(w.len())]));
+        }
         Ok(got)
     }
 
@@ -457,31 +464,37 @@ pub mod live {
         let (esp_m, esp_guid, disk) = match find_esp(root) {
             Ok(x) => x,
             Err(e) => {
-                if stick_m.by_us { unmount(&stick_m.dir); }
+                if stick_m.by_us {
+                    unmount(&stick_m.dir);
+                }
                 return json!({ "result": "refused", "why": [e] });
             }
         };
         let esp_dir = Path::new(&esp_m.dir);
         let at = |rel: &str| find_ci(esp_dir, rel);
-        let esp = Esp {
-            slot: at(SLOT_REL).and_then(|p| sha(&p)),
-            kept: at(KEPT_REL).and_then(|p| sha(&p)),
-            fallback: at(FALLBACK_REL).and_then(|p| sha(&p)),
-            partition: Some(esp_guid),
-        };
+        let esp = Esp { slot: at(SLOT_REL).and_then(|p| sha(&p)), kept: at(KEPT_REL).and_then(|p| sha(&p)), fallback: at(FALLBACK_REL).and_then(|p| sha(&p)), partition: Some(esp_guid) };
         let entries = efi::boot_entries(root);
         let order = efi::read_var(root, "BootOrder").map(|d| efi::u16_list(&d));
         let mut p = super::plan(&job, &outcome, &stick_job, &sums, &esp, &disk, &entries, order.as_deref());
-        if sums_text.is_empty() {
-            p["refusals"].as_array_mut().map(|r| r.push(json!(format!("the stick holds no {}/SHA256SUMS: it was not the stick this computer was converted with", SNAPSHOT_REL))));
+        if sums_text.is_empty()
+            && let Some(r) = p["refusals"].as_array_mut()
+        {
+            r.push(json!(format!("the stick holds no {}/SHA256SUMS: it was not the stick this computer was converted with", SNAPSHOT_REL)))
         }
         let snap_file = find_ci(stick_dir, &format!("{}/{}", SNAPSHOT_REL, FALLBACK_REL));
-        if p["restore_fallback"] == json!(true) && snap_file.is_none() {
-            p["refusals"].as_array_mut().map(|r| r.push(json!(format!("the snapshot on the stick has no {} file to restore from", FALLBACK_REL))));
+        if p["restore_fallback"] == json!(true)
+            && snap_file.is_none()
+            && let Some(r) = p["refusals"].as_array_mut()
+        {
+            r.push(json!(format!("the snapshot on the stick has no {} file to restore from", FALLBACK_REL)))
         }
         let finish = |v: Value| {
-            if esp_m.by_us { unmount(&esp_m.dir); }
-            if stick_m.by_us { unmount(&stick_m.dir); }
+            if esp_m.by_us {
+                unmount(&esp_m.dir);
+            }
+            if stick_m.by_us {
+                unmount(&stick_m.dir);
+            }
             v
         };
         if let Some(r) = p["refusals"].as_array().filter(|r| !r.is_empty()) {
@@ -627,20 +640,26 @@ mod tests {
         let refuse = |j: Value, o: Value, sj: Value, e: Esp, d: Disk, ents: Vec<(u16, LoadOption)>, order: Option<&[u16]>| -> Vec<String> {
             plan(&j, &o, &sj, &snapshot(), &e, &d, &ents, order)["refusals"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect()
         };
-        let mut j = job(); j["intent"]["path"] = json!("clean-slate");
+        let mut j = job();
+        j["intent"]["path"] = json!("clean-slate");
         assert!(refuse(j, outcome(), stick_job(), esp_with_slot(), disk(), entries(), Some(&[4, 1]))[0].contains("not keep-windows"));
-        let mut o = outcome(); o["windows"]["kept"] = json!(false);
+        let mut o = outcome();
+        o["windows"]["kept"] = json!(false);
         assert!(refuse(job(), o, stick_job(), esp_with_slot(), disk(), entries(), Some(&[4, 1])).iter().any(|r| r.contains("not kept")));
-        let mut sj = stick_job(); sj["job_id"] = json!("other");
+        let mut sj = stick_job();
+        sj["job_id"] = json!("other");
         assert!(refuse(job(), outcome(), sj, esp_with_slot(), disk(), entries(), Some(&[4, 1])).iter().any(|r| r.contains("another conversion")));
         assert!(refuse(job(), outcome(), stick_job(), esp_with_slot(), Disk { size_bytes: 999, serial: None }, entries(), Some(&[4, 1])).iter().any(|r| r.contains("identity")));
         assert!(refuse(job(), outcome(), stick_job(), esp_with_slot(), Disk { size_bytes: 1000, serial: Some("zzz".into()) }, entries(), Some(&[4, 1])).iter().any(|r| r.contains("serial")));
-        let mut e = esp_with_slot(); e.slot = None;
+        let mut e = esp_with_slot();
+        e.slot = None;
         assert!(refuse(job(), outcome(), stick_job(), e, disk(), entries(), Some(&[4, 1])).iter().any(|r| r.contains("nothing to put first")));
-        let mut e = esp_with_slot(); e.kept = Some(SHIM.into());
+        let mut e = esp_with_slot();
+        e.kept = Some(SHIM.into());
         assert!(refuse(job(), outcome(), stick_job(), e, disk(), entries(), Some(&[4, 1])).iter().any(|r| r.contains("same bytes")));
         assert!(refuse(job(), outcome(), stick_job(), esp_with_slot(), disk(), vec![entries()[0].clone()], Some(&[4])).iter().any(|r| r.contains("no entry for Windows")));
-        let mut two = entries(); two.push((2, entries()[1].1.clone()));
+        let mut two = entries();
+        two.push((2, entries()[1].1.clone()));
         assert!(refuse(job(), outcome(), stick_job(), esp_with_slot(), disk(), two, Some(&[4, 1, 2])).iter().any(|r| r.contains("2 entries")));
         assert!(refuse(job(), outcome(), stick_job(), esp_with_slot(), disk(), entries(), None).iter().any(|r| r.contains("BootOrder")));
     }

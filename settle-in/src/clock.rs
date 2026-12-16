@@ -24,10 +24,10 @@
 //!     had synchronized. A synchronized installer may have rewritten the
 //!     hardware clock as UTC already.
 
-use crate::civil::{iso_utc, Civil};
+use crate::civil::{Civil, iso_utc};
 use crate::hw::Machine;
 use crate::zone::Zone;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// Readings within this many seconds count as the same. Zone offsets differ
 /// by at least 15 minutes, so 5 minutes cannot confuse two of them.
@@ -99,11 +99,7 @@ pub fn decide(e: &Evidence, zone: Option<&Zone>) -> Decision {
         match zone.map(|z| z.offset_at(e.observed_utc)) {
             Some(Ok(o)) if o as i64 == h => {}
             Some(Ok(o)) => {
-                return Decision::Refuse(format!(
-                    "Windows' clock was {} from UTC, but this system's rules for the zone say {} at that moment; the zone may be the wrong one",
-                    hm(h),
-                    hm(o as i64)
-                ))
+                return Decision::Refuse(format!("Windows' clock was {} from UTC, but this system's rules for the zone say {} at that moment; the zone may be the wrong one", hm(h), hm(o as i64)));
             }
             Some(Err(x)) => return Decision::Refuse(format!("the zone's rules could not be read ({})", x)),
             None => return Decision::Refuse("this system has no rules for the zone Windows used".into()),
@@ -145,11 +141,7 @@ pub fn decide(e: &Evidence, zone: Option<&Zone>) -> Decision {
             }
         }
     } else {
-        return Decision::Refuse(format!(
-            "at the end of the install the hardware clock and the installer's clock were {} apart, which matches neither local time ({}) nor UTC",
-            hm(d),
-            hm(h)
-        ));
+        return Decision::Refuse(format!("at the end of the install the hardware clock and the installer's clock were {} apart, which matches neither local time ({}) nor UTC", hm(d), hm(h)));
     };
     // a change of daylight saving between Windows' last run and the install
     // would leave it unclear which offset Windows last wrote
@@ -157,9 +149,7 @@ pub fn decide(e: &Evidence, zone: Option<&Zone>) -> Decision {
         && let Some(z) = zone
         && z.offset_at(e.installer_utc - installer_error).ok() != Some(h as i32)
     {
-        return Decision::Refuse(
-            "daylight saving changed between Windows' last run and the install, so which offset the hardware clock holds is not certain".into(),
-        );
+        return Decision::Refuse("daylight saving changed between Windows' last run and the install, so which offset the hardware clock holds is not certain".into());
     }
     Decision::Fix { baked, installer_error }
 }
@@ -217,7 +207,13 @@ pub fn run(m: &mut dyn Machine, root: &str, e: &Evidence, zone: Option<&Zone>, c
         let adjtime = match adjtime_to_local(text.as_deref()) {
             None => "already LOCAL".to_string(),
             Some(n) => match std::fs::write(&adj, n) {
-                Ok(()) => if text.is_some() { "changed to LOCAL".to_string() } else { "written, LOCAL (it was absent)".to_string() },
+                Ok(()) => {
+                    if text.is_some() {
+                        "changed to LOCAL".to_string()
+                    } else {
+                        "written, LOCAL (it was absent)".to_string()
+                    }
+                }
                 Err(x) => format!("still not LOCAL, could not write it ({})", x),
             },
         };
@@ -427,11 +423,24 @@ mod tests {
         wrote_rtc: Option<Civil>,
     }
     impl Machine for Fake {
-        fn rtc_read(&mut self) -> Result<Civil, String> { Ok(self.rtc) }
-        fn rtc_write(&mut self, t: &Civil) -> Result<(), String> { self.wrote_rtc = Some(*t); self.rtc = *t; Ok(()) }
-        fn system_now(&mut self) -> i64 { self.sys }
-        fn set_system_clock(&mut self, u: i64) -> Result<(), String> { self.sys = u; Ok(()) }
-        fn kernel_synchronized(&mut self) -> bool { self.synced }
+        fn rtc_read(&mut self) -> Result<Civil, String> {
+            Ok(self.rtc)
+        }
+        fn rtc_write(&mut self, t: &Civil) -> Result<(), String> {
+            self.wrote_rtc = Some(*t);
+            self.rtc = *t;
+            Ok(())
+        }
+        fn system_now(&mut self) -> i64 {
+            self.sys
+        }
+        fn set_system_clock(&mut self, u: i64) -> Result<(), String> {
+            self.sys = u;
+            Ok(())
+        }
+        fn kernel_synchronized(&mut self) -> bool {
+            self.synced
+        }
     }
 
     #[test]

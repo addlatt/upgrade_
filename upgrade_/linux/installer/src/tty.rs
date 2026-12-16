@@ -27,13 +27,18 @@ pub fn is_char_device(path: &str) -> bool {
 impl Console {
     pub fn open(path: &str) -> Result<Console, String> {
         let c = std::ffi::CString::new(path).map_err(|e| e.to_string())?;
+        // SAFETY: c is a NUL-terminated string that outlives the call.
         let fd = unsafe { libc::open(c.as_ptr(), libc::O_RDWR | libc::O_NOCTTY | libc::O_NONBLOCK | libc::O_CLOEXEC) };
         if fd < 0 {
             return Err(format!("{path}: {}", std::io::Error::last_os_error()));
         }
+        // SAFETY: termios is plain data, so all zeroes is a value it can hold; tcgetattr fills it
+        // before it is used.
         let mut old: libc::termios = unsafe { std::mem::zeroed() };
+        // SAFETY: fd was opened just above; old is a live termios for the call to fill.
         if unsafe { libc::tcgetattr(fd, &mut old) } != 0 {
             let e = std::io::Error::last_os_error();
+            // SAFETY: fd was opened above and is not used again.
             unsafe { libc::close(fd) };
             return Err(format!("{path}: tcgetattr: {e}"));
         }
@@ -41,11 +46,19 @@ impl Console {
         raw.c_lflag &= !(libc::ICANON | libc::ECHO | libc::ISIG);
         raw.c_cc[libc::VMIN] = 0;
         raw.c_cc[libc::VTIME] = 0;
+        // SAFETY: fd is open; raw is a live termios the call only reads.
         unsafe {
             libc::tcsetattr(fd, libc::TCSANOW, &raw);
             libc::tcflush(fd, libc::TCIFLUSH);
         }
-        Ok(Console { path: path.to_string(), fd: std::cell::Cell::new(fd), reopens: std::cell::Cell::new(0), key_bytes: std::cell::RefCell::new(Vec::new()), reports: std::cell::RefCell::new(Vec::new()), old })
+        Ok(Console {
+            path: path.to_string(),
+            fd: std::cell::Cell::new(fd),
+            reopens: std::cell::Cell::new(0),
+            key_bytes: std::cell::RefCell::new(Vec::new()),
+            reports: std::cell::RefCell::new(Vec::new()),
+            old,
+        })
     }
 
     /// The same console opened again, raw as before, its input flushed; the
@@ -53,6 +66,7 @@ impl Console {
     /// before stays on the console itself.
     fn reopen(&self) -> Result<(), String> {
         let c = std::ffi::CString::new(self.path.as_str()).map_err(|e| e.to_string())?;
+        // SAFETY: c is a NUL-terminated string that outlives the call.
         let fd = unsafe { libc::open(c.as_ptr(), libc::O_RDWR | libc::O_NOCTTY | libc::O_NONBLOCK | libc::O_CLOEXEC) };
         if fd < 0 {
             return Err(std::io::Error::last_os_error().to_string());
@@ -61,6 +75,8 @@ impl Console {
         raw.c_lflag &= !(libc::ICANON | libc::ECHO | libc::ISIG);
         raw.c_cc[libc::VMIN] = 0;
         raw.c_cc[libc::VTIME] = 0;
+        // SAFETY: fd is the new open descriptor and raw a live termios; the old descriptor is
+        // closed once, and replaced on the next line.
         unsafe {
             libc::tcsetattr(fd, libc::TCSANOW, &raw);
             libc::tcflush(fd, libc::TCIFLUSH);
@@ -79,6 +95,7 @@ impl Console {
     pub fn put(&self, text: &str) -> Result<(), String> {
         let mut data = text.as_bytes();
         while !data.is_empty() {
+            // SAFETY: the pointer and the length are one live slice's.
             let n = unsafe { libc::write(self.fd.get(), data.as_ptr() as *const _, data.len()) };
             if n > 0 {
                 data = &data[n as usize..];
@@ -99,9 +116,11 @@ impl Console {
     pub fn key_within(&self, timeout: Duration) -> bool {
         let mut pfd = libc::pollfd { fd: self.fd.get(), events: libc::POLLIN, revents: 0 };
         let ms = timeout.as_millis().min(i32::MAX as u128) as i32;
+        // SAFETY: pfd is one live pollfd, and one is the count passed.
         let r = unsafe { libc::poll(&mut pfd, 1, ms) };
         if r > 0 {
             let mut buf = [0u8; 64];
+            // SAFETY: buf is a live array passed with its own length.
             let n = unsafe { libc::read(self.fd.get(), buf.as_mut_ptr() as *mut _, buf.len()) };
             if n > 0 {
                 let got = &buf[..n as usize];
@@ -184,6 +203,8 @@ pub fn only_cursor_reports(bytes: &[u8]) -> bool {
 
 impl Drop for Console {
     fn drop(&mut self) {
+        // SAFETY: the descriptor is this console's own, closed once, here; old is the termios read
+        // at open.
         unsafe {
             libc::tcsetattr(self.fd.get(), libc::TCSANOW, &self.old);
             libc::close(self.fd.get());
@@ -204,14 +225,19 @@ mod tests {
     fn pty() -> (i32, i32, String) {
         let _g = SPAWN.lock().unwrap_or_else(|e| e.into_inner());
         let (mut master, mut slave) = (0, 0);
+        // SAFETY: master and slave are live integers for the call to fill; the null pointers ask
+        // for the defaults.
         assert_eq!(unsafe { libc::openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null(), std::ptr::null()) }, 0);
         // a child another test spawns must not inherit this test's console
+        // SAFETY: both descriptors were just opened by openpty; no pointers are passed.
         unsafe {
             libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
             libc::fcntl(slave, libc::F_SETFD, libc::FD_CLOEXEC);
         }
         let mut buf = [0 as libc::c_char; 128];
+        // SAFETY: buf is a live array passed with its own length.
         assert_eq!(unsafe { libc::ttyname_r(slave, buf.as_mut_ptr(), buf.len()) }, 0);
+        // SAFETY: ttyname_r returned 0, so buf holds a NUL-terminated name.
         let name = unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) }.to_string_lossy().into_owned();
         (master, slave, name)
     }
@@ -222,6 +248,7 @@ mod tests {
     fn a_console_that_stops_taking_writes_ends_the_wait() {
         let (master, slave, name) = pty();
         let con = Console::open(&name).expect("the pty opens");
+        // SAFETY: the test's own descriptors, closed once.
         unsafe {
             libc::close(master);
             libc::close(slave);
@@ -241,14 +268,18 @@ mod tests {
         let con = Console::open(&name).expect("the pty opens");
         // the old open goes dead: its number now holds a read-only open, so writes fail (EBADF)
         let c = std::ffi::CString::new(name.as_str()).unwrap();
+        // SAFETY: c is a NUL-terminated string that outlives the call.
         let ro = unsafe { libc::open(c.as_ptr(), libc::O_RDONLY | libc::O_NOCTTY | libc::O_NONBLOCK) };
         assert!(ro >= 0);
+        // SAFETY: both descriptors are open.
         assert_eq!(unsafe { libc::dup2(ro, con.fd.get()) }, con.fd.get());
+        // SAFETY: ro was opened above and is not used again.
         unsafe { libc::close(ro) };
         let r = con.wait(1.2, &|left| format!("{left}\n"), true);
         assert!(matches!(r, Ok((false, e)) if e >= 1.1), "{r:?}");
         assert_eq!(con.reopens.get(), 1);
         drop(con);
+        // SAFETY: the test's own descriptors, closed once.
         unsafe {
             libc::close(master);
             libc::close(slave);
@@ -280,8 +311,11 @@ mod tests {
         let typist = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(200));
             let r = b"\x1b[9;1R\x1b[48;128R";
+            // SAFETY: the pointer and the length are one live byte string's; m is the test's open
+            // descriptor.
             unsafe { libc::write(m, r.as_ptr() as *const _, r.len()) };
             std::thread::sleep(Duration::from_millis(600));
+            // SAFETY: one byte of a live byte string; m is the test's open descriptor.
             unsafe { libc::write(m, b" ".as_ptr() as *const _, 1) };
         });
         let r = con.wait(5.0, &|left| format!("{left}\n"), true);
@@ -290,6 +324,7 @@ mod tests {
         assert_eq!(con.reports.borrow().len(), 1);
         assert_eq!(&con.key_bytes.borrow()[..], b" ");
         drop(con);
+        // SAFETY: the test's own descriptors, closed once.
         unsafe {
             libc::close(master);
             libc::close(slave);
@@ -302,6 +337,7 @@ mod tests {
         let con = Console::open(&name).expect("the pty opens");
         let r = con.wait(1.2, &|left| format!("{left}\n"), true);
         assert!(matches!(r, Ok((false, _))), "{r:?}");
+        // SAFETY: the test's own descriptors, closed once.
         unsafe {
             libc::close(master);
             libc::close(slave);

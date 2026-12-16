@@ -12,18 +12,18 @@
 
 use crate::folders::folder_stats;
 use crate::stick::n2;
-use serde_json::{json, Value};
-use upgrade_scan::collect::wmi::{Wmi, CIMV2};
-use windows::core::{PCWSTR, PWSTR};
+use serde_json::{Value, json};
+use upgrade_scan::collect::wmi::{CIMV2, Wmi};
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::Security::Authentication::Identity::{GetUserNameExW, NameSamCompatible};
 use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
-use windows::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};
+use windows::Win32::Security::{GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser};
 use windows::Win32::System::Com::CoTaskMemFree;
-use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentProcessId, OpenProcessToken};
-use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Videos, SHGetKnownFolderPath, KNOWN_FOLDER_FLAG};
+use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Videos, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath};
+use windows::core::{PCWSTR, PWSTR};
 
 const MAX_FILES: i64 = 250000;
 const GB: f64 = 1073741824.0;
@@ -54,8 +54,11 @@ fn int(v: &Value) -> i64 {
 /// the folder does not exist (the .NET call returns an empty string then,
 /// and the shell call fails the same way).
 fn known_folder(id: &windows::core::GUID) -> Option<String> {
+    // SAFETY: id is a live GUID; on success the call hands back a string this function frees below.
     let p = unsafe { SHGetKnownFolderPath(id, KNOWN_FOLDER_FLAG(0), None) }.ok()?;
+    // SAFETY: p is the NUL-terminated string the shell just returned, not yet freed.
     let path = unsafe { p.to_string() }.ok();
+    // SAFETY: p came from SHGetKnownFolderPath, is freed once, and is not used after.
     unsafe { CoTaskMemFree(Some(p.0 as *const std::ffi::c_void)) };
     path
 }
@@ -67,11 +70,15 @@ fn downloads_folder() -> Option<String> {
     let sub = wide(r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders");
     let name = wide(DOWNLOADS_GUID);
     let mut size: u32 = 0;
+    // SAFETY: sub and name are NUL-terminated wide strings that outlive the call; with no buffer
+    // the call only writes the size.
     let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, PCWSTR(sub.as_ptr()), PCWSTR(name.as_ptr()), RRF_RT_REG_SZ, None, None, Some(&mut size)) };
     if r.is_err() || size == 0 {
         return None;
     }
     let mut buf: Vec<u16> = vec![0; (size as usize).div_ceil(2) + 1];
+    // SAFETY: buf holds at least the size bytes the first call asked for, and size is what is
+    // passed.
     let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, PCWSTR(sub.as_ptr()), PCWSTR(name.as_ptr()), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut size)) };
     if r.is_err() {
         return None;
@@ -119,17 +126,28 @@ pub fn user_folders(skip_sizes: bool) -> Vec<Value> {
 /// This process's account SID as text.
 fn process_sid() -> Result<String, String> {
     let mut token = HANDLE::default();
+    // SAFETY: token is a live handle for the call to fill; the process handle is a constant that
+    // needs no closing.
     unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) }.map_err(|e| format!("the process token: {e}"))?;
     let mut size: u32 = 0;
+    // SAFETY: token is open; with no buffer and length 0 the call only writes the size.
     let _ = unsafe { GetTokenInformation(token, TokenUser, None, 0, &mut size) };
     let mut buf: Vec<u8> = vec![0; size as usize];
+    // SAFETY: buf is size bytes long, and size is what is passed.
     let r = unsafe { GetTokenInformation(token, TokenUser, Some(buf.as_mut_ptr() as *mut _), size, &mut size) };
+    // SAFETY: token was opened above and is not used again.
     let _ = unsafe { CloseHandle(token) };
     r.map_err(|e| format!("the token's user: {e}"))?;
-    let user = unsafe { &*(buf.as_ptr() as *const TOKEN_USER) };
+    // SAFETY: the call succeeded (checked on the line above), so buf holds a TOKEN_USER; it is
+    // copied out as bytes wherever they sit, and its Sid points into buf, which lives to the end
+    // of this function.
+    let user = unsafe { std::ptr::read_unaligned(buf.as_ptr() as *const TOKEN_USER) };
     let mut s = PWSTR::null();
+    // SAFETY: user.User.Sid points into buf, still alive; s is a live pointer for the call to fill.
     unsafe { ConvertSidToStringSidW(user.User.Sid, &mut s) }.map_err(|e| format!("the SID as text: {e}"))?;
+    // SAFETY: the call succeeded, so s is a NUL-terminated string not yet freed.
     let out = unsafe { s.to_string() }.map_err(|e| e.to_string());
+    // SAFETY: s came from ConvertSidToStringSidW, is freed once, and is not used after.
     unsafe { windows::Win32::Foundation::LocalFree(Some(windows::Win32::Foundation::HLOCAL(s.0 as *mut _))) };
     out
 }
@@ -137,13 +155,11 @@ fn process_sid() -> Result<String, String> {
 /// `[Security.Principal.WindowsIdentity]::GetCurrent().Name`: `MACHINE\name`.
 fn process_name() -> String {
     let mut size: u32 = 0;
+    // SAFETY: with no buffer the call only writes the size.
     let _ = unsafe { GetUserNameExW(NameSamCompatible, None, &mut size) };
     let mut buf: Vec<u16> = vec![0; size as usize + 1];
-    if unsafe { GetUserNameExW(NameSamCompatible, Some(PWSTR(buf.as_mut_ptr())), &mut size) } {
-        String::from_utf16_lossy(&buf[..size as usize])
-    } else {
-        String::new()
-    }
+    // SAFETY: buf is one longer than the size passed.
+    if unsafe { GetUserNameExW(NameSamCompatible, Some(PWSTR(buf.as_mut_ptr())), &mut size) } { String::from_utf16_lossy(&buf[..size as usize]) } else { String::new() }
 }
 
 /// A CIM date (`20261007123012.123456-240`) as `.ToUniversalTime().ToString('o')`.
@@ -154,7 +170,8 @@ fn cim_to_utc_o(v: &Value) -> Value {
     }
     let n = |a: usize, b: usize| t[a..b].parse::<i64>().unwrap_or(0);
     let offset: i64 = t[21..25].parse().unwrap_or(0);
-    let secs = upgrade_scan::ps::Stamp { year: n(0, 4) as i32, month: n(4, 6) as u32, day: n(6, 8) as u32, hour: n(8, 10) as u32, minute: n(10, 12) as u32, second: n(12, 14) as u32 }.seconds() - offset * 60;
+    let secs =
+        upgrade_scan::ps::Stamp { year: n(0, 4) as i32, month: n(4, 6) as u32, day: n(6, 8) as u32, hour: n(8, 10) as u32, minute: n(10, 12) as u32, second: n(12, 14) as u32 }.seconds() - offset * 60;
     let fraction = &t[15..21];
     json!(format!("{}.{fraction}0Z", upgrade_scan::collect::utc_from_seconds(secs).iso()))
 }
@@ -167,6 +184,7 @@ pub fn owner() -> Value {
     let sid = process_sid().unwrap_or_default();
     let name = process_name();
     let mut session: u32 = 0;
+    // SAFETY: session is a live integer for the call to fill.
     let _ = unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut session) };
     let mut owners: Vec<String> = Vec::new();
     let mut others: Vec<Value> = Vec::new();

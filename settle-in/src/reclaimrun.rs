@@ -48,8 +48,8 @@
 
 use crate::gpt::guid_text;
 use crate::gpttable::{Entry, Table};
-use crate::reclaim::{self, Journal, CHUNK};
-use serde_json::{json, Value};
+use crate::reclaim::{self, CHUNK, Journal};
+use serde_json::{Value, json};
 use std::io::{Read, Seek, Write};
 
 pub const VERSION: &str = "0.1.0";
@@ -108,7 +108,7 @@ fn hex(b: &[u8]) -> String {
 }
 
 fn unhex(s: &str) -> Option<Vec<u8>> {
-    if s.len() % 2 != 0 {
+    if !s.len().is_multiple_of(2) {
         return None;
     }
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
@@ -146,8 +146,14 @@ pub fn table_from_json(v: &Value) -> Result<Table, String> {
         entries.push(Entry { index: g("index")? as usize, type_guid, unique, first_lba: g("first_lba")?, last_lba: g("last_lba")?, attributes: g("attributes")?, name });
     }
     let t = Table {
-        sector: n("sector")?, disk_sectors: n("disk_sectors")?, first_usable: n("first_usable")?, last_usable: n("last_usable")?,
-        disk_guid, entry_count: n("entry_count")? as u32, entry_size: n("entry_size")? as u32, entries,
+        sector: n("sector")?,
+        disk_sectors: n("disk_sectors")?,
+        first_usable: n("first_usable")?,
+        last_usable: n("last_usable")?,
+        disk_guid,
+        entry_count: n("entry_count")? as u32,
+        entry_size: n("entry_size")? as u32,
+        entries,
     };
     t.check()?;
     Ok(t)
@@ -347,9 +353,10 @@ impl FileJournal {
         let mut best: Option<(usize, u64, Value)> = None;
         for (i, p) in self.slots().iter().enumerate() {
             if let Some((seq, body)) = std::fs::read_to_string(p).ok().as_deref().and_then(journal_body)
-                && best.as_ref().map(|b| seq > b.1).unwrap_or(true) {
-                    best = Some((i, seq, body));
-                }
+                && best.as_ref().map(|b| seq > b.1).unwrap_or(true)
+            {
+                best = Some((i, seq, body));
+            }
         }
         best
     }
@@ -364,9 +371,10 @@ pub fn write_durable(path: &str, bytes: &[u8]) -> Result<(), String> {
     let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).open(path).map_err(|e| format!("{}: {}", path, e))?;
     f.write_all(bytes).and_then(|_| f.sync_all()).map_err(|e| format!("{}: {}", path, e))?;
     if let Some(d) = std::path::Path::new(path).parent()
-        && let Ok(df) = std::fs::File::open(d) {
-            let _ = df.sync_all();
-        }
+        && let Ok(df) = std::fs::File::open(d)
+    {
+        let _ = df.sync_all();
+    }
     Ok(())
 }
 
@@ -456,11 +464,7 @@ pub fn stick_installer(has: &dyn Fn(&str) -> bool, says: &dyn Fn(&str, &str) -> 
         return if has(KS_REL) && says("EFI/BOOT/grub.cfg", "boot-reclaim") { Ok("fedora") } else { Err(old.into()) };
     }
     if ubuntu {
-        return if says("boot/grub/grub.cfg", "upg.mode=reclaim") && says("autoinstall.yaml", "upgrade-installer early") && has("upgrade_/upgrade-installer") {
-            Ok("ubuntu")
-        } else {
-            Err(old.into())
-        };
+        return if says("boot/grub/grub.cfg", "upg.mode=reclaim") && says("autoinstall.yaml", "upgrade-installer early") && has("upgrade_/upgrade-installer") { Ok("ubuntu") } else { Err(old.into()) };
     }
     Err("this computer's USB stick does not carry the installer that frees Windows' space (it must still hold the Linux it installed)".into())
 }
@@ -471,14 +475,7 @@ pub fn committed(o: &Value, at_utc: &str) -> Result<Value, String> {
 }
 
 /// Everything after the commit, from wherever the journal says it stopped.
-pub fn execute<D: Read + Write + Seek>(
-    d: &mut D,
-    o: &Value,
-    j: &mut dyn Journal,
-    ops: &mut dyn Ops,
-    chunk: u64,
-    sync: &mut dyn FnMut(&mut D) -> Result<(), String>,
-) -> Result<Value, String> {
+pub fn execute<D: Read + Write + Seek>(d: &mut D, o: &Value, j: &mut dyn Journal, ops: &mut dyn Ops, chunk: u64, sync: &mut dyn FnMut(&mut D) -> Result<(), String>) -> Result<Value, String> {
     let mut st = j.load()?.ok_or("there is no journal: the run was never committed")?;
     let id = order_move_id(o)?;
     if st["id"] != json!(id) {
@@ -549,11 +546,7 @@ pub fn table_fits(phase: &str, now: &Result<Table, String>, before: &Table, afte
         "table" | "grown" | "finished" => now.as_ref().is_ok_and(|t| t == after),
         _ => true,
     };
-    if ok {
-        Ok(())
-    } else {
-        Err(format!("the disk's partition table is not what this reclaim left at its last step ({}): something else changed it, and nothing more is written", phase))
-    }
+    if ok { Ok(()) } else { Err(format!("the disk's partition table is not what this reclaim left at its last step ({}): something else changed it, and nothing more is written", phase)) }
 }
 
 // ---------------------------------------------------------------- what is left of Windows
@@ -647,18 +640,29 @@ pub fn files_line(pull: &Value) -> &'static str {
 /// owed). Pure. The plan names the folders that are lost.
 pub fn words(plan: &Value) -> Value {
     let gb = |b: &Value| b.as_u64().unwrap_or(0) as f64 / 1e9;
-    let others: Vec<Value> = plan["others"].as_array().into_iter().flatten().map(|x| {
-        let kind = match x["type"].as_str().unwrap_or("") {
-            reclaim::MSR => "Windows' reserved space",
-            reclaim::WINRE => "A recovery partition",
-            reclaim::MSDATA => "A Windows data partition",
-            _ => "A partition",
-        };
-        let name = match x["label"].as_str() { Some(l) if !l.is_empty() => format!("{} (\"{}\")", kind, l), _ => kind.to_string() };
-        let rec = if x["recommended"] == "delete" { "Recommended: delete it." } else { "Recommended: keep it." };
-        json!({ "number": x["number"], "delete": x["delete"], "line": format!("{}, {:.1} GB: {} {}", name, gb(&x["bytes"]), x["why"].as_str().unwrap_or(""), rec) })
-    }).collect();
-    let folders: Vec<String> = plan["folders_lost"].as_array().into_iter().flatten()
+    let others: Vec<Value> = plan["others"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|x| {
+            let kind = match x["type"].as_str().unwrap_or("") {
+                reclaim::MSR => "Windows' reserved space",
+                reclaim::WINRE => "A recovery partition",
+                reclaim::MSDATA => "A Windows data partition",
+                _ => "A partition",
+            };
+            let name = match x["label"].as_str() {
+                Some(l) if !l.is_empty() => format!("{} (\"{}\")", kind, l),
+                _ => kind.to_string(),
+            };
+            let rec = if x["recommended"] == "delete" { "Recommended: delete it." } else { "Recommended: keep it." };
+            json!({ "number": x["number"], "delete": x["delete"], "line": format!("{}, {:.1} GB: {} {}", name, gb(&x["bytes"]), x["why"].as_str().unwrap_or(""), rec) })
+        })
+        .collect();
+    let folders: Vec<String> = plan["folders_lost"]
+        .as_array()
+        .into_iter()
+        .flatten()
         .map(|f| format!("{}: {} files, {:.1} GB", f["name"].as_str().unwrap_or("?"), f["files"].as_u64().unwrap_or(0), gb(&f["bytes"])))
         .collect();
     json!({
@@ -762,7 +766,14 @@ pub mod live {
     pub(crate) fn is_partition_of(name: &str, disk: &str) -> bool {
         let Some(rest) = name.strip_prefix(disk) else { return false };
         // a disk whose name ends in a digit names its partitions with a 'p'
-        let rest = if disk.ends_with(|c: char| c.is_ascii_digit()) { match rest.strip_prefix('p') { Some(r) => r, None => return false } } else { rest };
+        let rest = if disk.ends_with(|c: char| c.is_ascii_digit()) {
+            match rest.strip_prefix('p') {
+                Some(r) => r,
+                None => return false,
+            }
+        } else {
+            rest
+        };
         !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit())
     }
 
@@ -817,7 +828,11 @@ pub mod live {
                 }
             }
             if !mapped {
-                let which = if keys.iter().all(String::is_empty) { "no recovery key was carried on this computer or on the stick" } else { "the recovery key carried on this computer and on the stick did not open it" };
+                let which = if keys.iter().all(String::is_empty) {
+                    "no recovery key was carried on this computer or on the stick"
+                } else {
+                    "the recovery key carried on this computer and on the stick did not open it"
+                };
                 return refused(format!("Windows' drive is locked with BitLocker, and {}: what is on it cannot be read, so it cannot be shown before it is deleted ({})", which, last));
             }
             source = format!("/dev/mapper/{}", MAPPER);
@@ -858,8 +873,18 @@ pub mod live {
         let cur = crate::efi::read_var(r, "BootCurrent").map(|d| crate::efi::u16_list(&d)).and_then(|l| l.first().copied());
         let entries = crate::efi::boot_entries(r);
         let lo = cur.and_then(|c| entries.iter().find(|(n, _)| *n == c).map(|(_, lo)| lo.clone()));
-        let own = lo.as_ref().is_some_and(|lo| esp.is_some() && lo.partition == esp
-            && lo.path.as_deref().map(|p| { let p = p.replace('/', "\\").to_lowercase(); p.starts_with("\\efi\\") && !p.contains("\\microsoft\\") }).unwrap_or(false));
+        let own = lo.as_ref().is_some_and(|lo| {
+            esp.is_some()
+                && lo.partition == esp
+                && lo
+                    .path
+                    .as_deref()
+                    .map(|p| {
+                        let p = p.replace('/', "\\").to_lowercase();
+                        p.starts_with("\\efi\\") && !p.contains("\\microsoft\\")
+                    })
+                    .unwrap_or(false)
+        });
         json!({ "boot_current": cur.map(|c| format!("{:04X}", c)), "path": lo.and_then(|l| l.path), "linux_own_entry": own })
     }
 
@@ -928,8 +953,7 @@ pub mod live {
         }
         // which entry this Linux started from (RISKS R21: the finish removes
         // Windows' startup only when Linux has an entry of its own)
-        let esp_unique = crate::reclaimrun::table_from_json(&facts["table"]).ok()
-            .and_then(|t| t.entries.iter().find(|e| guid_text(&e.type_guid) == reclaim::ESP).map(|e| e.unique));
+        let esp_unique = crate::reclaimrun::table_from_json(&facts["table"]).ok().and_then(|t| t.entries.iter().find(|e| guid_text(&e.type_guid) == reclaim::ESP).map(|e| e.unique));
         let started = started_from(r, esp_unique);
         // the one-time start from the stick (as the walk-away way back does)
         let usb_disks = crate::sticks::collect(root).as_array().map(|a| a.iter().filter(|d| d["usb"] == json!(true)).count()).unwrap_or(0);
@@ -1043,9 +1067,8 @@ pub mod live {
     /// Partitions of `disk` that are mounted, used as swap, or held by
     /// anything (device-mapper, RAID, LVM: `holders`).
     fn busy(disk: &str) -> Vec<String> {
-        let mut b: Vec<String> = crate::reclaim::live::mounts("").into_iter()
-            .filter_map(|(d, m, _, _)| part_of("", &d).filter(|(dk, _)| dk == disk).map(|(_, n)| format!("partition {} at {}", n, m)))
-            .collect();
+        let mut b: Vec<String> =
+            crate::reclaim::live::mounts("").into_iter().filter_map(|(d, m, _, _)| part_of("", &d).filter(|(dk, _)| dk == disk).map(|(_, n)| format!("partition {} at {}", n, m))).collect();
         for l in read("/proc/swaps").unwrap_or_default().lines().skip(1) {
             if let Some(dev) = l.split_whitespace().next() {
                 let name = dev.trim_start_matches("/dev/");
@@ -1056,10 +1079,9 @@ pub mod live {
         }
         for e in std::fs::read_dir(format!("/sys/block/{}", disk)).into_iter().flatten().flatten() {
             let n = e.file_name().to_string_lossy().to_string();
-            if is_partition_of(&n, disk)
-                && std::fs::read_dir(e.path().join("holders")).map(|h| h.count() > 0).unwrap_or(false) {
-                    b.push(format!("{} held by another device", n));
-                }
+            if is_partition_of(&n, disk) && std::fs::read_dir(e.path().join("holders")).map(|h| h.count() > 0).unwrap_or(false) {
+                b.push(format!("{} held by another device", n));
+            }
         }
         if std::fs::read_dir(format!("/sys/block/{}/holders", disk)).map(|h| h.count() > 0).unwrap_or(false) {
             b.push(format!("{} held by another device", disk));
@@ -1147,14 +1169,14 @@ pub mod live {
             std::fs::rename(format!("{}.part", keep), &keep).map_err(|e| e.to_string())
         }
         fn windows_entries(o: &Value) -> Vec<u16> {
-            let esp_unique = table_from_json(&o["table_before"]).ok()
-                .and_then(|t| t.entries.iter().find(|e| guid_text(&e.type_guid) == reclaim::ESP).map(|e| e.unique));
-            crate::rollback::windows_entries(&crate::efi::boot_entries("")).into_iter()
-                .filter(|(_, p)| p.is_some() && *p == esp_unique).map(|(n, _)| n).collect()
+            let esp_unique = table_from_json(&o["table_before"]).ok().and_then(|t| t.entries.iter().find(|e| guid_text(&e.type_guid) == reclaim::ESP).map(|e| e.unique));
+            crate::rollback::windows_entries(&crate::efi::boot_entries("")).into_iter().filter(|(_, p)| p.is_some() && *p == esp_unique).map(|(n, _)| n).collect()
         }
         fn saved_order(&self) -> Result<Vec<u16>, String> {
-            std::fs::read_to_string(self.saved("BootOrder.json")).ok()
-                .and_then(|t| serde_json::from_str::<Vec<u16>>(&t).ok()).ok_or_else(|| "the start order saved before the move is not on the stick".to_string())
+            std::fs::read_to_string(self.saved("BootOrder.json"))
+                .ok()
+                .and_then(|t| serde_json::from_str::<Vec<u16>>(&t).ok())
+                .ok_or_else(|| "the start order saved before the move is not on the stick".to_string())
         }
 
         /// Undo the guard (an abort before anything moved): the start files,
@@ -1169,9 +1191,10 @@ pub mod live {
                 }
                 let base = Path::new(&m.0);
                 if let Some(h) = find_ci(base, HELD_REL)
-                    && find_ci(base, crate::rollback::SLOT_REL).is_none() {
-                        std::fs::rename(&h, h.with_file_name("bootmgfw.efi")).map_err(|e| format!("{}: {}", h.display(), e))?;
-                    }
+                    && find_ci(base, crate::rollback::SLOT_REL).is_none()
+                {
+                    std::fs::rename(&h, h.with_file_name("bootmgfw.efi")).map_err(|e| format!("{}: {}", h.display(), e))?;
+                }
             }
             if let Ok(v) = self.saved_order() {
                 write_order(&v)?;
@@ -1183,10 +1206,17 @@ pub mod live {
     /// The `EFI/<folder>/grub.cfg` files on a mounted ESP.
     fn grub_cfgs(esp: &str) -> Vec<String> {
         let Some(efi) = find_ci(Path::new(esp), "EFI") else { return vec![] };
-        let mut v: Vec<String> = std::fs::read_dir(efi).into_iter().flatten().flatten()
+        let mut v: Vec<String> = std::fs::read_dir(efi)
+            .into_iter()
+            .flatten()
+            .flatten()
             .filter_map(|d| std::fs::read_dir(d.path()).ok().map(|rd| (d, rd)))
-            .flat_map(|(d, rd)| rd.flatten().filter(|f| f.file_name().to_string_lossy().eq_ignore_ascii_case("grub.cfg"))
-                .map(move |f| format!("EFI/{}/{}", d.file_name().to_string_lossy(), f.file_name().to_string_lossy())).collect::<Vec<_>>())
+            .flat_map(|(d, rd)| {
+                rd.flatten()
+                    .filter(|f| f.file_name().to_string_lossy().eq_ignore_ascii_case("grub.cfg"))
+                    .map(move |f| format!("EFI/{}/{}", d.file_name().to_string_lossy(), f.file_name().to_string_lossy()))
+                    .collect::<Vec<_>>()
+            })
             .collect();
         v.sort();
         v
@@ -1226,10 +1256,11 @@ pub mod live {
             // 3. Windows' own loader held aside, so Windows cannot start and repair a disk being rewritten
             let mut held = false;
             if cleanup["hold_slot"] == json!(true)
-                && let Some(slot) = find_ci(base, crate::rollback::SLOT_REL) {
-                    std::fs::rename(&slot, slot.with_file_name("bootmgfw.efi.upgrade_-held")).map_err(|e| format!("{}: {}", slot.display(), e))?;
-                    held = true;
-                }
+                && let Some(slot) = find_ci(base, crate::rollback::SLOT_REL)
+            {
+                std::fs::rename(&slot, slot.with_file_name("bootmgfw.efi.upgrade_-held")).map_err(|e| format!("{}: {}", slot.display(), e))?;
+                held = true;
+            }
             // 4. Linux's start files stubbed (originals saved once)
             let mut stubbed = Vec::new();
             for rel in grub_cfgs(&m.0) {
@@ -1291,17 +1322,19 @@ pub mod live {
                 }
                 done["restored"] = json!(restored);
                 if c["remove_kept_loader"] == json!(true)
-                    && let Some(p) = find_ci(base, crate::rollback::KEPT_REL) {
-                        std::fs::remove_file(&p).map_err(|e| format!("{}: {}", p.display(), e))?;
-                    }
+                    && let Some(p) = find_ci(base, crate::rollback::KEPT_REL)
+                {
+                    std::fs::remove_file(&p).map_err(|e| format!("{}: {}", p.display(), e))?;
+                }
                 if c["remove_microsoft_folder"] == json!(true) {
                     if let Some(p) = find_ci(base, "EFI/Microsoft") {
                         std::fs::remove_dir_all(&p).map_err(|e| format!("{}: {}", p.display(), e))?;
                     }
                 } else if let Some(h) = find_ci(base, HELD_REL)
-                    && find_ci(base, crate::rollback::SLOT_REL).is_none() {
-                        std::fs::rename(&h, h.with_file_name("bootmgfw.efi")).map_err(|e| format!("{}: {}", h.display(), e))?;
-                    }
+                    && find_ci(base, crate::rollback::SLOT_REL).is_none()
+                {
+                    std::fs::rename(&h, h.with_file_name("bootmgfw.efi")).map_err(|e| format!("{}: {}", h.display(), e))?;
+                }
                 let rec = json!({ "schema": "reclaimed/1", "job_id": o["job_id"], "program": format!("settle-in {}", env!("CARGO_PKG_VERSION")),
                     "deleted": plan["delete"], "deleted_bytes": plan["deleted_bytes"] });
                 let _ = std::fs::create_dir_all(base.join("upgrade_"));
@@ -1317,12 +1350,13 @@ pub mod live {
                 let cfg = format!("{}/{}/grub.cfg", m.0, dir);
                 let keep = format!("boot-{}-grub.cfg", dir);
                 if let Ok(b) = std::fs::read(&cfg)
-                    && !Path::new(&self.saved(&keep)).exists() {
-                        if b.is_empty() {
-                            return Err(format!("/boot/{}/grub.cfg is empty and no copy of it was saved", dir));
-                        }
-                        self.save_once(&keep, &b)?;
+                    && !Path::new(&self.saved(&keep)).exists()
+                {
+                    if b.is_empty() {
+                        return Err(format!("/boot/{}/grub.cfg is empty and no copy of it was saved", dir));
                     }
+                    self.save_once(&keep, &b)?;
+                }
                 let orig = std::fs::read_to_string(self.saved(&keep)).ok();
                 done["grub_cfg"] = match orig.as_deref() {
                     None => json!(format!("no grub.cfg in /boot/{}", dir)),
@@ -1431,24 +1465,31 @@ pub mod live {
         let (mut b4, mut r4) = (false, false);
         let mut opened = std::fs::File::open(format!("/dev/{}", disk));
         if let (Ok(t), Ok(f)) = (&before, &mut opened) {
-            if let Some((off, _)) = placed_before(t, o["boot_number"].as_u64().unwrap_or(0)) { b4 = ext4_magic(f, off); }
-            if let Some((off, _)) = placed_before(t, o["root_number"].as_u64().unwrap_or(0)) { r4 = ext4_magic(f, off); }
+            if let Some((off, _)) = placed_before(t, o["boot_number"].as_u64().unwrap_or(0)) {
+                b4 = ext4_magic(f, off);
+            }
+            if let Some((off, _)) = placed_before(t, o["root_number"].as_u64().unwrap_or(0)) {
+                r4 = ext4_magic(f, off);
+            }
         }
         let order_now = crate::efi::read_var("", "BootOrder");
         let stick_entry = entry_num(o, "/boot/boot_next").is_some_and(|n| crate::efi::boot_entries("").iter().any(|(e, _)| *e == n));
-        (OnStick {
-            table,
-            other_disks_in_use: other_windows_disks("", &[disk.to_string(), stick_disk.to_string()]),
-            busy: busy(disk),
-            rolled_back: flags.0,
-            reclaimed: flags.1,
-            grub_cfgs: cfgs,
-            boot_is_ext4: b4,
-            root_is_ext4: r4,
-            boot_order_readable: order_now.is_some(),
-            stick_entry_present: stick_entry,
-            on_battery: on_battery(""),
-        }, no)
+        (
+            OnStick {
+                table,
+                other_disks_in_use: other_windows_disks("", &[disk.to_string(), stick_disk.to_string()]),
+                busy: busy(disk),
+                rolled_back: flags.0,
+                reclaimed: flags.1,
+                grub_cfgs: cfgs,
+                boot_is_ext4: b4,
+                root_is_ext4: r4,
+                boot_order_readable: order_now.is_some(),
+                stick_entry_present: stick_entry,
+                on_battery: on_battery(""),
+            },
+            no,
+        )
     }
 
     /// The run on the stick (`settle-in reclaim run --stick DIR`), from the
@@ -1482,7 +1523,10 @@ pub mod live {
             reboot_never_return()
         };
         let st = match j.load() {
-            Err(e) => wait_forever(&mut screen, &[&format!("The reclaim's journal on the stick cannot be read: {}", e), "Nothing more is done. Do not start Linux without this stick. Ask for help with the record on the stick."]),
+            Err(e) => wait_forever(
+                &mut screen,
+                &[&format!("The reclaim's journal on the stick cannot be read: {}", e), "Nothing more is done. Do not start Linux without this stick. Ask for help with the record on the stick."],
+            ),
             Ok(s) => s,
         };
         if o.is_null() {
@@ -1507,13 +1551,16 @@ pub mod live {
             screen.say("Checking everything once more before anything is deleted.");
             let (facts, mut no) = gather(&o, &disk, &stick_disk, &mut screen, &stick);
             no.extend(precheck(&o, &facts));
-            if no.is_empty() && let Ok(t) = table_from_json(&o["table_before"]) {
+            if no.is_empty()
+                && let Ok(t) = table_from_json(&o["table_before"])
+            {
                 let mut ops = LiveOps { disk: disk.clone(), stick: stick.clone(), screen: &mut screen };
                 for (what, n) in [("/boot", o["boot_number"].as_u64().unwrap_or(0)), ("/", o["root_number"].as_u64().unwrap_or(0))] {
                     if let Some((off, len)) = placed_before(&t, n)
-                        && let Err(e) = ops.check(off, len) {
-                            no.push(format!("Linux's {} is not clean: {}", what, e));
-                        }
+                        && let Err(e) = ops.check(off, len)
+                    {
+                        no.push(format!("Linux's {} is not clean: {}", what, e));
+                    }
                 }
             }
             if !no.is_empty() {
@@ -1557,7 +1604,13 @@ pub mod live {
             }
             Err(e) => {
                 save_record(&stick, &json!({ "schema": "reclaim-record/1", "result": "stopped", "why": e, "at_utc": now_utc, "screen": screen.log }));
-                wait_forever(&mut screen, &[&format!("It stopped: {}", e), "Linux will not start until this finishes. Turn the computer off and on again with the stick in: it carries on from where it stopped. If it stops here again, ask for help with the record on the stick."])
+                wait_forever(
+                    &mut screen,
+                    &[
+                        &format!("It stopped: {}", e),
+                        "Linux will not start until this finishes. Turn the computer off and on again with the stick in: it carries on from where it stopped. If it stops here again, ask for help with the record on the stick.",
+                    ],
+                )
             }
         }
     }
@@ -1624,13 +1677,10 @@ mod tests {
     /// /boot, /. Its shift (1 MiB) is under a real chunk, so the run is held
     /// here with a 4 KiB chunk and a plan written out by hand.
     fn disk() -> (Cursor<Vec<u8>>, Table, Vec<u8>) {
-        let (mut img, t) = image(8192, vec![
-            entry(0, ESP, 0x11, 2048, 4095),
-            entry(1, MSR, 0x22, 4096, 4351),
-            entry(2, MSDATA, W, 4352, 6143),
-            entry(3, LINUX_DATA, 0x55, 6144, 6655),
-            entry(4, LINUX_DATA, 0x66, 6656, 8000),
-        ]);
+        let (mut img, t) = image(
+            8192,
+            vec![entry(0, ESP, 0x11, 2048, 4095), entry(1, MSR, 0x22, 4096, 4351), entry(2, MSDATA, W, 4352, 6143), entry(3, LINUX_DATA, 0x55, 6144, 6655), entry(4, LINUX_DATA, 0x66, 6656, 8000)],
+        );
         let data: Vec<u8> = (0..((8000 - 6144 + 1) * 512)).map(|i| (i * 7 % 253) as u8).collect();
         img.seek(SeekFrom::Start(6144 * 512)).unwrap();
         img.write_all(&data).unwrap();
@@ -1649,9 +1699,19 @@ mod tests {
     /// The order the arm would write for `t`, with its plan made by reclaim::plan.
     fn order_for(t: &Table, win_bytes: u64) -> Value {
         let (job, out) = (job(), outcome(win_bytes));
-        let f = reclaim::Facts { job: &job, outcome: &out, table: Ok(t.clone()), root_number: Some(5), boot_number: Some(4),
-            other_disks_in_use: vec![], windows: Ok(reclaim::WindowsRead { has_system32: true, users: vec!["Sam".into()] }), rolled_back: false, reclaimed: false,
-            labels: vec![], delete_also: None };
+        let f = reclaim::Facts {
+            job: &job,
+            outcome: &out,
+            table: Ok(t.clone()),
+            root_number: Some(5),
+            boot_number: Some(4),
+            other_disks_in_use: vec![],
+            windows: Ok(reclaim::WindowsRead { has_system32: true, users: vec!["Sam".into()] }),
+            rolled_back: false,
+            reclaimed: false,
+            labels: vec![],
+            delete_also: None,
+        };
         let p = reclaim::plan(&f);
         let facts = json!({ "table": table_json(t), "root_number": 5, "boot_number": 4, "windows": { "has_system32": true, "users": ["Sam"] }, "job": job, "outcome": out });
         order("j1", reclaim::SENTENCE, &p, &facts, &json!({ "entry": "Boot0007", "boot_next": "0007" }), "2026-11-06T00:00:00Z")
@@ -1659,13 +1719,16 @@ mod tests {
 
     /// The converter's layout on a 2.9 GB disk: big enough for a real chunk.
     fn big() -> Table {
-        crate::gpttable::tests::table(5800 * M, vec![
-            entry(0, ESP, 0x11, M, 101 * M - 1),
-            entry(1, MSR, 0x22, 101 * M, 117 * M - 1),
-            entry(2, MSDATA, W, 117 * M, 1117 * M - 1),
-            entry(3, LINUX_DATA, 0x55, 1117 * M, 2141 * M - 1),
-            entry(4, LINUX_DATA, 0x66, 2141 * M, 5000 * M - 1),
-        ])
+        crate::gpttable::tests::table(
+            5800 * M,
+            vec![
+                entry(0, ESP, 0x11, M, 101 * M - 1),
+                entry(1, MSR, 0x22, 101 * M, 117 * M - 1),
+                entry(2, MSDATA, W, 117 * M, 1117 * M - 1),
+                entry(3, LINUX_DATA, 0x55, 1117 * M, 2141 * M - 1),
+                entry(4, LINUX_DATA, 0x66, 2141 * M, 5000 * M - 1),
+            ],
+        )
     }
 
     fn big_order() -> Value {
@@ -1673,9 +1736,19 @@ mod tests {
     }
 
     fn onstick(t: &Table) -> OnStick {
-        OnStick { table: Ok(t.clone()), other_disks_in_use: vec![], busy: vec![], rolled_back: false, reclaimed: false,
-            grub_cfgs: vec!["EFI/fedora/grub.cfg".into()], boot_is_ext4: true, root_is_ext4: true,
-            boot_order_readable: true, stick_entry_present: true, on_battery: false }
+        OnStick {
+            table: Ok(t.clone()),
+            other_disks_in_use: vec![],
+            busy: vec![],
+            rolled_back: false,
+            reclaimed: false,
+            grub_cfgs: vec!["EFI/fedora/grub.cfg".into()],
+            boot_is_ext4: true,
+            root_is_ext4: true,
+            boot_order_readable: true,
+            stick_entry_present: true,
+            on_battery: false,
+        }
     }
 
     #[test]
@@ -1904,7 +1977,10 @@ mod tests {
         let c = |slot: &Option<String>, kept: &Option<String>, own: bool| esp_cleanup(&EspLook { slot: slot.clone(), kept: kept.clone(), snapshot_slot: ms.clone() }, own);
         // the Aspire: shim in Windows' slot, Windows' loader kept beside it
         let x = c(&shim, &ms, true);
-        assert_eq!((x["remove_microsoft_folder"].clone(), x["remove_windows_entries"].clone(), x["remove_kept_loader"].clone(), x["hold_slot"].clone()), (json!(false), json!(false), json!(true), json!(false)));
+        assert_eq!(
+            (x["remove_microsoft_folder"].clone(), x["remove_windows_entries"].clone(), x["remove_kept_loader"].clone(), x["hold_slot"].clone()),
+            (json!(false), json!(false), json!(true), json!(false))
+        );
         // the second pass of a finish (the kept loader already gone), or an old
         // shim no longer equal to today's: still not Windows' own, nothing more goes
         for slot in [&shim, &old_shim] {
@@ -2015,8 +2091,10 @@ mod tests {
 
     #[test]
     fn grub_cfg_loses_only_the_kept_entry() {
-        let cfg = format!("### BEGIN /etc/grub.d/10_linux ###\nblscfg\n### END /etc/grub.d/10_linux ###\n\n### BEGIN /etc/grub.d/25_windows_kept ###\n{}### END /etc/grub.d/25_windows_kept ###\n\n### BEGIN /etc/grub.d/30_os-prober ###\n### END /etc/grub.d/30_os-prober ###\n",
-            "menuentry 'Windows (kept)' --class windows --class os {\n    chainloader /EFI/Microsoft/Boot/bootmgfw.efi\n}\n");
+        let cfg = format!(
+            "### BEGIN /etc/grub.d/10_linux ###\nblscfg\n### END /etc/grub.d/10_linux ###\n\n### BEGIN /etc/grub.d/25_windows_kept ###\n{}### END /etc/grub.d/25_windows_kept ###\n\n### BEGIN /etc/grub.d/30_os-prober ###\n### END /etc/grub.d/30_os-prober ###\n",
+            "menuentry 'Windows (kept)' --class windows --class os {\n    chainloader /EFI/Microsoft/Boot/bootmgfw.efi\n}\n"
+        );
         let out = without_kept_block(&cfg).unwrap();
         assert!(!out.contains("Windows (kept)"));
         assert!(out.contains("blscfg") && out.contains("30_os-prober"));

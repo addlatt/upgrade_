@@ -99,7 +99,7 @@ fn read_copy<R: Read + Seek>(r: &mut R, sector: u64, lba: u64, which: &str) -> R
     }
     let count = u32le(&hdr, 80);
     let size = u32le(&hdr, 84);
-    if !(1..=1024).contains(&count) || !(128..=4096).contains(&size) || size % 8 != 0 {
+    if !(1..=1024).contains(&count) || !(128..=4096).contains(&size) || !size.is_multiple_of(8) {
         return Err(format!("the {} table's entry count {} or size {} is not plausible", which, count, size));
     }
     let ents = read_at(r, u64le(&hdr, 72) * sector, (count as u64 * size as u64) as usize)?;
@@ -112,7 +112,7 @@ fn read_copy<R: Read + Seek>(r: &mut R, sector: u64, lba: u64, which: &str) -> R
 /// The table of one disk. `disk_bytes` is the disk's size. Refuses unless
 /// both copies are whole and say the same thing.
 pub fn read<R: Read + Seek>(r: &mut R, sector: u64, disk_bytes: u64) -> Result<Table, String> {
-    if sector < 512 || disk_bytes % sector != 0 || disk_bytes / sector < 68 {
+    if sector < 512 || !disk_bytes.is_multiple_of(sector) || disk_bytes / sector < 68 {
         return Err("the disk's size or sector size is not plausible".into());
     }
     let disk_sectors = disk_bytes / sector;

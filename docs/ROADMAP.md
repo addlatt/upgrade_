@@ -208,7 +208,7 @@ run (log 2026-10-31). The cancel stage left with the countdown (2026-11-02).
 Decided (2026-11-15, the owner): one stick, no swaps. Decided (2026-11-17,
 the owner): the test fills the stick itself and needs no hand. Whole runs
 with no hand on the Aspire, 2026-11-18 and 2026-11-19, for each Linux. Owed:
-the window's screens (V12), the old verdicts wired in, a pull-request check (R9). Proves:
+the window's screens (V12), the old verdicts wired in (the pull-request check runs since 2026-12-16, R9). Proves:
 R9, V13, then V1b, V9, V10, V11 per machine. Stands: see [STATUS.md](STATUS.md).
 
 ## 22. Open firmware, for the curious (parked)

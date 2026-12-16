@@ -15,7 +15,7 @@
 //! (Ubuntu has no Flatpak, so a Flathub link gives it nothing), a Flathub
 //! page where Flatpak is, else the maker's own Linux page.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -63,12 +63,8 @@ fn table() -> &'static [Rule] {
 pub fn system(root: &str) -> Value {
     let r = root.trim_end_matches('/');
     let t = std::fs::read_to_string(format!("{r}/etc/os-release")).unwrap_or_default();
-    let name = t
-        .lines()
-        .find_map(|l| l.strip_prefix("NAME="))
-        .map(|v| v.trim_matches('"').trim_end_matches(" Linux").trim().to_string())
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| "Linux".to_string());
+    let name =
+        t.lines().find_map(|l| l.strip_prefix("NAME=")).map(|v| v.trim_matches('"').trim_end_matches(" Linux").trim().to_string()).filter(|v| !v.is_empty()).unwrap_or_else(|| "Linux".to_string());
     json!({
         "name": name,
         "snap": Path::new(&format!("{r}/usr/bin/snap")).exists(),
@@ -101,10 +97,10 @@ fn list_with(job: &Value, rules: &[Rule], sys: &Value) -> Value {
     let mut names: Vec<String> = Vec::new();
     for k in ["desktop", "store"] {
         for p in sw.get(k).and_then(Value::as_array).cloned().unwrap_or_default() {
-            if let Some(n) = p.get("name").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()) {
-                if !names.iter().any(|x| x.eq_ignore_ascii_case(n)) {
-                    names.push(n.to_string());
-                }
+            if let Some(n) = p.get("name").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty())
+                && !names.iter().any(|x| x.eq_ignore_ascii_case(n))
+            {
+                names.push(n.to_string());
             }
         }
     }
@@ -305,7 +301,17 @@ mod tests {
     #[test]
     fn matches_sorts_and_counts() {
         let j = job(
-            &["Google Chrome", "Microsoft Visual C++ 2015-2022 Redistributable (x64)", "Microsoft Edge WebView2 Runtime", "Microsoft Edge", "Zoom Workplace", "7-Zip 24.08 (x64)", "MyASUS", "Microsoft Teams", "Some Tool 1.0"],
+            &[
+                "Google Chrome",
+                "Microsoft Visual C++ 2015-2022 Redistributable (x64)",
+                "Microsoft Edge WebView2 Runtime",
+                "Microsoft Edge",
+                "Zoom Workplace",
+                "7-Zip 24.08 (x64)",
+                "MyASUS",
+                "Microsoft Teams",
+                "Some Tool 1.0",
+            ],
             &["WhatsApp", "Spotify Music"],
         );
         let p = list_with(&j, table(), &fedora());
@@ -359,7 +365,22 @@ mod tests {
     fn the_g16s_store_names_and_windows_parts() {
         // names from the G16's own inventory (2026-12-06): Store package ids and the names the Store gives
         let p = list_with(
-            &job(&[], &["Visual Studio Code", "OneDrive", "Outlook for Windows", "Microsoft.WindowsNotepad", "Microsoft.BingNews", "WinAppRuntime.Main.1.8", "B9ECED6F.ASUSPCAssistant", "Dolby Access", "Game Bar", "MicrosoftCorporationII.WindowsSubsystemForLinux", "Claude"]),
+            &job(
+                &[],
+                &[
+                    "Visual Studio Code",
+                    "OneDrive",
+                    "Outlook for Windows",
+                    "Microsoft.WindowsNotepad",
+                    "Microsoft.BingNews",
+                    "WinAppRuntime.Main.1.8",
+                    "B9ECED6F.ASUSPCAssistant",
+                    "Dolby Access",
+                    "Game Bar",
+                    "MicrosoftCorporationII.WindowsSubsystemForLinux",
+                    "Claude",
+                ],
+            ),
             table(),
             &ubuntu(),
         );

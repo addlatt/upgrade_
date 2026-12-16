@@ -100,9 +100,10 @@ pub fn boot_entries(root: &str) -> Vec<(u16, LoadOption)> {
             }
             let Ok(num) = u16::from_str_radix(hex, 16) else { continue };
             if let Some(d) = read_var(root, &format!("Boot{}", hex))
-                && let Some(lo) = parse_load_option(&d) {
-                    v.push((num, lo));
-                }
+                && let Some(lo) = parse_load_option(&d)
+            {
+                v.push((num, lo));
+            }
         }
     }
     v.sort_by_key(|x| x.0);
@@ -117,7 +118,8 @@ const FS_IMMUTABLE_FL: libc::c_int = 0x10;
 fn clear_immutable(path: &str) {
     if let Ok(f) = std::fs::File::open(path) {
         let mut flags: libc::c_int = 0;
-        // SAFETY: both ioctls take a pointer to an int (the kernel's actual type, as efibootmgr uses).
+        // SAFETY: both ioctls take a pointer to an int (the kernel's actual type, as efibootmgr
+        // uses).
         unsafe {
             if libc::ioctl(f.as_raw_fd(), FS_IOC_GETFLAGS as _, &mut flags) == 0 && flags & FS_IMMUTABLE_FL != 0 {
                 flags &= !FS_IMMUTABLE_FL;
@@ -166,7 +168,11 @@ fn on_efivarfs(f: &std::fs::File) -> bool {
     let mut st: libc::statfs = unsafe { std::mem::zeroed() };
     // f_type is a different integer type on glibc and musl; the cast is needed on one of them
     #[allow(clippy::unnecessary_cast)]
-    unsafe { libc::fstatfs(f.as_raw_fd(), &mut st) == 0 && st.f_type as i64 == EFIVARFS_MAGIC }
+    // SAFETY: f is an open file; st is a live statfs for the call to fill, read only if it
+    // returned 0.
+    unsafe {
+        libc::fstatfs(f.as_raw_fd(), &mut st) == 0 && st.f_type as i64 == EFIVARFS_MAGIC
+    }
 }
 
 pub fn delete_var(root: &str, name: &str) -> Result<(), String> {

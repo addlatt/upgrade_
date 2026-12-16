@@ -14,7 +14,7 @@
 //! after it (decided 2026-11-02, the owner); the gate still refuses before it erases.
 
 use eframe::egui;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io::BufRead;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
@@ -106,7 +106,18 @@ impl GoBack {
         let kept = screen["kept"] == json!(true);
         // a kept Windows needs no erase plan; asking for one would only list drives to erase
         let plan = if kept { json!({}) } else { json_of(&["go-back", "walkaway", "plan"]).unwrap_or(json!({})) };
-        GoBack { screen, plan, page: if kept { Page::KeptIntro } else { Page::Intro }, sentence: String::new(), sticks: Vec::new(), sticks_at: None, stick: None, typed: String::new(), job: None, charger: crate::Charger::new() }
+        GoBack {
+            screen,
+            plan,
+            page: if kept { Page::KeptIntro } else { Page::Intro },
+            sentence: String::new(),
+            sticks: Vec::new(),
+            sticks_at: None,
+            stick: None,
+            typed: String::new(),
+            job: None,
+            charger: crate::Charger::new(),
+        }
     }
 
     /// The kept-Windows words (`settle-in rollback`'s, carried on the screen).
@@ -141,10 +152,11 @@ impl GoBack {
         self.sticks_at = Some(std::time::Instant::now());
         // a pick that is no longer offered is dropped (unplugged, or it changed)
         if let Some(i) = self.stick
-            && self.sticks.get(i).map(|s| s["offered"] != json!(true)).unwrap_or(true) {
-                self.stick = None;
-                self.typed.clear();
-            }
+            && self.sticks.get(i).map(|s| s["offered"] != json!(true)).unwrap_or(true)
+        {
+            self.stick = None;
+            self.typed.clear();
+        }
     }
 
     pub fn ui(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) -> bool {
@@ -155,17 +167,19 @@ impl GoBack {
                 if let Some(l) = m.get("line") {
                     // a step that starts (or a new step) clears the old percentage
                     if let Some(s) = l["step"].as_str()
-                        && (l["start"] == json!(true) || s != job.step) && l.get("progress").is_none() {
-                            if l["start"] == json!(true) || s != job.step {
-                                job.step = s.to_string();
-                                job.progress = None;
-                                job.since = std::time::Instant::now();
-                            }
-                        }
+                        && (l["start"] == json!(true) || s != job.step)
+                        && l.get("progress").is_none()
+                        && (l["start"] == json!(true) || s != job.step)
+                    {
+                        job.step = s.to_string();
+                        job.progress = None;
+                        job.since = std::time::Instant::now();
+                    }
                     if let (Some(d), Some(t)) = (l["progress"].as_u64(), l["total"].as_u64())
-                        && t > 0 {
-                            job.progress = Some(d as f32 / t as f32);
-                        }
+                        && t > 0
+                    {
+                        job.progress = Some(d as f32 / t as f32);
+                    }
                 }
                 if let Some(d) = m.get("done") {
                     finished = Some(d.clone());
@@ -274,8 +288,11 @@ impl GoBack {
                     if !refused.is_empty() {
                         egui::CollapsingHeader::new(self.screen.pointer("/wizard/stick/refused_heading").and_then(Value::as_str).unwrap_or("Not offered:")).show(ui, |ui| {
                             for r in refused {
-                                ui.label(format!("{}: {}", r["shown_as"].as_str().unwrap_or(""),
-                                    r["refused_because"].as_array().cloned().unwrap_or_default().iter().filter_map(|x| x.as_str().map(str::to_string)).collect::<Vec<_>>().join("; ")));
+                                ui.label(format!(
+                                    "{}: {}",
+                                    r["shown_as"].as_str().unwrap_or(""),
+                                    r["refused_because"].as_array().cloned().unwrap_or_default().iter().filter_map(|x| x.as_str().map(str::to_string)).collect::<Vec<_>>().join("; ")
+                                ));
                             }
                         });
                     }
@@ -301,7 +318,9 @@ impl GoBack {
                         let name = self.plan.pointer(&format!("/words/preparing/steps/{}", j.step)).and_then(Value::as_str).unwrap_or(&j.step).to_string();
                         ui.label(name);
                         match j.progress {
-                            Some(p) => { ui.add(egui::ProgressBar::new(p).show_percentage()); }
+                            Some(p) => {
+                                ui.add(egui::ProgressBar::new(p).show_percentage());
+                            }
                             None => {
                                 ui.add(egui::ProgressBar::new(0.0).animate(true));
                                 let s = j.since.elapsed().as_secs();
@@ -389,10 +408,28 @@ impl GoBack {
                     if ui.add_enabled(charged && exact, egui::Button::new(self.w("consent/button"))).clicked() {
                         let s = self.stick.and_then(|i| self.sticks.get(i)).cloned().unwrap_or(json!({}));
                         let account = std::env::var("USER").unwrap_or_default();
-                        self.job = Some(spawn(ctx, "pkexec", vec![core(), "go-back".into(), "walkaway".into(), "prepare".into(),
-                            "--sentence".into(), self.sentence.trim().to_string(), "--account".into(), account,
-                            "--serial".into(), s["serial"].as_str().unwrap_or("").into(), "--size".into(), s["size_bytes"].to_string(),
-                            "--typed".into(), self.typed.trim().to_string(), "--language".into(), self.plan["language"].as_str().unwrap_or("en-us").into()]));
+                        self.job = Some(spawn(
+                            ctx,
+                            "pkexec",
+                            vec![
+                                core(),
+                                "go-back".into(),
+                                "walkaway".into(),
+                                "prepare".into(),
+                                "--sentence".into(),
+                                self.sentence.trim().to_string(),
+                                "--account".into(),
+                                account,
+                                "--serial".into(),
+                                s["serial"].as_str().unwrap_or("").into(),
+                                "--size".into(),
+                                s["size_bytes"].to_string(),
+                                "--typed".into(),
+                                self.typed.trim().to_string(),
+                                "--language".into(),
+                                self.plan["language"].as_str().unwrap_or("en-us").into(),
+                            ],
+                        ));
                         self.page = Page::Preparing;
                     }
                 }

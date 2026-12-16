@@ -25,11 +25,11 @@
 //!
 //! Read-only on the machine: it reads, and writes only its report files.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::process::ExitCode;
 use upgrade_scan::facts::Machine;
 use upgrade_scan::ps::Stamp;
-use upgrade_scan::{collect, product, report, run, FOLLOWS_SCANNER};
+use upgrade_scan::{FOLLOWS_SCANNER, collect, product, report, run};
 
 fn utc_now() -> Stamp {
     collect::utc_from_seconds(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0))
@@ -139,11 +139,11 @@ fn diag(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    if let Some(dir) = path.parent() {
-        if let Err(e) = std::fs::create_dir_all(dir) {
-            eprintln!("upgrade-scan: cannot make {}: {e}", dir.display());
-            return ExitCode::from(2);
-        }
+    if let Some(dir) = path.parent()
+        && let Err(e) = std::fs::create_dir_all(dir)
+    {
+        eprintln!("upgrade-scan: cannot make {}: {e}", dir.display());
+        return ExitCode::from(2);
     }
     if let Err(e) = std::fs::write(&path, text) {
         eprintln!("upgrade-scan: cannot write {}: {e}", path.display());
@@ -184,7 +184,8 @@ fn dump_machine(path: Option<&String>) -> ExitCode {
 /// `compare-reports`: the Rust's JSON report against the PowerShell's, from
 /// the same machine in the same minute.
 fn compare_reports(rust_path: &str, ps_path: &str) -> ExitCode {
-    let load = |p: &str| -> Result<Value, String> { serde_json::from_str(std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"))?.trim_start_matches('\u{feff}')).map_err(|e| format!("{p}: {e}")) };
+    let load =
+        |p: &str| -> Result<Value, String> { serde_json::from_str(std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"))?.trim_start_matches('\u{feff}')).map_err(|e| format!("{p}: {e}")) };
     let (rust, ps) = match (load(rust_path), load(ps_path)) {
         (Ok(a), Ok(b)) => (a, b),
         (Err(e), _) | (_, Err(e)) => {
@@ -228,7 +229,15 @@ fn compare(ps: &Value, machine: &Machine, outcome: &run::Outcome, now: Stamp) ->
         differences.push(format!("  PowerShell made {} checks, Rust made {}", checks.len(), outcome.scan.checks.len()));
     }
     for (i, (p, r)) in checks.iter().zip(&outcome.scan.checks).enumerate() {
-        let mine = [("Section", r.section.as_str()), ("Title", r.title.as_str()), ("Status", r.status.as_str()), ("Detail", r.detail.as_str()), ("Note", r.note.as_str()), ("MinKernel", r.min_kernel.as_str()), ("Remedy", r.remedy.as_str())];
+        let mine = [
+            ("Section", r.section.as_str()),
+            ("Title", r.title.as_str()),
+            ("Status", r.status.as_str()),
+            ("Detail", r.detail.as_str()),
+            ("Note", r.note.as_str()),
+            ("MinKernel", r.min_kernel.as_str()),
+            ("Remedy", r.remedy.as_str()),
+        ];
         for (field, value) in mine {
             let theirs = p[field].as_str().unwrap_or("");
             if theirs != value {
@@ -244,7 +253,13 @@ fn compare(ps: &Value, machine: &Machine, outcome: &run::Outcome, now: Stamp) ->
         differences.push(format!("  required kernel: PowerShell {}, Rust {kernel:?}", ps["RequiredKernel"]));
     }
     println!();
-    println!("  machine: {} {}   elevated: {}   verdict: {}", machine.sys.vendor.as_deref().unwrap_or(""), machine.sys.model.as_deref().unwrap_or(""), machine.is_admin, outcome.verdict.level.as_str());
+    println!(
+        "  machine: {} {}   elevated: {}   verdict: {}",
+        machine.sys.vendor.as_deref().unwrap_or(""),
+        machine.sys.model.as_deref().unwrap_or(""),
+        machine.is_admin,
+        outcome.verdict.level.as_str()
+    );
     if differences.is_empty() {
         println!("  SAME: {} report lines and {} checks, word for word, as the PowerShell scanner concluded from these facts.", ours.len(), outcome.scan.checks.len());
         println!();
@@ -291,7 +306,8 @@ fn record(out: Option<String>, kit: Option<String>) -> ExitCode {
 /// Two captures of the same machine, the Rust collectors' and the
 /// PowerShell recorder's: fact by fact, are they the same?
 fn compare_facts(rust_path: &str, ps_path: &str) -> ExitCode {
-    let load = |p: &str| -> Result<Value, String> { serde_json::from_str(std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"))?.trim_start_matches('\u{feff}')).map_err(|e| format!("{p}: {e}")) };
+    let load =
+        |p: &str| -> Result<Value, String> { serde_json::from_str(std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"))?.trim_start_matches('\u{feff}')).map_err(|e| format!("{p}: {e}")) };
     let (rust, ps) = match (load(rust_path), load(ps_path)) {
         (Ok(a), Ok(b)) => (a, b),
         (Err(e), _) | (_, Err(e)) => {
@@ -388,7 +404,8 @@ fn fact_differences(name: &str, rust: &Value, ps: &Value) -> Vec<String> {
     };
     match name {
         "Pnp" => {
-            let by_id = |v: &Value| -> std::collections::BTreeMap<String, Value> { v.as_array().into_iter().flatten().map(|d| (d["DeviceID"].as_str().unwrap_or("").to_string(), d.clone())).collect() };
+            let by_id =
+                |v: &Value| -> std::collections::BTreeMap<String, Value> { v.as_array().into_iter().flatten().map(|d| (d["DeviceID"].as_str().unwrap_or("").to_string(), d.clone())).collect() };
             let (r, p) = (by_id(rust), by_id(ps));
             for id in r.keys().filter(|k| !p.contains_key(*k)) {
                 out.push(format!("only Rust saw {id}"));

@@ -9,8 +9,8 @@
 
 use super::*;
 use crate::val::{at, int, items, s, truthy};
-use serde_json::{json, Value};
-use upgrade_scan::ps::{re, Stamp};
+use serde_json::{Value, json};
+use upgrade_scan::ps::{Stamp, re};
 
 /// What one leg's scan left: the JSON report (its file name and content)
 /// and the machine capture, or nothing where the scanner wrote none.
@@ -406,7 +406,14 @@ impl<'a> Flow<'a> {
         }
         self.log("");
         self.log(&format!("  upgrade_  storage-mode harness {FOLLOWS_HARNESS}  -  RESUME (stage {})", s(at(&st, "Stage"))));
-        self.log(&format!("  running as {}, session {}, uptime {} s, stick after {} s -> {}", s(&ctx["RunAs"]), s(&ctx["SessionId"]), s(&ctx["UptimeSeconds"]), s(&ctx["StickWaitSeconds"]), if truthy(&ctx["Unattended"]) { "unattended" } else { "attended" }));
+        self.log(&format!(
+            "  running as {}, session {}, uptime {} s, stick after {} s -> {}",
+            s(&ctx["RunAs"]),
+            s(&ctx["SessionId"]),
+            s(&ctx["UptimeSeconds"]),
+            s(&ctx["StickWaitSeconds"]),
+            if truthy(&ctx["Unattended"]) { "unattended" } else { "attended" }
+        ));
         let Some(root) = root else {
             self.log(&format!("  ! the USB stick is not present after {STICK_WAIT_SECONDS} s; leaving the task in place"));
             self.show_or_queue(TITLE, NO_STICK_TEXT, 48);
@@ -437,7 +444,12 @@ impl<'a> Flow<'a> {
                 self.arm_next(&mut st, &root, &back, &format!("set SATA Mode back to {} on the setup screen, then save", mode_label(&back)))?;
             }
             "mode-unchanged" => {
-                let t = format!("The SATA mode did not change between the two scans (both {}). Either the setup screen has no SATA Mode option on this computer, or it was not saved. The scanner's line was: [{}] {}", s(at(&leg, "Mode")), s(at(&leg, "Check.Status")), s(at(&leg, "Check.Detail")));
+                let t = format!(
+                    "The SATA mode did not change between the two scans (both {}). Either the setup screen has no SATA Mode option on this computer, or it was not saved. The scanner's line was: [{}] {}",
+                    s(at(&leg, "Mode")),
+                    s(at(&leg, "Check.Status")),
+                    s(at(&leg, "Check.Detail"))
+                );
                 self.finish(&mut st, &root, "mode-unchanged", &t);
             }
             "restored" => {
@@ -445,7 +457,12 @@ impl<'a> Flow<'a> {
                 self.finish(&mut st, &root, "restored", &t);
             }
             "not-restored" => {
-                let t = format!("Both modes were scanned, but the controller is in {} mode now, not the original {}. Windows boots in this mode; set it back on the setup screen when convenient.\n  {}", s(at(&leg, "Mode")), s(at(&first, "Mode")), leg_text(2, &legs[1]));
+                let t = format!(
+                    "Both modes were scanned, but the controller is in {} mode now, not the original {}. Windows boots in this mode; set it back on the setup screen when convenient.\n  {}",
+                    s(at(&leg, "Mode")),
+                    s(at(&first, "Mode")),
+                    leg_text(2, &legs[1])
+                );
                 self.finish(&mut st, &root, "not-restored", &t);
             }
             other => self.finish(&mut st, &root, other, "Unexpected leg."),

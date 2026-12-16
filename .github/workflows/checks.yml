@@ -1,0 +1,39 @@
+# The project's own checks, on GitHub's machine, on every pull request
+# (RISKS R9): nothing reaches main on the word of one person's computer.
+#
+#   ./port-check.sh   the schemas, the frozen goldens, every crate's tests,
+#                     the one click manager's cases, the layout (rustfmt.toml)
+#                     and clippy (the lints: the root Cargo.toml)
+#   ./docs-check.sh   the docs agree with the CSVs and with each other
+#
+# One check cannot run here and says so in the log: the harvester's five
+# filesystem cases need Windows PowerShell. port-check.sh ends with 3 when a
+# check was skipped and nothing failed; this workflow lets that pass, by name.
+name: checks
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q musl-tools python3-jsonschema
+          # the installer's parity test runs its faked machines in a user namespace;
+          # this throwaway machine may allow that (never do this on a person's computer)
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          # the pinned toolchain, its targets, rustfmt and clippy (rust-toolchain.toml)
+          rustup toolchain install
+      - name: ./port-check.sh
+        run: |
+          rc=0; ./port-check.sh || rc=$?
+          if [ "$rc" = 3 ]; then echo "port-check.sh: nothing failed; the checks it names as SKIPPED need Windows"; exit 0; fi
+          exit "$rc"
+      - name: ./docs-check.sh
+        run: ./docs-check.sh

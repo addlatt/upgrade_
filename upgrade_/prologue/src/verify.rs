@@ -151,9 +151,9 @@ pub mod live {
     use crate::live as plive;
     use crate::tools::Recorder;
     use crate::val::{s, truthy};
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
     use std::path::Path;
-    use upgrade_scan::collect::wmi::{Wmi, CIMV2};
+    use upgrade_scan::collect::wmi::{CIMV2, Wmi};
     use upgrade_scan::ps::capture;
 
     pub struct ArmArgs {
@@ -261,7 +261,9 @@ pub mod live {
             if !s(&blq["Raw"]).is_empty() {
                 say(&format!("  manage-bde said:\n{}", s(&blq["Raw"])));
             }
-            return Err("BitLocker state on C: could not be determined; refusing to arm. Make it known (Settings > Privacy & security > Device encryption, or manage-bde -status C:) and re-run.".into());
+            return Err(
+                "BitLocker state on C: could not be determined; refusing to arm. Make it known (Settings > Privacy & security > Device encryption, or manage-bde -status C:) and re-run.".into()
+            );
         }
         let no_suspend = a.fail_mode.eq_ignore_ascii_case("NoSuspend");
         if bl == "on" && !a.suspend_bitlocker && !no_suspend {
@@ -356,7 +358,12 @@ pub mod live {
         say("  ARMED. Rebooting in 20 seconds.");
         say("");
         let _ = rec.run("shutdown", &["/r", "/t", "20", "/c", "upgrade_ V0 handoff test: rebooting to test the boot handoff. Leave the USB stick in."]);
-        plive::show_popup("Armed. This computer restarts in 20 seconds.\n\nLeave the USB stick plugged in. Watch the screen if you can.\n\nWhen Windows comes back, sign in as usual - the result appears by itself.", "upgrade_ V0 handoff test", 15, 0);
+        plive::show_popup(
+            "Armed. This computer restarts in 20 seconds.\n\nLeave the USB stick plugged in. Watch the screen if you can.\n\nWhen Windows comes back, sign in as usual - the result appears by itself.",
+            "upgrade_ V0 handoff test",
+            15,
+            0,
+        );
         Ok(())
     }
 
@@ -375,12 +382,11 @@ pub mod live {
         if let Some(c) = given {
             return c.to_string();
         }
-        if let Ok(me) = std::env::current_exe() {
-            if let Some(repo) = me.parent().and_then(|d| d.parent()).and_then(|d| d.parent()).map(|d| d.join("docs").join("validation-results")) {
-                if repo.is_dir() {
-                    return repo.join("v0-handoff.csv").to_string_lossy().to_string();
-                }
-            }
+        if let Ok(me) = std::env::current_exe()
+            && let Some(repo) = me.parent().and_then(|d| d.parent()).and_then(|d| d.parent()).map(|d| d.join("docs").join("validation-results"))
+            && repo.is_dir()
+        {
+            return repo.join("v0-handoff.csv").to_string_lossy().to_string();
         }
         state.join("v0-handoff.csv").to_string_lossy().to_string()
     }
@@ -390,7 +396,10 @@ pub mod live {
     pub fn check(rec: &mut Recorder, auto: bool, restore_bcd: bool, state_dir: &str, results_csv: Option<&str>, version_line: &str) -> Result<String, String> {
         let state = Path::new(state_dir);
         let state_file = state.join("handoff-state.json");
-        let r: Value = std::fs::read_to_string(&state_file).ok().and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()).ok_or_else(|| format!("No armed test found in {}. Run -Arm first.", state.display()))?;
+        let r: Value = std::fs::read_to_string(&state_file)
+            .ok()
+            .and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok())
+            .ok_or_else(|| format!("No armed test found in {}. Run -Arm first.", state.display()))?;
         let is_auto = auto || truthy(&r["Auto"]);
         // the stick may be back under another letter: by volume id
         let mut stick_root = s(&r["PayloadRoot"]);
@@ -469,7 +478,9 @@ pub mod live {
         say("");
         let (keypress, win_back, notes) = if is_auto {
             let ans = plive::show_popup(
-                &format!("Result: {result}\n\nDuring the restart, did this computer come back to Windows WITHOUT anyone pressing a key?\n\nYes = no key was needed.   No = a key or a menu was needed.\n(This closes by itself in 5 minutes and records 'unknown'.)"),
+                &format!(
+                    "Result: {result}\n\nDuring the restart, did this computer come back to Windows WITHOUT anyone pressing a key?\n\nYes = no key was needed.   No = a key or a menu was needed.\n(This closes by itself in 5 minutes and records 'unknown'.)"
+                ),
                 &format!("upgrade_ V0 handoff test - result: {result}"),
                 300,
                 4 + 32,
@@ -498,7 +509,21 @@ pub mod live {
             std::fs::write(&csv, csv_header_bytes()).map_err(|e| format!("could not create {csv}: {e}"))?;
         }
         let payload_leaf = s(&r["PayloadEfi"]).rsplit('\\').next().unwrap_or("").to_string();
-        let row = csv_row(&[&plive::now_o(), &s(&r["HarnessVersion"]), &s(&r["Vendor"]), &s(&r["Model"]), &s(&r["Firmware"]), &s(&r["SecureBoot"]), &s(&r["BitLocker"]), &payload_leaf, &fail_mode, result, &keypress, &win_back, &notes]);
+        let row = csv_row(&[
+            &plive::now_o(),
+            &s(&r["HarnessVersion"]),
+            &s(&r["Vendor"]),
+            &s(&r["Model"]),
+            &s(&r["Firmware"]),
+            &s(&r["SecureBoot"]),
+            &s(&r["BitLocker"]),
+            &payload_leaf,
+            &fail_mode,
+            result,
+            &keypress,
+            &win_back,
+            &notes,
+        ]);
         {
             use std::io::Write;
             let mut f = std::fs::OpenOptions::new().append(true).open(&csv).map_err(|e| format!("could not open {csv}: {e}"))?;
@@ -509,7 +534,14 @@ pub mod live {
         say(&format!("  logged to {csv}"));
         say("");
         if is_auto {
-            plive::show_popup(&format!("Result: {result}\n\nThe row was saved to:\n{csv}\n\nThe test boot entry has been removed; this computer is back to normal.\nYou can unplug the USB stick now and send it back."), "upgrade_ V0 handoff test - done", 120, 64);
+            plive::show_popup(
+                &format!(
+                    "Result: {result}\n\nThe row was saved to:\n{csv}\n\nThe test boot entry has been removed; this computer is back to normal.\nYou can unplug the USB stick now and send it back."
+                ),
+                "upgrade_ V0 handoff test - done",
+                120,
+                64,
+            );
         }
         Ok(result.to_string())
     }

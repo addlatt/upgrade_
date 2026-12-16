@@ -40,7 +40,7 @@ mod words;
 
 use eframe::egui;
 use flow::Desktop;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -242,10 +242,10 @@ fn verify(stick: String, tx: Sender<Msg>, guard: Shared) {
             log_line(&root, &format!("stopped at step {} (exit {})", call.step, code));
             return stop(Stop::Refused(flow::refusal_lines(&lines)));
         }
-        if i == 0 {
-            if let Some(s) = scan_stop(&root, false) {
-                return stop(s);
-            }
+        if i == 0
+            && let Some(s) = scan_stop(&root, false)
+        {
+            return stop(s);
         }
     }
 
@@ -370,7 +370,11 @@ fn convert(stick: String, mut inputs: ConvertInputs, tx: Sender<Msg>, guard: Sha
     };
     let hash_text = format!("{}\n", hash);
     let hash_file_text = hash_file.to_string_lossy().to_string();
-    let calls = if inputs.erase.is_empty() { flow::convert_calls(&stick, inputs.desktop, &hash_file_text, &inputs.ack, &inputs.name) } else { flow::erase_calls(&stick, inputs.desktop, &hash_file_text, &inputs.erase, &inputs.ack, &inputs.name) };
+    let calls = if inputs.erase.is_empty() {
+        flow::convert_calls(&stick, inputs.desktop, &hash_file_text, &inputs.ack, &inputs.name)
+    } else {
+        flow::erase_calls(&stick, inputs.desktop, &hash_file_text, &inputs.erase, &inputs.ack, &inputs.name)
+    };
     let wifi_dir = root.join("upgrade_").join("artifacts").join("credentials").join("wifi");
     let linux_name = inputs.name.clone();
     log_line(&root, &format!("sign-in name: {}", linux_name));
@@ -394,10 +398,10 @@ fn convert(stick: String, mut inputs: ConvertInputs, tx: Sender<Msg>, guard: Sha
             let _ = std::fs::remove_dir_all(&wifi_dir);
             return stop(Stop::Refused(flow::refusal_lines(&lines)));
         }
-        if i == 0 {
-            if let Some(s) = scan_stop(&root, !inputs.ack.is_empty()) {
-                return stop(s);
-            }
+        if i == 0
+            && let Some(s) = scan_stop(&root, !inputs.ack.is_empty())
+        {
+            return stop(s);
         }
     }
     let ack = inputs.ack.clone();
@@ -593,12 +597,19 @@ enum Screen {
     /// the picker: one release with one desktop
     Pick,
     /// the download: bytes so far and in all
-    Fetching { done: u64, total: u64 },
+    Fetching {
+        done: u64,
+        total: u64,
+    },
     Welcome,
     /// the convert and erase set-up: the desktop, the sentences, the password
     ConvertSetup,
-    Running { step: usize },
-    Decide { linux_name: String },
+    Running {
+        step: usize,
+    },
+    Decide {
+        linux_name: String,
+    },
     Stopped(Stop),
     Restarting,
     ConvertRestarting,
@@ -658,7 +669,30 @@ struct App {
 
 impl App {
     fn new(screen: Screen, stick: String, after: bool, accepting_data_loss: bool, rx: Option<Receiver<Msg>>, guard: Shared) -> App {
-        App { screen, choices: vec![], picked: None, fetched: None, split: None, found: None, report_txt: None, report_text: String::new(), charger: None, from: None, stick, after, arming: false, flow: Flow::Verify, accepting_data_loss, developer: false, setup: Setup { name: flow::first_linux_name(&std::env::var("USERNAME").unwrap_or_default()), ..Setup::default() }, word: String::new(), word_tx: None, log: vec![], rx, guard }
+        App {
+            screen,
+            choices: vec![],
+            picked: None,
+            fetched: None,
+            split: None,
+            found: None,
+            report_txt: None,
+            report_text: String::new(),
+            charger: None,
+            from: None,
+            stick,
+            after,
+            arming: false,
+            flow: Flow::Verify,
+            accepting_data_loss,
+            developer: false,
+            setup: Setup { name: flow::first_linux_name(&std::env::var("USERNAME").unwrap_or_default()), ..Setup::default() },
+            word: String::new(),
+            word_tx: None,
+            log: vec![],
+            rx,
+            guard,
+        }
     }
 
     fn channel(&mut self, ctx: &egui::Context) -> Sender<Msg> {
@@ -841,10 +875,10 @@ impl App {
         if self.setup.desktop.is_none() {
             return Some(words::DESKTOP_UNSURE.into());
         }
-        if let Some(c) = &self.fetched {
-            if !self.setup.desktop.is_some_and(|d| flow::desktops_for(&c.desktop).contains(&d)) {
-                return Some(words::DESKTOP_UNSURE.into());
-            }
+        if let Some(c) = &self.fetched
+            && !self.setup.desktop.is_some_and(|d| flow::desktops_for(&c.desktop).contains(&d))
+        {
+            return Some(words::DESKTOP_UNSURE.into());
         }
         if self.accepting_data_loss && !flow::ack_ok(&self.setup.ack) {
             return Some(format!("{} {}", words::ACK_TYPE, upgrade_job::RISK_STATEMENT));
@@ -1016,7 +1050,22 @@ impl eframe::App for App {
         egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.add_space(6.0);
-                if self.accepting_data_loss && matches!(self.screen, Screen::Picking | Screen::Found | Screen::Report | Screen::Path | Screen::Pick | Screen::Fetching { .. } | Screen::ConvertSetup | Screen::Running { .. } | Screen::Decide { .. } | Screen::ConvertRestarting | Screen::Stopped(_)) {
+                if self.accepting_data_loss
+                    && matches!(
+                        self.screen,
+                        Screen::Picking
+                            | Screen::Found
+                            | Screen::Report
+                            | Screen::Path
+                            | Screen::Pick
+                            | Screen::Fetching { .. }
+                            | Screen::ConvertSetup
+                            | Screen::Running { .. }
+                            | Screen::Decide { .. }
+                            | Screen::ConvertRestarting
+                            | Screen::Stopped(_)
+                    )
+                {
                     banner(ui);
                 }
                 match &self.screen {
@@ -1205,7 +1254,8 @@ impl eframe::App for App {
                             self.setup.erase.clear();
                         }
                         ui.add_space(8.0);
-                        let (lead, order, after): (&str, &[&str], &[&str]) = if self.flow == Flow::Erase { (words::ERASE_LEAD, &words::ERASE_ORDER, &words::ERASE_AFTER) } else { (words::CONVERT_LEAD, &words::CONVERT_ORDER, &words::CONVERT_TIME) };
+                        let (lead, order, after): (&str, &[&str], &[&str]) =
+                            if self.flow == Flow::Erase { (words::ERASE_LEAD, &words::ERASE_ORDER, &words::ERASE_AFTER) } else { (words::CONVERT_LEAD, &words::CONVERT_ORDER, &words::CONVERT_TIME) };
                         para(ui, lead);
                         if let Some(s) = &self.split {
                             drive_picture(ui, s, self.flow == Flow::Erase);
@@ -1466,7 +1516,11 @@ impl eframe::App for App {
                         details(ui, &self.log);
                     }
                     Screen::ConvertRestarting => {
-                        let (h, lines): (&str, &[&str]) = if self.flow == Flow::Erase { (words::ERASE_RESTARTING_HEADING, &words::ERASE_RESTARTING_LINES) } else { (words::CONVERT_RESTARTING_HEADING, &words::CONVERT_RESTARTING_LINES) };
+                        let (h, lines): (&str, &[&str]) = if self.flow == Flow::Erase {
+                            (words::ERASE_RESTARTING_HEADING, &words::ERASE_RESTARTING_LINES)
+                        } else {
+                            (words::CONVERT_RESTARTING_HEADING, &words::CONVERT_RESTARTING_LINES)
+                        };
                         heading(ui, h);
                         for l in lines {
                             para(ui, l);
@@ -1639,20 +1693,26 @@ fn preview(name: &str) -> (Screen, Flow, bool) {
         "running" => (Screen::Running { step: 2 }, Flow::Verify, false),
         "kit" => (Screen::Stopped(Stop::Kit(vec!["upgrade_\\LiveOS\\kde.squashfs".into()])), Flow::Verify, false),
         "red" => (
-            Screen::Stopped(Stop::Red(Some(flow::Verdict {
-                level: "RED".into(),
-                summary: "Do not convert this machine as it stands. Something here blocks the install outright - resolve it, or use a different machine.".into(),
-                groups: vec![("Blocks the install".into(), vec!["Drive health: the SSD reports 725 bad blocks (SMART 187)".into()])],
-            }), false)),
+            Screen::Stopped(Stop::Red(
+                Some(flow::Verdict {
+                    level: "RED".into(),
+                    summary: "Do not convert this machine as it stands. Something here blocks the install outright - resolve it, or use a different machine.".into(),
+                    groups: vec![("Blocks the install".into(), vec!["Drive health: the SSD reports 725 bad blocks (SMART 187)".into()])],
+                }),
+                false,
+            )),
             Flow::Convert,
             false,
         ),
         "red-ack" => (
-            Screen::Stopped(Stop::Red(Some(flow::Verdict {
-                level: "RED".into(),
-                summary: "Do not convert this machine as it stands. Something here blocks the install outright - resolve it, or use a different machine.".into(),
-                groups: vec![("Blocks the install".into(), vec!["Drive health: the SSD reports 725 bad blocks (SMART 187)".into()])],
-            }), true)),
+            Screen::Stopped(Stop::Red(
+                Some(flow::Verdict {
+                    level: "RED".into(),
+                    summary: "Do not convert this machine as it stands. Something here blocks the install outright - resolve it, or use a different machine.".into(),
+                    groups: vec![("Blocks the install".into(), vec!["Drive health: the SSD reports 725 bad blocks (SMART 187)".into()])],
+                }),
+                true,
+            )),
             Flow::Convert,
             false,
         ),
@@ -1675,7 +1735,14 @@ fn preview(name: &str) -> (Screen, Flow, bool) {
         "erase-restarting" => (Screen::ConvertRestarting, Flow::Erase, false),
         "rollback" => (Screen::Done(words::ROLLBACK_HEADING.into(), words::ROLLBACK_FROM_LINUX.into()), Flow::Rollback, false),
         "probe" => (Screen::Ask, Flow::Probe, false),
-        "convert-stopped" => (Screen::Stopped(Stop::Prologue(vec!["STOPPED at revalidate: job.json no longer matches this machine: volume_health.repair_queued: job says 'False', machine says 'True'".into(), "outcome.json (stopped) written to the stick".into()])), Flow::Convert, false),
+        "convert-stopped" => (
+            Screen::Stopped(Stop::Prologue(vec![
+                "STOPPED at revalidate: job.json no longer matches this machine: volume_health.repair_queued: job says 'False', machine says 'True'".into(),
+                "outcome.json (stopped) written to the stick".into(),
+            ])),
+            Flow::Convert,
+            false,
+        ),
         _ => (Screen::Welcome, Flow::Verify, false),
     }
 }
@@ -1700,9 +1767,22 @@ fn preview_picker(app: &mut App, name: &str) {
             // made-up rows in the scanner's shape; "found-red" only shows the red row's look
             // (a real RED scan stops on its own screen and never reaches this chart)
             let c = |title: &str, status: &str, detail: &str| json!({"Title": title, "Status": status, "Detail": detail});
-            let mut checks = vec![c("CPU architecture", "ok", "64-bit, 12 cores"), c("Memory", "ok", "31.1 GB"), c("Firmware mode", "ok", "UEFI"), c("Secure Boot", "ok", "enabled"), c("Disk 0", "info", "953.9 GB, GPT, NVMe"), c("Disk health", "ok", "Healthy (OK)")];
+            let mut checks = vec![
+                c("CPU architecture", "ok", "64-bit, 12 cores"),
+                c("Memory", "ok", "31.1 GB"),
+                c("Firmware mode", "ok", "UEFI"),
+                c("Secure Boot", "ok", "enabled"),
+                c("Disk 0", "info", "953.9 GB, GPT, NVMe"),
+                c("Disk health", "ok", "Healthy (OK)"),
+            ];
             if name != "found-green" {
-                checks.extend([c("Room to keep Windows", "warn", "2.1 GB can be freed as things stand - Windows' restore points are in the way"), c("BitLocker", "warn", "enabled on C:"), c("Wi-Fi", "warn", "MediaTek MT7925 [14c3:7925] - driver mt7925e"), c("Audio", "warn", "Cirrus Logic CS35L56 smart amplifier detected"), c("Works differently", "warn", "Microsoft OneDrive")]);
+                checks.extend([
+                    c("Room to keep Windows", "warn", "2.1 GB can be freed as things stand - Windows' restore points are in the way"),
+                    c("BitLocker", "warn", "enabled on C:"),
+                    c("Wi-Fi", "warn", "MediaTek MT7925 [14c3:7925] - driver mt7925e"),
+                    c("Audio", "warn", "Cirrus Logic CS35L56 smart amplifier detected"),
+                    c("Works differently", "warn", "Microsoft OneDrive"),
+                ]);
             }
             if name == "found-red" {
                 checks.push(c("Storage controller mode", "fail", "Intel RST / VMD active"));
@@ -1851,7 +1931,16 @@ mod tests {
     use super::*;
 
     fn flows(d: bool) -> Vec<&'static str> {
-        first_screen(d).iter().map(|(_, _, f)| match f { Flow::Verify => "verify", Flow::Convert => "convert", Flow::Erase => "erase", Flow::Rollback => "rollback", Flow::Probe => "probe" }).collect()
+        first_screen(d)
+            .iter()
+            .map(|(_, _, f)| match f {
+                Flow::Verify => "verify",
+                Flow::Convert => "convert",
+                Flow::Erase => "erase",
+                Flow::Rollback => "rollback",
+                Flow::Probe => "probe",
+            })
+            .collect()
     }
 
     #[test]
@@ -1869,7 +1958,8 @@ mod tests {
         }
         // erasing loses none of its warnings by sharing the keep-Windows screen's shape
         let erase = [words::ERASE_LEAD, words::ERASE_COPY_FIRST].iter().chain(words::ERASE_ORDER.iter()).chain(words::ERASE_AFTER.iter()).copied().collect::<Vec<_>>().join(" ");
-        for must in ["EVERYTHING", "Nothing is kept and nothing is copied anywhere", "copy every file you want to keep OFF this computer", "no way to stop it after that click", "a new, empty Windows"] {
+        for must in ["EVERYTHING", "Nothing is kept and nothing is copied anywhere", "copy every file you want to keep OFF this computer", "no way to stop it after that click", "a new, empty Windows"]
+        {
             assert!(erase.contains(must), "{must}");
         }
     }

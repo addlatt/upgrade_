@@ -16,13 +16,15 @@ is the one in that heading. "Line N" is the CSV's line as an editor shows
 it; line 1 is the header. One real machine is one data point, not proof:
 nearly every `[####]` below is the Acer Aspire A515-51G, Secure Boot on.
 
-## Right now (2026-12-02)
+## Right now (2026-12-15)
 
 **Decided (2026-11-20, the owner):** the project is pre-alpha, and people may try it at their own risk ([log](log/2026-11.md#2026-11-20-night-pre-alpha-the-owners-decision)).
+The kit is one download since 2026-12-13: release `v0.1`, built and checked on GitHub's machines, unsigned ([log](log/2026-12.md#2026-12-13-the-first-release-v01-the-kit-is-one-download-r14)). No stick has been written from it and no computer has started from it (R14, R16, R48).
 On the Aspire, each Linux has run whole from one kit on one stick with no hand (2026-11-19: Ubuntu, `oneclick-runs.csv` lines 163 to 176; Fedora 44, lines 177 to 190), and reclaim's move has run from each stick (2026-11-20, `r41-reclaim.csv` lines 7 and 8, on a failing drive).
+The G16 is the second machine converted: Ubuntu beside Windows on 2026-12-06 (`settle-in-first-start.csv` line 22, [log](log/2026-12.md#2026-12-06-later-the-g16-converted-ubuntu-beside-windows-and-the-owners-word-on-settle-in-r13-r18-r20-r28-r43-r47-v2-v8-v10-roadmap-items-27-and-28)), then reclaim on 2026-12-12, the first on a healthy drive, by hand (`r41-reclaim.csv` line 10, [log](log/2026-12.md#2026-12-12-late-night-reclaim-on-the-g16-a-healthy-drive-windows-deleted-linux-moved-and-grown-r41-v15-settle-in-0200)).
 The kit moved to Fedora 45 on 2026-11-24 and has held on the rig only (`oneclick-runs.csv` lines 222 to 228, [log](log/2026-11.md#2026-11-24-the-kit-moves-to-fedora-45-and-the-installer-stops-reading-a-whole-image-into-memory-r46-v14-v3)).
 NVIDIA's own driver held on the Aspire for Ubuntu on 2026-12-02, one card in branch 580 (R47, `oneclick-runs.csv` lines 229 to 245, [log](log/2026-12.md#2026-12-02-nvidias-own-driver-on-the-aspire-and-settle-in-read-the-card-a-second-too-early-r47-roadmap-item-25)).
-Owed on the Aspire, in one run: Fedora 45, the sign-in name through the window, the file picker, the scan's Storage block ([log](log/2026-11.md#2026-11-25-the-scans-words-fit-the-kit-32-bit-refuses-the-kit-builder-reads-the-right-binaries-r13-r46)). Not written at all: the discard offer (R26), any automatic check (R9).
+Owed on the Aspire, in one run: Fedora 45, the sign-in name through the window, the file picker, the scan's Storage block ([log](log/2026-11.md#2026-11-25-the-scans-words-fit-the-kit-32-bit-refuses-the-kit-builder-reads-the-right-binaries-r13-r46)). Owed after it: a healthy-drive reclaim for Fedora (V15), a stick with the hidden root on a real machine (R48), other vendors (V0). Not written at all: the discard offer (R26).
 The order of what comes next: `ROADMAP.md`.
 
 ## Gates
@@ -61,7 +63,7 @@ The order of what comes next: `ROADMAP.md`.
 | R6 | truncated sizing undersizes the backup | `[##..]` built | none yet | the refusal fired for real |
 | R7 | Broadcom fallback over-refuses | `[#...]` planned | none yet | a Broadcom machine |
 | R8 | cloud-only files copied as stubs | `[##..]` built | `v8-materialize.csv` line 5, `pass-plumbing` (materializer, removed 2026-11-26) | the pull held on the rig, `v3-pull.csv` line 5 (2026-11-07: no stub copied, the downloaded files copied, R43); a signed-in OneDrive |
-| R9 | no CI; the kit can drift | `[#...]` planned | none yet (no `.github/`, audit 2026-11-01) | a workflow running `./port-check.sh`; the settle-in window's test, in neither `port-check.sh` nor `make-kit.sh` |
+| R9 | no CI; the kit can drift | `[###.]` held-on-rig | none yet in a CSV (`.github/workflows/checks.yml` runs `./port-check.sh` and `./docs-check.sh` on every pull request; its first run passed, 2026-12-16, run 49925450166, all 14 crates in it, [log](log/2026-12.md#2026-12-16-the-code-is-held-to-a-standard-and-the-checks-run-on-github-r9-r32)) | GitHub set to refuse a merge when the check fails (the owner's setting); the harvester's five filesystem cases, which need Windows and are skipped there; whether that closes it is the owner's call |
 | R10 | NVIDIA detection matches display text | `[#...]` planned | none yet | a PCI-ID match |
 | R11 | the Secure Boot check verifies nothing | `[#...]` planned | none yet | the owner's call whether R34's check meets this clause |
 | R12 | code signing and antivirus | `[#...]` planned | none yet | a certificate (V6) |

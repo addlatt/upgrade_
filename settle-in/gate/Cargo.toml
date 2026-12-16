@@ -2,6 +2,7 @@
 name = "upgrade-gate"
 version = "0.5.2"
 edition = "2024"
+license = "GPL-3.0-only"
 
 # The gate on a "Go back to Windows" stick (RISKS R33): it runs first inside
 # Windows Setup's own environment (WinPE), finds the drives the job names,
@@ -25,3 +26,9 @@ strip = true
 # its own workspace root: a checkout under another repository (a worktree under .claude/worktrees/)
 # must not fall into that repository's root workspace (cargo searches upward; 2026-10-10)
 [workspace]
+
+# the same as the workspace's (the root Cargo.toml says why)
+[lints.clippy]
+too_many_arguments = "allow"
+type_complexity = "allow"
+undocumented_unsafe_blocks = "warn"

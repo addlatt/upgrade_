@@ -10,7 +10,7 @@
 //! row's `writer` field names this program, where the script wrote its
 //! own version.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::VecDeque;
 use upgrade_stick::flow::{self, Args, Live, WriteResult};
 use upgrade_stick::judge::{self, s};
@@ -53,7 +53,7 @@ impl Live for Fake {
         self.events.push(json!({"write": s(disk, "UniqueId"), "source": source, "label": boot_label, "boot_gb": boot_gb}));
         let w = &self.case["write"];
         if let Some(e) = w.get("error") {
-            return Err(s(w, "error").clone() + &String::new() + e.as_str().map(|_| "").unwrap_or(""));
+            return Err(s(w, "error").clone() + "" + e.as_str().map(|_| "").unwrap_or(""));
         }
         Ok(WriteResult {
             written: w["Written"].as_bool().unwrap_or(false),

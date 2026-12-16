@@ -11,7 +11,7 @@ does. The faults are on purpose, each once, in order:
   --no-length   send no Content-Length
 Every request is printed, so a run leaves its trace.
 """
-import argparse, http.server, os, socketserver, sys
+import argparse, http.server, os, socketserver
 
 ap = argparse.ArgumentParser()
 ap.add_argument("dir")

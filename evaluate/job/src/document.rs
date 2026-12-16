@@ -3,8 +3,8 @@
 //! on the machine has changed.
 
 use crate::val::{at, eq_ci, int, items, one_of, s, truthy};
-use crate::{decide, harvest, maps, records, ERASE_STATEMENT, LINUX_MIN_GB, VERIFY_ONLY_HASH};
-use serde_json::{json, Value};
+use crate::{ERASE_STATEMENT, LINUX_MIN_GB, VERIFY_ONLY_HASH, decide, harvest, maps, records};
+use serde_json::{Value, json};
 use upgrade_scan::ps::{num, round1};
 
 /// What the person chose on the launcher.
@@ -85,7 +85,16 @@ pub fn job_document(f: &Value, choice: &Choices, stamp: &Stamp) -> Result<Value,
         refusals.push(format!("Windows time zone '{windows_tz}' has no IANA mapping in this version"));
     }
     let c = at(f, "Clock");
-    let clock = records::clock(&windows_tz, iana.unwrap_or(""), at(c, "RealTimeIsUniversal"), at(c, "DynamicDstDisabled"), int(at(c, "OffsetMinutes")), int(at(c, "BaseOffsetMinutes")), truthy(at(c, "DstActive")), &s(at(c, "NowUtc")));
+    let clock = records::clock(
+        &windows_tz,
+        iana.unwrap_or(""),
+        at(c, "RealTimeIsUniversal"),
+        at(c, "DynamicDstDisabled"),
+        int(at(c, "OffsetMinutes")),
+        int(at(c, "BaseOffsetMinutes")),
+        truthy(at(c, "DstActive")),
+        &s(at(c, "NowUtc")),
+    );
     if let Err(why) = &clock {
         refusals.push(why.clone());
     }
@@ -123,10 +132,8 @@ pub fn job_document(f: &Value, choice: &Choices, stamp: &Stamp) -> Result<Value,
         refusals.extend(harvest::refusals(h, &s(at(f, "HarvestError"))));
     }
     // a Linux already beside Windows (R39): keep-Windows only; the erase removes it
-    if !erase {
-        if let Some(why) = decide::other_linux(at(f, "LinuxPartitions"), at(f, "LinuxBootFolders"), &s(at(f, "OtherLinuxError"))) {
-            refusals.push(why);
-        }
+    if !erase && let Some(why) = decide::other_linux(at(f, "LinuxPartitions"), at(f, "LinuxBootFolders"), &s(at(f, "OtherLinuxError"))) {
+        refusals.push(why);
     }
     let (Ok(clock), Some(iana), Some(keymap), true) = (clock, iana, keymap, refusals.is_empty()) else { return Err(refusals) };
 
@@ -145,22 +152,37 @@ pub fn job_document(f: &Value, choice: &Choices, stamp: &Stamp) -> Result<Value,
             Some(gb) => format!("{} GB", num(gb)),
             None => format!("no number ({})", s(&shrink_error)),
         };
-        shrink_error = json!(format!("Windows answered {answer} while a full disk check is queued ({}) - not a trustworthy measurement; the prologue measures again after the check", s(at(f, "RepairQueuedWhy"))));
+        shrink_error = json!(format!(
+            "Windows answered {answer} while a full disk check is queued ({}) - not a trustworthy measurement; the prologue measures again after the check",
+            s(at(f, "RepairQueuedWhy"))
+        ));
         shrink_gb = None;
     }
     let health = s(at(f, "Health"));
     let path = if erase { Some(("clean-slate", "user-chose-fresh-start")) } else { decide::path(&health, esp_fits, disk_ack) };
     let Some((path, path_reason)) = path else {
-        let why = if !esp_fits { format!("the EFI system partition has {} MB free, too little for Linux's boot files beside Windows'", num(round1(esp_free as f64 / 1048576.0))) } else { format!("the system disk reports '{health}'") };
+        let why = if !esp_fits {
+            format!("the EFI system partition has {} MB free, too little for Linux's boot files beside Windows'", num(round1(esp_free as f64 / 1048576.0)))
+        } else {
+            format!("the system disk reports '{health}'")
+        };
         return Err(vec![format!("Windows cannot be kept on this machine ({why}), and you chose to stop rather than wipe it - no job; nothing was changed")]);
     };
     let (folders, cloud_files) = harvest::to_job(h);
     let health_status = if one_of(&health, &["Healthy", "Warning", "Unhealthy"]) { health.clone() } else { "Unknown".to_string() };
     let text_or_null = |v: &Value| if truthy(v) { json!(s(v)) } else { Value::Null };
     let lic = at(f, "License");
-    let license = if truthy(lic) { records::license(at(lic, "Os"), at(lic, "Products"), at(lic, "Firmware"), &s(at(lic, "Error")), &s(at(lic, "NowUtc"))) } else { records::license(&Value::Null, &Value::Null, &Value::Null, "not read", stamp.now_utc) };
+    let license = if truthy(lic) {
+        records::license(at(lic, "Os"), at(lic, "Products"), at(lic, "Firmware"), &s(at(lic, "Error")), &s(at(lic, "NowUtc")))
+    } else {
+        records::license(&Value::Null, &Value::Null, &Value::Null, "not read", stamp.now_utc)
+    };
     let ssh_facts = at(f, "Ssh");
-    let ssh = if truthy(ssh_facts) { records::ssh(at(ssh_facts, "StartType"), at(ssh_facts, "KeyFiles"), &s(at(ssh_facts, "ReadError"))) } else { json!({"result": "not-harvested", "keys": [], "sources": [], "why": null}) };
+    let ssh = if truthy(ssh_facts) {
+        records::ssh(at(ssh_facts, "StartType"), at(ssh_facts, "KeyFiles"), &s(at(ssh_facts, "ReadError")))
+    } else {
+        json!({"result": "not-harvested", "keys": [], "sources": [], "why": null})
+    };
     let software = if truthy(at(f, "Software")) { at(f, "Software").clone() } else { json!({"desktop": [], "store": [], "truncated": false}) };
     let bitlocker_on = eq_ci(&bitlocker, "on");
 

@@ -69,7 +69,9 @@ pub trait Machine {
 pub enum Outcome {
     /// the stick held it already
     AlreadyThere,
-    Fetched { bytes: u64 },
+    Fetched {
+        bytes: u64,
+    },
 }
 
 /// A file being written, with the sha256 of what went in.
@@ -130,6 +132,9 @@ pub fn sha256_file(p: &Path) -> Result<String, String> {
     // 1 MiB, aligned to 4096 bytes (a whole number of any sector size)
     let mut store = vec![0u64; (1 << 20) / 8 + 512];
     let off = (store.as_ptr() as usize).wrapping_neg() % 4096 / 8;
+    // SAFETY: the megabyte starts at most 4,088 bytes into store, which is a megabyte and 4,096
+    // bytes long, and store outlives it; store is not touched by its own name while bytes is in
+    // use.
     let bytes: &mut [u8] = unsafe { std::slice::from_raw_parts_mut(store.as_mut_ptr().add(off) as *mut u8, 1 << 20) };
     let buf = bytes;
     loop {
@@ -226,7 +231,8 @@ pub fn get(root: &Path, plan: &Plan, from: Option<&str>, net: &mut dyn Net, m: &
         say(&format!("fetch: note: {note}"));
     }
     // say plainly what is gone: the stick's earlier Linux went before the download began
-    r.map(|_| Outcome::Fetched { bytes: total }).map_err(|e| if removed { format!("{e}. The Linux that was on this stick was removed before the download, so the stick holds none until a download finishes") } else { e })
+    r.map(|_| Outcome::Fetched { bytes: total })
+        .map_err(|e| if removed { format!("{e}. The Linux that was on this stick was removed before the download, so the stick holds none until a download finishes") } else { e })
 }
 
 fn write_replace(root: &Path, rel: &str, bytes: &[u8]) -> Result<(), String> {
@@ -386,10 +392,10 @@ fn fetch_all(root: &Path, staging: &Path, plan: &Plan, from: Option<&str>, sizes
                 let hf = h.0.borrow();
                 (format!("{:x}", hf.hash.clone().finalize()), hf.bytes)
             };
-            if let Some(want) = &ex.sha256 {
-                if &wrote != want {
-                    return Err(format!("{} is not the measured file (got {wrote}); nothing was kept", ex.dest));
-                }
+            if let Some(want) = &ex.sha256
+                && &wrote != want
+            {
+                return Err(format!("{} is not the measured file (got {wrote}); nothing was kept", ex.dest));
             }
             drop(h);
             let back = sha256_file(&path)?;
@@ -530,7 +536,12 @@ mod tests {
                     ],
                     whole: None,
                 },
-                Part { url: "https://example.org/b/live.iso".into(), sha256: hex(&live_iso), extracts: vec![Extract { iso_path: "Sub/squashfs.img".into(), dest: "upgrade_\\LiveOS\\kde.squashfs".into(), sha256: Some(hex(&image)) }], whole: None },
+                Part {
+                    url: "https://example.org/b/live.iso".into(),
+                    sha256: hex(&live_iso),
+                    extracts: vec![Extract { iso_path: "Sub/squashfs.img".into(), dest: "upgrade_\\LiveOS\\kde.squashfs".into(), sha256: Some(hex(&image)) }],
+                    whole: None,
+                },
             ],
             release_json: "{\n  \"id\": \"fedora-44\",\n  \"name\": \"Fedora 44\",\n  \"desktop\": \"kde\"\n}\n".into(),
             boot_chain: vec![("upgrade_\\boot-chain\\kde-shimx64.sbat".into(), "sbat,1\n".into())],

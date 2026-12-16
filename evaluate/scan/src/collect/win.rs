@@ -2,13 +2,16 @@
 //! firmware variables, local time, running a Windows tool for its text.
 
 use crate::ps::Stamp;
-use windows::core::PCWSTR;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, LUID, SYSTEMTIME};
-use windows::Win32::Security::{AdjustTokenPrivileges, AllocateAndInitializeSid, CheckTokenMembership, FreeSid, LookupPrivilegeValueW, LUID_AND_ATTRIBUTES, PSID, SECURITY_NT_AUTHORITY, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY};
+use windows::Win32::Security::{
+    AdjustTokenPrivileges, AllocateAndInitializeSid, CheckTokenMembership, FreeSid, LUID_AND_ATTRIBUTES, LookupPrivilegeValueW, PSID, SE_PRIVILEGE_ENABLED, SECURITY_NT_AUTHORITY,
+    TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY,
+};
 use windows::Win32::System::SystemServices::{DOMAIN_ALIAS_RID_ADMINS, SECURITY_BUILTIN_DOMAIN_RID};
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::Win32::System::Time::SystemTimeToTzSpecificLocalTime;
 use windows::Win32::System::WindowsProgramming::GetFirmwareEnvironmentVariableExW;
+use windows::core::PCWSTR;
 
 pub fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()
@@ -16,6 +19,8 @@ pub fn wide(text: &str) -> Vec<u16> {
 
 /// Test-UpgAdmin: does this process run as an administrator?
 pub fn is_admin() -> bool {
+    // SAFETY: sid is made by the first call and freed once before returning; member outlives the
+    // call; no token means this thread's own.
     unsafe {
         let mut sid = PSID::default();
         if AllocateAndInitializeSid(&SECURITY_NT_AUTHORITY, 2, SECURITY_BUILTIN_DOMAIN_RID as u32, DOMAIN_ALIAS_RID_ADMINS as u32, 0, 0, 0, 0, 0, 0, &mut sid).is_err() {
@@ -35,8 +40,11 @@ pub fn is_admin() -> bool {
 /// the Rust prologue's first rig run recorded (2026-10-07). Empty when the
 /// token cannot be read.
 pub fn account_name() -> String {
+    use windows::Win32::Security::{GetTokenInformation, LookupAccountSidW, SID_NAME_USE, TOKEN_USER, TokenUser};
     use windows::core::PWSTR;
-    use windows::Win32::Security::{GetTokenInformation, LookupAccountSidW, TokenUser, SID_NAME_USE, TOKEN_USER};
+    // SAFETY: token is opened, used and closed once. Each buffer is passed with the length it was
+    // made with. The TOKEN_USER is copied out, as bytes wherever they sit, only after the call
+    // that fills buf succeeded; its Sid points into buf, which lives to the end of this block.
     unsafe {
         let mut token = HANDLE::default();
         if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
@@ -50,7 +58,7 @@ pub fn account_name() -> String {
         if !got {
             return String::new();
         }
-        let user = &*(buf.as_ptr() as *const TOKEN_USER);
+        let user = std::ptr::read_unaligned(buf.as_ptr() as *const TOKEN_USER);
         let (mut name_len, mut domain_len): (u32, u32) = (0, 0);
         let mut kind = SID_NAME_USE::default();
         let _ = LookupAccountSidW(None, user.User.Sid, None, &mut name_len, None, &mut domain_len, &mut kind);
@@ -67,6 +75,9 @@ pub fn account_name() -> String {
 /// Turn one privilege on for this process (`SeSystemEnvironmentPrivilege`
 /// for the firmware's variables). False when it could not be.
 pub fn enable_privilege(name: PCWSTR) -> bool {
+    // SAFETY: name is a NUL-terminated string the caller keeps alive (each caller passes one of
+    // Windows' own constants); token is opened and closed once; tp holds the one privilege its
+    // count says.
     unsafe {
         let mut token = HANDLE::default();
         if OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &mut token).is_err() {
@@ -87,6 +98,9 @@ pub fn enable_privilege(name: PCWSTR) -> bool {
 /// (ERROR_NOT_ALL_ASSIGNED: not elevated).
 pub fn privilege_status(name: PCWSTR) -> String {
     use windows::Win32::Foundation::GetLastError;
+    // SAFETY: name is a NUL-terminated string the caller keeps alive (each caller passes one of
+    // Windows' own constants); token is opened, and closed once on every way out; tp holds the one
+    // privilege its count says.
     unsafe {
         let mut token = HANDLE::default();
         if OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &mut token).is_err() {
@@ -113,6 +127,8 @@ pub fn firmware_variable_ex(name: &str, guid: &str) -> Result<(Vec<u8>, u32), u3
     let (n, g) = (wide(name), wide(guid));
     let mut buf = vec![0u8; 256 * 1024];
     let mut attributes = 0u32;
+    // SAFETY: n and g are NUL-terminated wide strings that outlive the call; buf is passed with
+    // its own length, then cut to the bytes the call says it wrote.
     unsafe {
         let got = GetFirmwareEnvironmentVariableExW(PCWSTR(n.as_ptr()), PCWSTR(g.as_ptr()), Some(buf.as_mut_ptr() as *mut _), buf.len() as u32, Some(&mut attributes));
         if got == 0 {
@@ -135,6 +151,8 @@ pub fn win32_message(code: u32) -> String {
 pub fn firmware_variable(name: &str, guid: &str) -> Option<Vec<u8>> {
     let (n, g) = (wide(name), wide(guid));
     let mut buf = vec![0u8; 256 * 1024];
+    // SAFETY: n and g are NUL-terminated wide strings that outlive the call; buf is passed with
+    // its own length, then cut to the bytes the call says it wrote.
     unsafe {
         let got = GetFirmwareEnvironmentVariableExW(PCWSTR(n.as_ptr()), PCWSTR(g.as_ptr()), Some(buf.as_mut_ptr() as *mut _), buf.len() as u32, None);
         if got == 0 {
@@ -152,8 +170,10 @@ fn civil_from_seconds(secs: i64) -> Stamp {
 /// A UTC moment as this machine's local time, as PowerShell shows every
 /// date it reads.
 pub fn utc_to_local(utc: Stamp) -> Stamp {
-    let st = SYSTEMTIME { wYear: utc.year as u16, wMonth: utc.month as u16, wDay: utc.day as u16, wHour: utc.hour as u16, wMinute: utc.minute as u16, wSecond: utc.second as u16, ..Default::default() };
+    let st =
+        SYSTEMTIME { wYear: utc.year as u16, wMonth: utc.month as u16, wDay: utc.day as u16, wHour: utc.hour as u16, wMinute: utc.minute as u16, wSecond: utc.second as u16, ..Default::default() };
     let mut local = SYSTEMTIME::default();
+    // SAFETY: st and local are live SYSTEMTIMEs; no time zone means this machine's own.
     if unsafe { SystemTimeToTzSpecificLocalTime(None, &st, &mut local) }.is_err() {
         return utc;
     }
@@ -177,9 +197,13 @@ pub fn now_local() -> Stamp {
 /// This account's Desktop folder (`[Environment]::GetFolderPath('Desktop')`).
 pub fn desktop_folder() -> Option<std::path::PathBuf> {
     use windows::Win32::System::Com::CoTaskMemFree;
-    use windows::Win32::UI::Shell::{FOLDERID_Desktop, SHGetKnownFolderPath, KNOWN_FOLDER_FLAG};
+    use windows::Win32::UI::Shell::{FOLDERID_Desktop, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath};
+    // SAFETY: the folder's id is a constant; on success the call hands back a string this function
+    // frees below.
     let p = unsafe { SHGetKnownFolderPath(&FOLDERID_Desktop, KNOWN_FOLDER_FLAG(0), None) }.ok()?;
+    // SAFETY: p is the NUL-terminated string the shell just returned, not yet freed.
     let path = unsafe { p.to_string() }.ok();
+    // SAFETY: p came from SHGetKnownFolderPath, is freed once, and is not used after.
     unsafe { CoTaskMemFree(Some(p.0 as *const std::ffi::c_void)) };
     path.map(std::path::PathBuf::from)
 }

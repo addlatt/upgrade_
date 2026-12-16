@@ -8,11 +8,11 @@
 use crate::copy;
 use crate::flow::{Live, WriteResult};
 use crate::judge::{s, sha256sums};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use upgrade_scan::collect::storage::{bus_type, media_type, partition_style, storage_wmi};
-use upgrade_scan::collect::wmi::{Wmi, CIMV2};
 use upgrade_scan::collect::win;
+use upgrade_scan::collect::wmi::{CIMV2, Wmi};
 
 pub struct WinLive {
     results_csv: Option<String>,
@@ -44,7 +44,8 @@ fn letter(v: &Value) -> Option<String> {
     }
 }
 
-const DISK_PROPS: [&str; 13] = ["ObjectId", "Number", "FriendlyName", "UniqueId", "SerialNumber", "BusType", "Size", "PartitionStyle", "IsSystem", "IsBoot", "IsOffline", "IsReadOnly", "LargestFreeExtent"];
+const DISK_PROPS: [&str; 13] =
+    ["ObjectId", "Number", "FriendlyName", "UniqueId", "SerialNumber", "BusType", "Size", "PartitionStyle", "IsSystem", "IsBoot", "IsOffline", "IsReadOnly", "LargestFreeExtent"];
 
 /// Get-UpgAttachedDisks.
 pub fn attached_disks() -> Result<Vec<Value>, String> {
@@ -119,7 +120,14 @@ fn newest_partition(w: &Wmi, number: i64) -> Result<Value, String> {
 fn format_partition(w: &Wmi, partition: &Value, file_system: &str, label: &str) -> Result<(), String> {
     let vols = w.wql(&format!("ASSOCIATORS OF {{{}}} WHERE AssocClass=MSFT_PartitionToVolume", text(&partition["__RELPATH"])), &["ObjectId"])?;
     let vol = vols.first().ok_or("the new partition has no volume")?;
-    call(w, "MSFT_Volume", &text(&vol["__RELPATH"]), "Format", &[("FileSystem", json!(file_system)), ("FileSystemLabel", json!(label)), ("Full", json!(false)), ("Force", json!(true))], &["ReturnValue", "ExtendedStatus"])?;
+    call(
+        w,
+        "MSFT_Volume",
+        &text(&vol["__RELPATH"]),
+        "Format",
+        &[("FileSystem", json!(file_system)), ("FileSystemLabel", json!(label)), ("Full", json!(false)), ("Force", json!(true))],
+        &["ReturnValue", "ExtendedStatus"],
+    )?;
     Ok(())
 }
 
@@ -163,19 +171,19 @@ pub fn write_stick(disk: &Value, source: &str, boot_label: &str, boot_gb: i64, h
 fn write_cleared(w: &Wmi, live: &Value, id: &str, source: &str, boot_label: &str, boot_gb: i64, host: &mut dyn FnMut(&str), result: &mut WriteResult) -> Result<(), String> {
     let id = id.to_string();
     host(&format!("  clearing disk {} ({})...", u(&live["Number"]), text(&live["FriendlyName"])));
-    call(&w, "MSFT_Disk", &text(&live["__RELPATH"]), "Clear", &[("RemoveData", json!(true)), ("RemoveOEM", json!(true)), ("ZeroOutEntireDisk", json!(false))], &["ReturnValue", "ExtendedStatus"])?;
-    let live = one_disk(&w, &id)?;
+    call(w, "MSFT_Disk", &text(&live["__RELPATH"]), "Clear", &[("RemoveData", json!(true)), ("RemoveOEM", json!(true)), ("ZeroOutEntireDisk", json!(false))], &["ReturnValue", "ExtendedStatus"])?;
+    let live = one_disk(w, &id)?;
     // a real stick comes back MBR-initialized with no partitions, a VHDX RAW (2026-09-13)
     match u(&live["PartitionStyle"]) {
         0 => {
-            call(&w, "MSFT_Disk", &text(&live["__RELPATH"]), "Initialize", &[("PartitionStyle", json!(1))], &["ReturnValue", "ExtendedStatus"])?;
+            call(w, "MSFT_Disk", &text(&live["__RELPATH"]), "Initialize", &[("PartitionStyle", json!(1))], &["ReturnValue", "ExtendedStatus"])?;
         }
         1 => {}
         _ => {
-            call(&w, "MSFT_Disk", &text(&live["__RELPATH"]), "ConvertStyle", &[("PartitionStyle", json!(1))], &["ReturnValue", "ExtendedStatus"])?;
+            call(w, "MSFT_Disk", &text(&live["__RELPATH"]), "ConvertStyle", &[("PartitionStyle", json!(1))], &["ReturnValue", "ExtendedStatus"])?;
         }
     }
-    let live = one_disk(&w, &id)?;
+    let live = one_disk(w, &id)?;
     let number = u(&live["Number"]);
     if !w.query_where("MSFT_Partition", &["PartitionNumber"], &format!("DiskNumber={number}")).unwrap_or_default().is_empty() {
         return Err("the disk still holds partitions after Clear-Disk; refusing to write".into());
@@ -188,18 +196,25 @@ fn write_cleared(w: &Wmi, live: &Value, id: &str, source: &str, boot_label: &str
     }
     host(&format!("  boot partition: FAT32 {boot_label}, {} GiB...", upgrade_scan::ps::num(upgrade_scan::ps::round1(boot_bytes as f64 / GIB as f64))));
     // a 64-bit size travels as text through WMI
-    call(&w, "MSFT_Disk", &text(&live["__RELPATH"]), "CreatePartition", &[("Size", json!(boot_bytes.to_string())), ("IsActive", json!(true)), ("AssignDriveLetter", json!(true))], &["ReturnValue", "ExtendedStatus"])?;
-    let boot = newest_partition(&w, number)?;
-    format_partition(&w, &boot, "FAT32", boot_label)?;
-    result.boot_letter = letter(&boot["DriveLetter"]).or_else(|| newest_partition(&w, number).ok().and_then(|p| letter(&p["DriveLetter"]))).unwrap_or_default();
-    let live = one_disk(&w, &id)?;
+    call(
+        w,
+        "MSFT_Disk",
+        &text(&live["__RELPATH"]),
+        "CreatePartition",
+        &[("Size", json!(boot_bytes.to_string())), ("IsActive", json!(true)), ("AssignDriveLetter", json!(true))],
+        &["ReturnValue", "ExtendedStatus"],
+    )?;
+    let boot = newest_partition(w, number)?;
+    format_partition(w, &boot, "FAT32", boot_label)?;
+    result.boot_letter = letter(&boot["DriveLetter"]).or_else(|| newest_partition(w, number).ok().and_then(|p| letter(&p["DriveLetter"]))).unwrap_or_default();
+    let live = one_disk(w, &id)?;
     let remaining = u(&live["LargestFreeExtent"]);
     if remaining > 64 * MIB {
         host(&format!("  staging partition: exFAT UPGDATA, {} GiB...", upgrade_scan::ps::num(upgrade_scan::ps::round1(remaining as f64 / GIB as f64))));
-        call(&w, "MSFT_Disk", &text(&live["__RELPATH"]), "CreatePartition", &[("UseMaximumSize", json!(true)), ("AssignDriveLetter", json!(true))], &["ReturnValue", "ExtendedStatus"])?;
-        let data = newest_partition(&w, number)?;
-        format_partition(&w, &data, "exFAT", "UPGDATA")?;
-        result.data_letter = newest_partition(&w, number).ok().and_then(|p| letter(&p["DriveLetter"])).unwrap_or_default();
+        call(w, "MSFT_Disk", &text(&live["__RELPATH"]), "CreatePartition", &[("UseMaximumSize", json!(true)), ("AssignDriveLetter", json!(true))], &["ReturnValue", "ExtendedStatus"])?;
+        let data = newest_partition(w, number)?;
+        format_partition(w, &data, "exFAT", "UPGDATA")?;
+        result.data_letter = newest_partition(w, number).ok().and_then(|p| letter(&p["DriveLetter"])).unwrap_or_default();
     } else {
         result.notes.push("no room for a staging partition".into());
     }
@@ -229,7 +244,7 @@ fn write_cleared(w: &Wmi, live: &Value, id: &str, source: &str, boot_label: &str
         }
     }
     result.verified = result.failed.is_empty() && result.files as usize == sums.len() && !sums.is_empty();
-    let live = one_disk(&w, &id)?;
+    let live = one_disk(w, &id)?;
     result.stick = json!({
         "unique_id": text(&live["UniqueId"]), "serial_number": text(&live["SerialNumber"]).split_whitespace().collect::<String>(), "size_bytes": u(&live["Size"]),
         "friendly_name": text(&live["FriendlyName"]), "label": boot_label, "manifest": "SHA256SUMS",
@@ -355,7 +370,11 @@ impl Live for WinLive {
 pub fn copy_kit(drive: &str, kit: Option<&str>, save_to: Option<&str>) -> Result<(), String> {
     let l = drive.trim_end_matches([':', '\\']).to_uppercase();
     let w = storage_wmi()?;
-    let vol = w.query_where("MSFT_Volume", &["FileSystemLabel", "DriveType", "SizeRemaining"], &format!("DriveLetter='{l}'"))?.into_iter().next().ok_or_else(|| format!("No MSFT_Volume objects found with property 'DriveLetter' equal to '{l}'. Verify the value of the property and retry."))?;
+    let vol = w
+        .query_where("MSFT_Volume", &["FileSystemLabel", "DriveType", "SizeRemaining"], &format!("DriveLetter='{l}'"))?
+        .into_iter()
+        .next()
+        .ok_or_else(|| format!("No MSFT_Volume objects found with property 'DriveLetter' equal to '{l}'. Verify the value of the property and retry."))?;
     let part = w.query_where("MSFT_Partition", &["DiskNumber"], &format!("DriveLetter='{l}'"))?.into_iter().next().ok_or("the volume has no partition")?;
     let disk = w.query_where("MSFT_Disk", &["FriendlyName", "BusType", "Size"], &format!("Number={}", u(&part["DiskNumber"])))?.into_iter().next().ok_or("the partition has no disk")?;
     let bus = bus_type(&disk["BusType"]);
@@ -369,7 +388,13 @@ pub fn copy_kit(drive: &str, kit: Option<&str>, save_to: Option<&str>) -> Result
         return Err(format!("{l}: is {bus}/{drive_type}, not a removable USB volume; refusing"));
     }
     let kit_dir = kit.map(PathBuf::from).unwrap_or_else(default_kit);
-    println!("  stick {l}: '{}' {} {} GB, {} GB free", text(&vol["FileSystemLabel"]), text(&disk["FriendlyName"]), upgrade_scan::ps::num(upgrade_scan::ps::round1(u(&disk["Size"]) as f64 / 1e9)), upgrade_scan::ps::fmt_n(u(&vol["SizeRemaining"]) as f64 / 1e9, 2).replace(',', ""));
+    println!(
+        "  stick {l}: '{}' {} {} GB, {} GB free",
+        text(&vol["FileSystemLabel"]),
+        text(&disk["FriendlyName"]),
+        upgrade_scan::ps::num(upgrade_scan::ps::round1(u(&disk["Size"]) as f64 / 1e9)),
+        upgrade_scan::ps::fmt_n(u(&vol["SizeRemaining"]) as f64 / 1e9, 2).replace(',', "")
+    );
     let root = PathBuf::from(format!("{l}:\\"));
     let save_dir = save_to.map(PathBuf::from).unwrap_or_else(|| {
         // 2026-10-27T14:53:39.4607517Z -> 20261027T145339Z (no ':' in a Windows name)
@@ -400,21 +425,26 @@ fn default_kit() -> PathBuf {
 
 /// Lock, dismount, allow removal, eject: what the shell's Eject verb does.
 fn eject(letter: &str) -> Result<(), String> {
-    use windows::core::PCWSTR;
     use windows::Win32::Foundation::{CloseHandle, GENERIC_READ, GENERIC_WRITE};
     use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
-    use windows::Win32::System::Ioctl::{FSCTL_DISMOUNT_VOLUME, FSCTL_LOCK_VOLUME, IOCTL_STORAGE_EJECT_MEDIA, IOCTL_STORAGE_MEDIA_REMOVAL, PREVENT_MEDIA_REMOVAL};
     use windows::Win32::System::IO::DeviceIoControl;
+    use windows::Win32::System::Ioctl::{FSCTL_DISMOUNT_VOLUME, FSCTL_LOCK_VOLUME, IOCTL_STORAGE_EJECT_MEDIA, IOCTL_STORAGE_MEDIA_REMOVAL, PREVENT_MEDIA_REMOVAL};
+    use windows::core::PCWSTR;
     let path = win::wide(&format!("\\\\.\\{letter}:"));
+    // SAFETY: path is a NUL-terminated wide string that outlives the call; h is used only after
+    // the open succeeded and is closed once, whatever the steps said; the one input passed is a
+    // live struct with its own size; n outlives each call.
     unsafe {
-        let h = CreateFileW(PCWSTR(path.as_ptr()), (GENERIC_READ | GENERIC_WRITE).0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None).map_err(|e| e.message())?;
+        let h = CreateFileW(PCWSTR(path.as_ptr()), (GENERIC_READ | GENERIC_WRITE).0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None)
+            .map_err(|e| e.message())?;
         let mut n = 0u32;
         let step = |code: u32, input: Option<*const core::ffi::c_void>, size: u32, n: &mut u32| DeviceIoControl(h, code, input, size, None, 0, Some(n), None);
         let r = (|| -> Result<(), String> {
             step(FSCTL_LOCK_VOLUME, None, 0, &mut n).map_err(|e| format!("lock: {}", e.message()))?;
             step(FSCTL_DISMOUNT_VOLUME, None, 0, &mut n).map_err(|e| format!("dismount: {}", e.message()))?;
-            let allow = PREVENT_MEDIA_REMOVAL { PreventMediaRemoval: false.into() };
-            step(IOCTL_STORAGE_MEDIA_REMOVAL, Some(&allow as *const _ as *const _), std::mem::size_of::<PREVENT_MEDIA_REMOVAL>() as u32, &mut n).map_err(|e| format!("allow removal: {}", e.message()))?;
+            let allow = PREVENT_MEDIA_REMOVAL { PreventMediaRemoval: false };
+            step(IOCTL_STORAGE_MEDIA_REMOVAL, Some(&allow as *const _ as *const _), std::mem::size_of::<PREVENT_MEDIA_REMOVAL>() as u32, &mut n)
+                .map_err(|e| format!("allow removal: {}", e.message()))?;
             step(IOCTL_STORAGE_EJECT_MEDIA, None, 0, &mut n).map_err(|e| format!("eject: {}", e.message()))?;
             Ok(())
         })();

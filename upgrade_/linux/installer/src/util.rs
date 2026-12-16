@@ -153,7 +153,13 @@ pub fn jq(job: &Value, path: &str) -> String {
     match v {
         Value::Null => String::new(),
         Value::String(s) => s.clone(),
-        Value::Bool(b) => if *b { "True".into() } else { "False".into() },
+        Value::Bool(b) => {
+            if *b {
+                "True".into()
+            } else {
+                "False".into()
+            }
+        }
         Value::Number(n) => n.to_string(),
         other => other.to_string(),
     }
@@ -350,7 +356,9 @@ mod tests {
             let d = r.join("sys/class/power_supply").join(n);
             std::fs::create_dir_all(&d).unwrap();
             std::fs::write(d.join("type"), format!("{t}\n")).unwrap();
-            if let Some(o) = o { std::fs::write(d.join("online"), format!("{o}\n")).unwrap(); }
+            if let Some(o) = o {
+                std::fs::write(d.join("online"), format!("{o}\n")).unwrap();
+            }
         };
         let root = r.to_string_lossy().to_string();
         assert!(!on_battery(&root), "no supplies at all: the parity sandbox, a VM");
@@ -365,8 +373,10 @@ mod tests {
 
     #[test]
     fn wraps_like_python() {
-        assert_eq!(wrap("The installer stopped before touching anything, because this USB stick has already converted this computer, and it never installs twice. Take the stick out and restart.", 60),
-                   vec!["The installer stopped before touching anything, because this", "USB stick has already converted this computer, and it never", "installs twice. Take the stick out and restart."]);
+        assert_eq!(
+            wrap("The installer stopped before touching anything, because this USB stick has already converted this computer, and it never installs twice. Take the stick out and restart.", 60),
+            vec!["The installer stopped before touching anything, because this", "USB stick has already converted this computer, and it never", "installs twice. Take the stick out and restart."]
+        );
         assert_eq!(wrap("", 60), Vec::<String>::new());
         assert_eq!(wrap("a last-chance word", 8), vec!["a last-", "chance", "word"]);
     }
@@ -379,7 +389,7 @@ mod tests {
 
     #[test]
     fn version_sort() {
-        let mut v = vec!["6.14.0-63.fc44.x86_64", "6.13.9-200.fc42.x86_64", "6.9.1"];
+        let mut v = ["6.14.0-63.fc44.x86_64", "6.13.9-200.fc42.x86_64", "6.9.1"];
         v.sort_by(|a, b| version_cmp(a, b));
         assert_eq!(v.last().unwrap(), &"6.14.0-63.fc44.x86_64");
     }
