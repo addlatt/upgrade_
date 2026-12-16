@@ -4,8 +4,10 @@
 
 use super::win::{utc_to_local, wide};
 use crate::ps::Stamp;
+use windows::Win32::System::EventLog::{
+    EVT_HANDLE, EvtClose, EvtFormatMessage, EvtFormatMessageEvent, EvtNext, EvtOpenPublisherMetadata, EvtQuery, EvtQueryChannelPath, EvtQueryReverseDirection, EvtRender, EvtRenderEventXml,
+};
 use windows::core::PCWSTR;
-use windows::Win32::System::EventLog::{EvtClose, EvtFormatMessage, EvtFormatMessageEvent, EvtNext, EvtOpenPublisherMetadata, EvtQuery, EvtQueryChannelPath, EvtQueryReverseDirection, EvtRender, EvtRenderEventXml, EVT_HANDLE};
 
 #[derive(Debug, Clone)]
 pub struct Event {
@@ -28,6 +30,9 @@ pub fn round_trip(system_time: &str) -> String {
 }
 
 fn xml_of(event: EVT_HANDLE) -> Option<String> {
+    // SAFETY: the callers pass an event handle that is still open; the first call has no buffer
+    // and only writes the size; buf is at least that many bytes, and its own size is what the
+    // second call is told.
     unsafe {
         let (mut used, mut count) = (0u32, 0u32);
         let _ = EvtRender(None, event, EvtRenderEventXml.0, 0, None, &mut used, &mut count);
@@ -42,6 +47,9 @@ fn xml_of(event: EVT_HANDLE) -> Option<String> {
 }
 
 fn message_of(provider: &str, event: EVT_HANDLE) -> String {
+    // SAFETY: p is a NUL-terminated wide string that outlives the call; the callers pass an event
+    // handle that is still open; buf is one longer than the size asked for and is passed as a
+    // slice; meta is closed once.
     unsafe {
         let p = wide(provider);
         let Ok(meta) = EvtOpenPublisherMetadata(None, PCWSTR(p.as_ptr()), PCWSTR::null(), 0, 0) else { return String::new() };
@@ -74,6 +82,8 @@ fn local_time(system_time: &str) -> Option<Stamp> {
 pub fn query(channel: &str, xpath: &str) -> Result<Vec<Event>, String> {
     let (c, x) = (wide(channel), wide(xpath));
     let mut out = Vec::new();
+    // SAFETY: c and x are NUL-terminated wide strings that outlive the call; handles is passed as
+    // a slice, and only the returned ones are used, each closed once after its last use.
     unsafe {
         let results = EvtQuery(None, PCWSTR(c.as_ptr()), PCWSTR(x.as_ptr()), EvtQueryChannelPath.0 | EvtQueryReverseDirection.0).map_err(|e| format!("{channel}: {}", e.message()))?;
         loop {
@@ -84,17 +94,17 @@ pub fn query(channel: &str, xpath: &str) -> Result<Vec<Event>, String> {
             }
             for h in &handles[..returned as usize] {
                 let event = EVT_HANDLE(*h);
-                if let Some(xml) = xml_of(event) {
-                    if let Ok(doc) = roxmltree::Document::parse(&xml) {
-                        let system = doc.root_element().children().find(|n| n.has_tag_name("System"));
-                        let find = |name: &str| system.and_then(|s| s.children().find(|n| n.has_tag_name(name)));
-                        let provider = find("Provider").and_then(|n| n.attribute("Name")).unwrap_or("").to_string();
-                        let id = find("EventID").and_then(|n| n.text()).and_then(|t| t.trim().parse().ok()).unwrap_or(0);
-                        let system_time = find("TimeCreated").and_then(|n| n.attribute("SystemTime")).unwrap_or("");
-                        if let Some(time_local) = local_time(system_time) {
-                            let message = message_of(&provider, event);
-                            out.push(Event { id, provider, time_local, time_utc: round_trip(system_time), message });
-                        }
+                if let Some(xml) = xml_of(event)
+                    && let Ok(doc) = roxmltree::Document::parse(&xml)
+                {
+                    let system = doc.root_element().children().find(|n| n.has_tag_name("System"));
+                    let find = |name: &str| system.and_then(|s| s.children().find(|n| n.has_tag_name(name)));
+                    let provider = find("Provider").and_then(|n| n.attribute("Name")).unwrap_or("").to_string();
+                    let id = find("EventID").and_then(|n| n.text()).and_then(|t| t.trim().parse().ok()).unwrap_or(0);
+                    let system_time = find("TimeCreated").and_then(|n| n.attribute("SystemTime")).unwrap_or("");
+                    if let Some(time_local) = local_time(system_time) {
+                        let message = message_of(&provider, event);
+                        out.push(Event { id, provider, time_local, time_utc: round_trip(system_time), message });
                     }
                 }
                 let _ = EvtClose(event);

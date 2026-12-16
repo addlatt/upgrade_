@@ -21,6 +21,9 @@
 #   3. cargo test in every crate of the product, the one click test
 #      manager's cases, the harvester's filesystem cases on Windows, and the
 #      schema differential against check.py
+#   4. the layout: every Rust file is as rustfmt lays it out (rustfmt.toml)
+#   5. clippy has nothing to say, for each target a crate is built for (the
+#      lints it is asked to let pass or to add: the root Cargo.toml)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
@@ -77,6 +80,26 @@ fi
 if (cd schemas/rust && UPGRADE_SCHEMA_MUTATIONS="$TMP/mutations.jsonl" cargo test --locked --quiet -- --ignored --nocapture) > "$TMP/diff.txt" 2>&1; then
     pass "schemas differential: $(grep -o '[0-9]* one-edit documents judged the same.*' "$TMP/diff.txt" || echo done)"
 else fail "schemas differential against check.py"; sed 's/^/          /' "$TMP/diff.txt" | tail -30; fi
+
+say; say "  4. the layout"; say
+# the workspace in one go, then each crate it leaves out (they keep their own locks)
+for crate in . settle-in settle-in/window settle-in/gate upgrade_/linux/installer; do
+    all=""; [ "$crate" = . ] && all="--all"
+    if (cd "$crate" && cargo fmt $all -- --check --color never) > "$TMP/fmt.txt" 2>&1; then pass "cargo fmt --check in $crate"
+    else fail "cargo fmt --check in $crate: run 'cargo fmt $all' there and read the diff (rustfmt.toml)"; grep '^Diff in' "$TMP/fmt.txt" | sed 's/^/          /' | head -20; fi
+done
+
+say; say "  5. clippy"; say
+# Most of the product is behind cfg(windows), so each crate that has a Windows
+# side is read twice: as this machine builds it, and as Windows does.
+WIN="--target x86_64-pc-windows-gnu"
+# settle-in and the installer ship built for musl, where some of libc's types differ
+MUSL="--target x86_64-unknown-linux-musl"
+for run in ".|--workspace" ".|--workspace $WIN" "settle-in|" "settle-in|$MUSL" "settle-in/window|" "settle-in/gate|" "settle-in/gate|$WIN" "upgrade_/linux/installer|" "upgrade_/linux/installer|$MUSL"; do
+    crate="${run%%|*}"; args="${run#*|}"
+    if (cd "$crate" && cargo clippy --locked $args --all-targets --quiet -- -D warnings) > "$TMP/clippy.txt" 2>&1; then pass "cargo clippy in $crate${args:+ ($args)}"
+    else fail "cargo clippy in $crate${args:+ ($args)}"; grep -E '^(warning|error)|^ +--> ' "$TMP/clippy.txt" | sed 's/^/          /' | head -40; fi
+done
 
 say
 if [ "$FAILED" -gt 0 ]; then say "  $FAILED failed"; say; exit 1; fi

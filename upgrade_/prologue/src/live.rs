@@ -6,14 +6,14 @@
 use crate::judge;
 use crate::tools::Recorder;
 use crate::val::{int, items, s, truthy};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use upgrade_scan::collect::registry::{self, Hive};
 use upgrade_scan::collect::storage::{bus_type, health_status, operational_status, storage_wmi};
-use upgrade_scan::collect::wmi::{Wmi, BITLOCKER, CIMV2};
+use upgrade_scan::collect::wmi::{BITLOCKER, CIMV2, Wmi};
 use upgrade_scan::collect::{self, events};
-use upgrade_scan::parse::{chkdsk_event, defrag_259, diskpart_query_max, disk_events, fsutil_dirty};
-use upgrade_scan::ps::{capture, matches, Stamp};
+use upgrade_scan::parse::{chkdsk_event, defrag_259, disk_events, diskpart_query_max, fsutil_dirty};
+use upgrade_scan::ps::{Stamp, capture, matches};
 
 const DAY: i64 = 86400;
 pub const TASK_NAME: &str = "upgrade_ prologue resume";
@@ -42,8 +42,17 @@ pub fn now_local() -> Stamp {
 pub fn local_to_utc_o(local: Stamp) -> String {
     use windows::Win32::Foundation::SYSTEMTIME;
     use windows::Win32::System::Time::TzSpecificLocalTimeToSystemTime;
-    let st = SYSTEMTIME { wYear: local.year as u16, wMonth: local.month as u16, wDay: local.day as u16, wHour: local.hour as u16, wMinute: local.minute as u16, wSecond: local.second as u16, ..Default::default() };
+    let st = SYSTEMTIME {
+        wYear: local.year as u16,
+        wMonth: local.month as u16,
+        wDay: local.day as u16,
+        wHour: local.hour as u16,
+        wMinute: local.minute as u16,
+        wSecond: local.second as u16,
+        ..Default::default()
+    };
     let mut utc = SYSTEMTIME::default();
+    // SAFETY: st and utc are live SYSTEMTIMEs; no time zone means this machine's own.
     if unsafe { TzSpecificLocalTimeToSystemTime(None, &st, &mut utc) }.is_err() {
         return format!("{}.0000000Z", local.iso());
     }
@@ -81,18 +90,17 @@ pub fn secure_boot() -> &'static str {
 
 /// Get-BitLockerState: `{State, Source, Raw}`.
 pub fn bitlocker_state(rec: &mut Recorder) -> Value {
-    if let Ok(w) = Wmi::connect(BITLOCKER) {
-        if let Ok(l) = w.query_where("Win32_EncryptableVolume", &["ProtectionStatus"], "DriveLetter='C:'") {
-            if let Some(v) = l.first() {
-                let st = match int(&v["ProtectionStatus"]) {
-                    1 => "on",
-                    0 => "off",
-                    _ => "unknown",
-                };
-                if st != "unknown" {
-                    return json!({"State": st, "Source": "cmdlet"});
-                }
-            }
+    if let Ok(w) = Wmi::connect(BITLOCKER)
+        && let Ok(l) = w.query_where("Win32_EncryptableVolume", &["ProtectionStatus"], "DriveLetter='C:'")
+        && let Some(v) = l.first()
+    {
+        let st = match int(&v["ProtectionStatus"]) {
+            1 => "on",
+            0 => "off",
+            _ => "unknown",
+        };
+        if st != "unknown" {
+            return json!({"State": st, "Source": "cmdlet"});
         }
     }
     let r = rec.run("manage-bde", &["-status", "C:"]).clone();
@@ -128,9 +136,19 @@ pub fn disk_events_facts(disk_number: i64) -> Value {
 /// moment (local time).
 pub fn volume_evidence(since: Stamp) -> Value {
     let mut r = json!({"VolumeStatus": null, "VolumeHealth": null, "NtfsFullChkdsk": null, "LastCheck": null, "LogVerdict": "unknown", "LogRecords": 0, "LogQueued": 0, "LogWhen": null});
-    let mut last: Option<Stamp> = events::query("Application", &format!("*[System[(EventID=1001) and {}]]", events::within(60 * DAY))).ok().and_then(|l| l.into_iter().find(|e| matches("Wininit", &e.provider))).map(|e| e.time_local);
+    let mut last: Option<Stamp> = events::query("Application", &format!("*[System[(EventID=1001) and {}]]", events::within(60 * DAY)))
+        .ok()
+        .and_then(|l| l.into_iter().find(|e| matches("Wininit", &e.provider)))
+        .map(|e| e.time_local);
     if let Ok(dir) = std::fs::read_dir(r"C:\System Volume Information\Chkdsk") {
-        let newest = dir.flatten().filter(|e| { let n = e.file_name().to_string_lossy().to_lowercase(); n.starts_with("chkdsk") && n.ends_with(".log") }).filter_map(|e| e.metadata().ok()?.modified().ok()).max();
+        let newest = dir
+            .flatten()
+            .filter(|e| {
+                let n = e.file_name().to_string_lossy().to_lowercase();
+                n.starts_with("chkdsk") && n.ends_with(".log")
+            })
+            .filter_map(|e| e.metadata().ok()?.modified().ok())
+            .max();
         if let Some(m) = newest {
             let secs = m.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
             let st = collect::utc_to_local(collect::utc_from_seconds(secs));
@@ -146,7 +164,10 @@ pub fn volume_evidence(since: Stamp) -> Value {
         r["VolumeStatus"] = json!(operational_status(&v["OperationalStatus"], true));
         r["VolumeHealth"] = json!(health_status(&v["HealthStatus"]));
     }
-    if let Some(e) = events::query("System", &format!("*[System[(EventID=98) and {}]]", events::within(30 * DAY))).ok().and_then(|l| l.into_iter().find(|e| matches("Ntfs", &e.provider) && matches("Full Chkdsk", &e.message) && matches("Volume C:", &e.message))) {
+    if let Some(e) = events::query("System", &format!("*[System[(EventID=98) and {}]]", events::within(30 * DAY)))
+        .ok()
+        .and_then(|l| l.into_iter().find(|e| matches("Ntfs", &e.provider) && matches("Full Chkdsk", &e.message) && matches("Volume C:", &e.message)))
+    {
         r["NtfsFullChkdsk"] = json!(local_to_utc_o(e.time_local));
     }
     let secs_since = (now_local().seconds() - since.seconds()).max(0);
@@ -195,8 +216,16 @@ pub fn diskpart_query_max_lines(rec: &mut Recorder) -> Vec<String> {
 /// Measure-PrologueShrink: both read-only paths, errors kept verbatim.
 pub fn measure_shrink(rec: &mut Recorder) -> Result<Value, String> {
     let w = storage_wmi()?;
-    let part = w.query_where("MSFT_Partition", &["ObjectId", "Size"], "DriveLetter='C'")?.into_iter().next().ok_or("No MSFT_Partition objects found with property 'DriveLetter' equal to 'C'. Verify the value of the property and retry.")?;
-    let vol = w.query_where("MSFT_Volume", &["SizeRemaining"], "DriveLetter='C'")?.into_iter().next().ok_or("No MSFT_Volume objects found with property 'DriveLetter' equal to 'C'. Verify the value of the property and retry.")?;
+    let part = w
+        .query_where("MSFT_Partition", &["ObjectId", "Size"], "DriveLetter='C'")?
+        .into_iter()
+        .next()
+        .ok_or("No MSFT_Partition objects found with property 'DriveLetter' equal to 'C'. Verify the value of the property and retry.")?;
+    let vol = w
+        .query_where("MSFT_Volume", &["SizeRemaining"], "DriveLetter='C'")?
+        .into_iter()
+        .next()
+        .ok_or("No MSFT_Volume objects found with property 'DriveLetter' equal to 'C'. Verify the value of the property and retry.")?;
     let mut r = json!({"PartSize": int(&part["Size"]), "SizeMin": null, "ApiError": null, "DiskpartGB": null, "DiskpartError": null, "FreeBytes": int(&vol["SizeRemaining"])});
     match w.call("MSFT_Partition", &text(&part["__RELPATH"]), "GetSupportedSize", &["ReturnValue", "SizeMin", "SizeMax", "ExtendedStatus"]) {
         Ok(o) if int(&o["ReturnValue"]) == 0 => r["SizeMin"] = json!(int(&o["SizeMin"])),
@@ -217,7 +246,11 @@ pub fn measure_shrink(rec: &mut Recorder) -> Result<Value, String> {
 /// Get-PrologueLastUnmovable: Defrag 259 since a moment (local).
 pub fn last_unmovable(since: Stamp) -> Option<String> {
     let secs = (now_local().seconds() - since.seconds()).max(0) + 5;
-    events::query("Application", &format!("*[System[Provider[@Name='Microsoft-Windows-Defrag'] and (EventID=259) and {}]]", events::within(secs))).ok()?.into_iter().find(|e| e.time_local >= since).and_then(|e| defrag_259(&e.message))
+    events::query("Application", &format!("*[System[Provider[@Name='Microsoft-Windows-Defrag'] and (EventID=259) and {}]]", events::within(secs)))
+        .ok()?
+        .into_iter()
+        .find(|e| e.time_local >= since)
+        .and_then(|e| defrag_259(&e.message))
 }
 
 /// Get-PrologueCheckOutcome: after the disk-check restart, what ran.
@@ -227,7 +260,9 @@ pub fn check_outcome(rec: &mut Recorder, since_utc: &str, wait_seconds: i64) -> 
     let t0 = now_local().seconds();
     loop {
         let secs = (now_local().seconds() - since).max(0);
-        if let Some(e) = events::query("Application", &format!("*[System[(EventID=1001) and {}]]", events::within(secs))).ok().and_then(|l| l.into_iter().find(|e| e.provider == "Microsoft-Windows-Wininit")) {
+        if let Some(e) =
+            events::query("Application", &format!("*[System[(EventID=1001) and {}]]", events::within(secs))).ok().and_then(|l| l.into_iter().find(|e| e.provider == "Microsoft-Windows-Wininit"))
+        {
             let mut t = e.message.replace('\r', "");
             if t.len() > 6000 {
                 t = format!("{}\n[truncated]", &t[..6000]);
@@ -263,7 +298,13 @@ pub fn repair_arm(rec: &mut Recorder, method: &str) -> Result<Value, String> {
     let ck: &str = if method == "spot-fix" {
         match storage_wmi().and_then(|w| {
             let v = w.query_where("MSFT_Volume", &["ObjectId"], "DriveLetter='C'")?.into_iter().next().ok_or("no C: volume")?;
-            w.call_with("MSFT_Volume", &text(&v["__RELPATH"]), "Repair", &[("Scan", json!(false)), ("OfflineScanAndFix", json!(false)), ("SpotFix", json!(true))], &["ReturnValue", "Output", "ExtendedStatus"])
+            w.call_with(
+                "MSFT_Volume",
+                &text(&v["__RELPATH"]),
+                "Repair",
+                &[("Scan", json!(false)), ("OfflineScanAndFix", json!(false)), ("SpotFix", json!(true))],
+                &["ReturnValue", "Output", "ExtendedStatus"],
+            )
         }) {
             Ok(o) if int(&o["ReturnValue"]) == 0 => texts.push(format!("Repair-Volume -SpotFix: {}", text(&o["Output"]))),
             Ok(o) => texts.push(format!("Repair-Volume -SpotFix failed: {}", upgrade_scan::collect::storage::storage_error(&o))),
@@ -392,7 +433,7 @@ pub fn memory_files_before() -> Value {
     // the G16, 2026-12-06: Windows had hibernation on with no HibernateEnabled value at all, so
     // the record said "unknown" and a stop could not put it back. The file is the second witness.
     let reg = registry::dword(&Hive::LocalMachine, r"SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled");
-    b["HibernateEnabled"] = json!(judge::hibernate_before(reg.map(|h| h as i64), Path::new("C:\\hiberfil.sys").exists()));
+    b["HibernateEnabled"] = json!(judge::hibernate_before(reg, Path::new("C:\\hiberfil.sys").exists()));
     if let Ok(w) = Wmi::connect(CIMV2) {
         if let Some(cs) = w.query("Win32_ComputerSystem", &["AutomaticManagedPagefile"]).ok().and_then(|l| l.into_iter().next()) {
             b["AutoPagefile"] = json!(truthy(&cs["AutomaticManagedPagefile"]));
@@ -434,10 +475,10 @@ pub fn pagefile_off() -> Result<Option<String>, String> {
     // stopped the G16's conversion (2026-12-06), found with `pagefile-check`.
     let cs = w.query("Win32_ComputerSystem", &["Name", "AutomaticManagedPagefile"]).map_err(|e| format!("Win32_ComputerSystem: {e}"))?.into_iter().next().ok_or("Win32_ComputerSystem: no instance")?;
     let mut said = Vec::new();
-    if truthy(&cs["AutomaticManagedPagefile"]) {
-        if let Err(e) = w.put_property(&text(&cs["__RELPATH"]), "AutomaticManagedPagefile", &json!(false)) {
-            said.push(format!("AutomaticManagedPagefile = false: {e}"));
-        }
+    if truthy(&cs["AutomaticManagedPagefile"])
+        && let Err(e) = w.put_property(&text(&cs["__RELPATH"]), "AutomaticManagedPagefile", &json!(false))
+    {
+        said.push(format!("AutomaticManagedPagefile = false: {e}"));
     }
     // read after the write: with its own management off, Windows lists the pagefile it had as one set by hand
     for p in w.query("Win32_PageFileSetting", &["Name"]).map_err(|e| format!("Win32_PageFileSetting: {e}"))? {
@@ -498,9 +539,16 @@ pub fn restore_memory_files(rec: &mut Recorder, st: &mut Value, keep_hibernation
             },
             "pagefile-settings" => {
                 let settings: Vec<Value> = items(&st["Shrink"]["Before"]["PagefileSettings"]).into_iter().cloned().collect();
-                match { pagefile_privilege(); Wmi::connect(CIMV2) }.and_then(|w| {
+                match {
+                    pagefile_privilege();
+                    Wmi::connect(CIMV2)
+                }
+                .and_then(|w| {
                     for p in &settings {
-                        w.create_instance("Win32_PageFileSetting", &[("Name", json!(text(&p["Name"]))), ("InitialSize", json!(int(&p["InitialSize"]))), ("MaximumSize", json!(int(&p["MaximumSize"])))])?;
+                        w.create_instance(
+                            "Win32_PageFileSetting",
+                            &[("Name", json!(text(&p["Name"]))), ("InitialSize", json!(int(&p["InitialSize"]))), ("MaximumSize", json!(int(&p["MaximumSize"])))],
+                        )?;
                     }
                     Ok(())
                 }) {
@@ -519,7 +567,10 @@ pub fn restore_memory_files(rec: &mut Recorder, st: &mut Value, keep_hibernation
 }
 
 fn c_partition(w: &Wmi) -> Result<Value, String> {
-    w.query_where("MSFT_Partition", &["ObjectId", "PartitionNumber", "Guid", "Size"], "DriveLetter='C'")?.into_iter().next().ok_or_else(|| "No MSFT_Partition objects found with property 'DriveLetter' equal to 'C'. Verify the value of the property and retry.".to_string())
+    w.query_where("MSFT_Partition", &["ObjectId", "PartitionNumber", "Guid", "Size"], "DriveLetter='C'")?
+        .into_iter()
+        .next()
+        .ok_or_else(|| "No MSFT_Partition objects found with property 'DriveLetter' equal to 'C'. Verify the value of the property and retry.".to_string())
 }
 
 /// Invoke-PrologueShrink: Resize-Partition C: by the planned amount.
@@ -538,12 +589,13 @@ pub fn shrink(requested_bytes: i64) -> Result<Value, String> {
 
 /// Invoke-PrologueGrowBack.
 pub fn grow_back(size_before: i64) -> bool {
-    storage_wmi().and_then(|w| {
-        let p = c_partition(&w)?;
-        let r = w.call_with("MSFT_Partition", &text(&p["__RELPATH"]), "Resize", &[("Size", json!(size_before))], &["ReturnValue"])?;
-        if int(&r["ReturnValue"]) == 0 { Ok(()) } else { Err("refused".into()) }
-    })
-    .is_ok()
+    storage_wmi()
+        .and_then(|w| {
+            let p = c_partition(&w)?;
+            let r = w.call_with("MSFT_Partition", &text(&p["__RELPATH"]), "Resize", &[("Size", json!(size_before))], &["ReturnValue"])?;
+            if int(&r["ReturnValue"]) == 0 { Ok(()) } else { Err("refused".into()) }
+        })
+        .is_ok()
 }
 
 /// The partition C: lives on, as outcome.json's `windows.partition`.
@@ -618,7 +670,8 @@ pub fn protect_state_dir(rec: &mut Recorder, state: &str) -> Result<Vec<String>,
         return Err(format!("icacls could not set the state directory's access ({})", r.text().trim()));
     }
     let back = rec.run("icacls", &[state]).clone();
-    let grants: Vec<String> = back.lines().iter().filter(|l| l.contains(':') && !l.starts_with("Successfully")).map(|l| l.trim().trim_start_matches(state).trim().to_string()).filter(|l| !l.is_empty()).collect();
+    let grants: Vec<String> =
+        back.lines().iter().filter(|l| l.contains(':') && !l.starts_with("Successfully")).map(|l| l.trim().trim_start_matches(state).trim().to_string()).filter(|l| !l.is_empty()).collect();
     let loose: Vec<&String> = grants.iter().filter(|g| matches("Users|Everyone|Authenticated", g) && matches(r"\((?:OI\)|CI\))*\(?(F|M|W|WD)\)", g)).collect();
     if !loose.is_empty() {
         return Err(format!("the state directory still grants write access to {}; refusing to register a SYSTEM task over it", loose.iter().map(|x| x.as_str()).collect::<Vec<_>>().join(", ")));
@@ -689,12 +742,19 @@ pub fn live_resume_context() -> Value {
     use windows::Win32::System::StationsAndDesktops::{GetProcessWindowStation, GetUserObjectInformationW, UOI_FLAGS, USEROBJECTFLAGS};
     use windows::Win32::System::Threading::GetCurrentProcessId;
     let mut session: u32 = 0;
+    // SAFETY: session is a live integer for the call to fill.
     let _ = unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut session) };
     let mut flags = USEROBJECTFLAGS::default();
     let mut needed: u32 = 0;
+    // SAFETY: the window station handle is this process's own and needs no closing; flags is a
+    // live USEROBJECTFLAGS passed with its own size, read only after the call said it succeeded.
     let interactive = unsafe {
         match GetProcessWindowStation() {
-            Ok(h) => GetUserObjectInformationW(windows::Win32::Foundation::HANDLE(h.0), UOI_FLAGS, Some(&mut flags as *mut _ as *mut _), std::mem::size_of::<USEROBJECTFLAGS>() as u32, Some(&mut needed)).is_ok() && (flags.dwFlags & 1) != 0,
+            Ok(h) => {
+                GetUserObjectInformationW(windows::Win32::Foundation::HANDLE(h.0), UOI_FLAGS, Some(&mut flags as *mut _ as *mut _), std::mem::size_of::<USEROBJECTFLAGS>() as u32, Some(&mut needed))
+                    .is_ok()
+                    && (flags.dwFlags & 1) != 0
+            }
             Err(_) => false,
         }
     };
@@ -712,29 +772,34 @@ fn user_name() -> String {
 
 /// Seconds since the machine started.
 pub fn uptime_seconds() -> i64 {
+    // SAFETY: no pointers are passed.
     (unsafe { windows::Win32::System::SystemInformation::GetTickCount64() } / 1000) as i64
 }
 
 /// Every volume with a letter: `{DriveLetter, UniqueId}`.
 pub fn volumes() -> Value {
     let list = storage_wmi().and_then(|w| w.query("MSFT_Volume", &["DriveLetter", "UniqueId"])).unwrap_or_default();
-    Value::Array(list.into_iter().map(|v| {
-        let letter = match &v["DriveLetter"] {
-            Value::String(t) if !t.trim_matches('\0').is_empty() => json!(t.trim_matches('\0')),
-            Value::Number(n) => n.as_u64().filter(|c| *c > 0).and_then(|c| char::from_u32(c as u32)).map_or(Value::Null, |c| json!(c.to_string())),
-            _ => Value::Null,
-        };
-        json!({"DriveLetter": letter, "UniqueId": v["UniqueId"]})
-    }).collect())
+    Value::Array(
+        list.into_iter()
+            .map(|v| {
+                let letter = match &v["DriveLetter"] {
+                    Value::String(t) if !t.trim_matches('\0').is_empty() => json!(t.trim_matches('\0')),
+                    Value::Number(n) => n.as_u64().filter(|c| *c > 0).and_then(|c| char::from_u32(c as u32)).map_or(Value::Null, |c| json!(c.to_string())),
+                    _ => Value::Null,
+                };
+                json!({"DriveLetter": letter, "UniqueId": v["UniqueId"]})
+            })
+            .collect(),
+    )
 }
 
 /// Find-Stick: by volume id, else the root recorded at the start if the job is still there.
 pub fn find_stick(st: &Value) -> Option<String> {
     let id = text(&st["StickUniqueId"]);
-    if !id.is_empty() {
-        if let Some(r) = judge::find_stick_root(&volumes(), &id) {
-            return Some(r);
-        }
+    if !id.is_empty()
+        && let Some(r) = judge::find_stick_root(&volumes(), &id)
+    {
+        return Some(r);
     }
     let root = text(&st["StickRootAtStart"]);
     if !root.is_empty() && Path::new(&root).join("upgrade_").join("job.json").exists() {
@@ -786,6 +851,8 @@ pub fn show_popup(text_: &str, title: &str, seconds: i64, buttons: i64) -> i64 {
     let t: Vec<u16> = text_.encode_utf16().chain(std::iter::once(0)).collect();
     let c: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
     // MB_SETFOREGROUND | MB_TOPMOST
+    // SAFETY: t and c are NUL-terminated wide strings that outlive the call; 0 means no owner
+    // window.
     let r = unsafe { MessageBoxTimeoutW(0, t.as_ptr(), c.as_ptr(), buttons as u32 | 0x00010000 | 0x00040000, 0, (seconds.max(1) * 1000) as u32) };
     if r == 32000 { -1 } else { r as i64 }
 }
@@ -802,7 +869,9 @@ pub fn show_or_queue(state: &str, title: &str, text_: &str, seconds: i64, button
 
 /// The session at the computer's own screen, when somebody is signed in there.
 fn console_session_with_a_person() -> Option<u32> {
-    use windows::Win32::System::RemoteDesktop::{WTSFreeMemory, WTSGetActiveConsoleSessionId, WTSQuerySessionInformationW, WTSUserName, WTS_CURRENT_SERVER_HANDLE};
+    use windows::Win32::System::RemoteDesktop::{WTS_CURRENT_SERVER_HANDLE, WTSFreeMemory, WTSGetActiveConsoleSessionId, WTSQuerySessionInformationW, WTSUserName};
+    // SAFETY: buf is read only after the call succeeded and is not null, as a NUL-terminated
+    // string; it is freed once, after the last read.
     unsafe {
         let id = WTSGetActiveConsoleSessionId();
         if id == 0xFFFF_FFFF {
@@ -824,7 +893,7 @@ fn console_session_with_a_person() -> Option<u32> {
 /// 32000 = nobody answered in time. None when nobody is signed in or Windows
 /// would not show it.
 fn show_in_console_session(title: &str, text_: &str, seconds: i64, buttons: i64) -> Option<i64> {
-    use windows::Win32::System::RemoteDesktop::{WTSSendMessageW, WTS_CURRENT_SERVER_HANDLE};
+    use windows::Win32::System::RemoteDesktop::{WTS_CURRENT_SERVER_HANDLE, WTSSendMessageW};
     use windows::Win32::UI::WindowsAndMessaging::{MESSAGEBOX_RESULT, MESSAGEBOX_STYLE};
     let id = console_session_with_a_person()?;
     let t: Vec<u16> = title.encode_utf16().collect();
@@ -832,7 +901,23 @@ fn show_in_console_session(title: &str, text_: &str, seconds: i64, buttons: i64)
     let mut answer = MESSAGEBOX_RESULT(0);
     // MB_SETFOREGROUND | MB_TOPMOST, as show_popup
     let style = MESSAGEBOX_STYLE(buttons as u32 | 0x00010000 | 0x00040000);
-    unsafe { WTSSendMessageW(Some(WTS_CURRENT_SERVER_HANDLE), id, windows::core::PCWSTR(t.as_ptr()), (t.len() * 2) as u32, windows::core::PCWSTR(x.as_ptr()), (x.len() * 2) as u32, style, seconds.max(1) as u32, &mut answer, true) }.ok()?;
+    // SAFETY: t and x are live wide strings passed with their own lengths in bytes; answer
+    // outlives the call, which waits for it.
+    unsafe {
+        WTSSendMessageW(
+            Some(WTS_CURRENT_SERVER_HANDLE),
+            id,
+            windows::core::PCWSTR(t.as_ptr()),
+            (t.len() * 2) as u32,
+            windows::core::PCWSTR(x.as_ptr()),
+            (x.len() * 2) as u32,
+            style,
+            seconds.max(1) as u32,
+            &mut answer,
+            true,
+        )
+    }
+    .ok()?;
     Some(answer.0 as i64)
 }
 
@@ -919,7 +1004,13 @@ pub fn before_cancel_capture(rec: &mut Recorder, root: &str, state: &str) -> Res
     out.push_str("\n== prologue.log (C:)\n");
     out.push_str(&std::fs::read_to_string(Path::new(state).join("prologue.log")).unwrap_or_default());
     out.push_str("\n== boots, last 6 h\n");
-    out.push_str(&rec.run("wevtutil", &["qe", "System", "/q:*[System[(EventID=12 or EventID=13 or EventID=41 or EventID=1074 or EventID=6008) and TimeCreated[timediff(@SystemTime) <= 21600000]]]", "/f:text", "/c:60"]).text());
+    out.push_str(
+        &rec.run(
+            "wevtutil",
+            &["qe", "System", "/q:*[System[(EventID=12 or EventID=13 or EventID=41 or EventID=1074 or EventID=6008) and TimeCreated[timediff(@SystemTime) <= 21600000]]]", "/f:text", "/c:60"],
+        )
+        .text(),
+    );
     let dir = Path::new(root).join("upgrade_").join("report");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let file = dir.join(format!("before-cancel-{}.txt", utc.replace([':', '-'], "")));
@@ -939,9 +1030,17 @@ pub fn facts(rec: &mut Recorder, root: &str) -> Result<Value, String> {
                        "OsCaption": text(&os["Caption"]), "OsBuild": int(&os["BuildNumber"]), "BiosVersion": text(&bios["SMBIOSBIOSVersion"]),
                        "Firmware": std::env::var("firmware_type").unwrap_or_default(), "SecureBoot": secure_boot()});
     let w = storage_wmi()?;
-    let part = w.query_where("MSFT_Partition", &["DiskNumber", "PartitionNumber", "Guid", "Size"], "DriveLetter='C'")?.into_iter().next().ok_or("No MSFT_Partition objects found with property 'DriveLetter' equal to 'C'. Verify the value of the property and retry.")?;
+    let part = w
+        .query_where("MSFT_Partition", &["DiskNumber", "PartitionNumber", "Guid", "Size"], "DriveLetter='C'")?
+        .into_iter()
+        .next()
+        .ok_or("No MSFT_Partition objects found with property 'DriveLetter' equal to 'C'. Verify the value of the property and retry.")?;
     let n = int(&part["DiskNumber"]);
-    let disk = w.query_where("MSFT_Disk", &["Number", "SerialNumber", "UniqueId", "Size"], &format!("Number={n}"))?.into_iter().next().ok_or_else(|| format!("No MSFT_Disk objects found with property 'Number' equal to '{n}'. Verify the value of the property and retry."))?;
+    let disk = w
+        .query_where("MSFT_Disk", &["Number", "SerialNumber", "UniqueId", "Size"], &format!("Number={n}"))?
+        .into_iter()
+        .next()
+        .ok_or_else(|| format!("No MSFT_Disk objects found with property 'Number' equal to '{n}'. Verify the value of the property and retry."))?;
     f["Disk"] = json!({"Number": n, "Serial": text(&disk["SerialNumber"]).split_whitespace().collect::<String>(), "UniqueId": text(&disk["UniqueId"]), "Size": int(&disk["Size"])});
     f["Partition"] = json!({"number": int(&part["PartitionNumber"]), "guid": text(&part["Guid"]), "size_bytes": int(&part["Size"])});
     f["Health"] = json!(disk_health(n, &text(&disk["UniqueId"])));
@@ -959,17 +1058,35 @@ pub fn facts(rec: &mut Recorder, root: &str) -> Result<Value, String> {
     f["StickError"] = Value::Null;
     let letter = &root[..1];
     let stick = (|| -> Result<Value, String> {
-        let sv = w.query_where("MSFT_Volume", &["UniqueId", "SizeRemaining"], &format!("DriveLetter='{letter}'"))?.into_iter().next().ok_or_else(|| format!("No MSFT_Volume objects found with property 'DriveLetter' equal to '{letter}'. Verify the value of the property and retry."))?;
-        let sp = w.query_where("MSFT_Partition", &["DiskNumber"], &format!("DriveLetter='{letter}'"))?.into_iter().next().ok_or_else(|| format!("No MSFT_Partition objects found with property 'DriveLetter' equal to '{letter}'. Verify the value of the property and retry."))?;
+        let sv = w
+            .query_where("MSFT_Volume", &["UniqueId", "SizeRemaining"], &format!("DriveLetter='{letter}'"))?
+            .into_iter()
+            .next()
+            .ok_or_else(|| format!("No MSFT_Volume objects found with property 'DriveLetter' equal to '{letter}'. Verify the value of the property and retry."))?;
+        let sp = w
+            .query_where("MSFT_Partition", &["DiskNumber"], &format!("DriveLetter='{letter}'"))?
+            .into_iter()
+            .next()
+            .ok_or_else(|| format!("No MSFT_Partition objects found with property 'DriveLetter' equal to '{letter}'. Verify the value of the property and retry."))?;
         let dn = int(&sp["DiskNumber"]);
-        let sd = w.query_where("MSFT_Disk", &["UniqueId", "Size", "BusType"], &format!("Number={dn}"))?.into_iter().next().ok_or_else(|| format!("No MSFT_Disk objects found with property 'Number' equal to '{dn}'. Verify the value of the property and retry."))?;
+        let sd = w
+            .query_where("MSFT_Disk", &["UniqueId", "Size", "BusType"], &format!("Number={dn}"))?
+            .into_iter()
+            .next()
+            .ok_or_else(|| format!("No MSFT_Disk objects found with property 'Number' equal to '{dn}'. Verify the value of the property and retry."))?;
         Ok(json!({"UniqueId": text(&sd["UniqueId"]), "Size": int(&sd["Size"]), "Bus": bus_type(&sd["BusType"]), "VolumeId": text(&sv["UniqueId"]), "Free": int(&sv["SizeRemaining"])}))
     })();
     match stick {
         Ok(v) => f["Stick"] = v,
         Err(e) => f["StickError"] = json!(e),
     }
-    f["AllDisks"] = Value::Array(w.query("MSFT_Disk", &["Number", "UniqueId", "Size", "BusType"]).unwrap_or_default().iter().map(|d| json!({"Number": int(&d["Number"]), "UniqueId": text(&d["UniqueId"]), "Size": int(&d["Size"]), "Bus": bus_type(&d["BusType"])})).collect());
+    f["AllDisks"] = Value::Array(
+        w.query("MSFT_Disk", &["Number", "UniqueId", "Size", "BusType"])
+            .unwrap_or_default()
+            .iter()
+            .map(|d| json!({"Number": int(&d["Number"]), "UniqueId": text(&d["UniqueId"]), "Size": int(&d["Size"]), "Bus": bus_type(&d["BusType"])}))
+            .collect(),
+    );
     f["Hiberfil"] = json!(Path::new("C:\\hiberfil.sys").exists());
     f["Pagefile"] = json!(Path::new("C:\\pagefile.sys").exists());
     Ok(f)

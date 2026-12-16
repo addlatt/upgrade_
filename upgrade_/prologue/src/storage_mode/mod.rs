@@ -23,7 +23,7 @@ pub mod flow;
 pub mod live;
 
 use crate::val::{at, int, items, s, truthy};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use upgrade_scan::ps::{eq_ci, re, starts_with_ci};
 
 /// The PowerShell harness this port follows.
@@ -63,12 +63,12 @@ pub fn class_codes(compatible_ids: &Value) -> Vec<String> {
     };
     let mut codes: Vec<String> = Vec::new();
     for c in entries {
-        if let Some(m) = re(r"CC_([0-9A-Fa-f]{4})", "i").find(&c) {
-            if let Some(g) = m.group(1) {
-                let x = c[g].to_uppercase();
-                if !codes.iter().any(|k| eq_ci(k, &x)) {
-                    codes.push(x);
-                }
+        if let Some(m) = re(r"CC_([0-9A-Fa-f]{4})", "i").find(&c)
+            && let Some(g) = m.group(1)
+        {
+            let x = c[g].to_uppercase();
+            if !codes.iter().any(|k| eq_ci(k, &x)) {
+                codes.push(x);
             }
         }
     }
@@ -97,7 +97,13 @@ pub fn storage_controllers(pnp: &Value) -> Vec<Value> {
             let compat: Vec<String> = match at(d, "CompatibleID") {
                 Value::Array(l) => l.iter().filter(|v| truthy(v)).map(s).collect(),
                 Value::Null => vec![],
-                other => if truthy(other) { vec![s(other)] } else { vec![] },
+                other => {
+                    if truthy(other) {
+                        vec![s(other)]
+                    } else {
+                        vec![]
+                    }
+                }
             };
             out.push(json!({
                 "Name": s(at(d, "Name")), "PciId": pci,
@@ -178,8 +184,20 @@ pub fn is_safe_mode(option_value: Option<i64>) -> bool {
 pub fn leg_outcome(leg: i64, first_mode: &str, this_mode: &str) -> &'static str {
     let same = eq_ci(this_mode, first_mode);
     match leg {
-        2 => if same { "mode-unchanged" } else { "changed" },
-        3 => if same { "restored" } else { "not-restored" },
+        2 => {
+            if same {
+                "mode-unchanged"
+            } else {
+                "changed"
+            }
+        }
+        3 => {
+            if same {
+                "restored"
+            } else {
+                "not-restored"
+            }
+        }
         _ => "unexpected-leg",
     }
 }
@@ -208,11 +226,7 @@ pub fn safe_marker_lines(lines: &[String]) -> Vec<Value> {
         .iter()
         .filter_map(|l| {
             let p: Vec<&str> = l.split('|').collect();
-            if p.len() >= 4 {
-                Some(json!({"Utc": p[0], "RunAs": p[1], "OptionValue": p[2], "UptimeSeconds": p[3], "Source": "runonce-signin"}))
-            } else {
-                None
-            }
+            if p.len() >= 4 { Some(json!({"Utc": p[0], "RunAs": p[1], "OptionValue": p[2], "UptimeSeconds": p[3], "Source": "runonce-signin"})) } else { None }
         })
         .collect()
 }
@@ -224,10 +238,10 @@ pub fn safe_marker_line(utc: &str, run_as: &str, option_value: i64, uptime_secon
 
 /// Get-SmFlowResult: the flow's own verdict from its record.
 pub fn flow_result(stage: &str, legs: i64, last_outcome: &str) -> String {
-    if let Some(head) = stage.get(..8) {
-        if eq_ci(head, "stopped:") {
-            return stage[8..].to_string();
-        }
+    if let Some(head) = stage.get(..8)
+        && eq_ci(head, "stopped:")
+    {
+        return stage[8..].to_string();
     }
     if legs >= 3 {
         return last_outcome.to_string();
@@ -280,8 +294,19 @@ pub fn leg_record(n: i64, utc: &str, asked: &str, report: &Value, report_file: &
 
 /// The leg's log line.
 pub fn leg_line(leg: &Value) -> String {
-    let ctrls: Vec<String> = items(at(leg, "Controllers")).iter().map(|c| format!("{}[{}] {}", s(at(c, "PciId")), items(at(c, "Classes")).iter().map(|v| s(v)).collect::<Vec<_>>().join("/"), s(at(c, "Service")))).collect();
-    format!("  leg {}: mode={}  controllers={}  check={} '{}'  verdict={}", int(at(leg, "N")), s(at(leg, "Mode")), ctrls.join("; "), s(at(leg, "Check.Status")), s(at(leg, "Check.Detail")), s(at(leg, "Check.Verdict")))
+    let ctrls: Vec<String> = items(at(leg, "Controllers"))
+        .iter()
+        .map(|c| format!("{}[{}] {}", s(at(c, "PciId")), items(at(c, "Classes")).iter().map(|v| s(v)).collect::<Vec<_>>().join("/"), s(at(c, "Service"))))
+        .collect();
+    format!(
+        "  leg {}: mode={}  controllers={}  check={} '{}'  verdict={}",
+        int(at(leg, "N")),
+        s(at(leg, "Mode")),
+        ctrls.join("; "),
+        s(at(leg, "Check.Status")),
+        s(at(leg, "Check.Detail")),
+        s(at(leg, "Check.Verdict"))
+    )
 }
 
 /// The record on the stick and in the state directory (`storage-mode/1`).
@@ -291,7 +316,19 @@ pub fn record(st: &Value) -> Value {
         "schema": "storage-mode/1", "harness_version": FOLLOWS_HARNESS, "harness_program": version_line(),
         "flow_result": flow_result(&s(at(st, "Stage")), legs, &s(at(st, "LastOutcome"))),
     });
-    for (k, from) in [("facts", "Facts"), ("legs", "Legs"), ("resumes", "Resumes"), ("safe_boots", "SafeBoots"), ("safe_entry", "SafeEntry"), ("fw_reboots", "FwReboots"), ("cleanup", "Cleanup"), ("notice", "Notice"), ("stage", "Stage"), ("started_utc", "StartedUtc"), ("updated_utc", "UpdatedUtc")] {
+    for (k, from) in [
+        ("facts", "Facts"),
+        ("legs", "Legs"),
+        ("resumes", "Resumes"),
+        ("safe_boots", "SafeBoots"),
+        ("safe_entry", "SafeEntry"),
+        ("fw_reboots", "FwReboots"),
+        ("cleanup", "Cleanup"),
+        ("notice", "Notice"),
+        ("stage", "Stage"),
+        ("started_utc", "StartedUtc"),
+        ("updated_utc", "UpdatedUtc"),
+    ] {
         r[k] = st.get(from).cloned().unwrap_or(Value::Null);
     }
     r
@@ -304,7 +341,17 @@ pub fn cleanup_words(cleanup: &Value) -> String {
 
 /// The facts line of the start.
 pub fn facts_line(f: &Value, root: &str) -> String {
-    format!("  {} {}   BIOS {}   {} {}   Secure Boot {}   BitLocker {}   stick on {} as {root}", s(at(f, "Vendor")), s(at(f, "Model")), s(at(f, "BiosVersion")), s(at(f, "OsCaption")), s(at(f, "OsBuild")), s(at(f, "SecureBoot")), s(at(f, "BitLocker")), s(at(f, "StickBus")))
+    format!(
+        "  {} {}   BIOS {}   {} {}   Secure Boot {}   BitLocker {}   stick on {} as {root}",
+        s(at(f, "Vendor")),
+        s(at(f, "Model")),
+        s(at(f, "BiosVersion")),
+        s(at(f, "OsCaption")),
+        s(at(f, "OsBuild")),
+        s(at(f, "SecureBoot")),
+        s(at(f, "BitLocker")),
+        s(at(f, "StickBus"))
+    )
 }
 
 pub const BITLOCKER_REFUSAL: &str = "BitLocker protection is ON for C:. A Safe Mode boot through a copied boot entry can trip BitLocker recovery; suspend BitLocker (manage-bde -protectors -disable C:) or run this on a machine without it. Nothing was changed.";
@@ -333,12 +380,17 @@ pub fn explanation_text(mode: &str, ask: &str, back: &str) -> String {
 
 /// The finish notice around a result's own words.
 pub fn finish_text(result: &str, text: &str) -> String {
-    format!("Storage-mode test finished: {result}.\n\n{text}\n\nEverything the test armed has been removed (boot entry copy, one-time boot sequence, RunOnce, startup task). The record is on the USB stick in upgrade_\\storage-mode\\.")
+    format!(
+        "Storage-mode test finished: {result}.\n\n{text}\n\nEverything the test armed has been removed (boot entry copy, one-time boot sequence, RunOnce, startup task). The record is on the USB stick in upgrade_\\storage-mode\\."
+    )
 }
 
 /// A stop's notice: what went wrong, and that nothing armed is left.
 pub fn error_text(msg: &str, state: &str, stick_found: bool) -> String {
-    format!("The storage-mode test stopped with an error and cleaned up after itself:\n{msg}\n\nNothing armed is left behind. The record is in {state}{}", if stick_found { " and on the stick (upgrade_\\storage-mode\\)." } else { "." })
+    format!(
+        "The storage-mode test stopped with an error and cleaned up after itself:\n{msg}\n\nNothing armed is left behind. The record is in {state}{}",
+        if stick_found { " and on the stick (upgrade_\\storage-mode\\)." } else { "." }
+    )
 }
 
 /// The mode to ask for back: the first leg's, when it was one of the two.

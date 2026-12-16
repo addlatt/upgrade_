@@ -87,29 +87,29 @@ mod clock;
 mod console_hook;
 mod efi;
 mod goback;
-mod walkaway;
 mod gpt;
 mod graphics;
+mod walkaway;
 // Reclaim's writers (the table writer, the move, the run from the stick):
 // built and tested on images; not yet held on the rig (RISKS R41, V15).
 mod gpttable;
+mod hw;
+mod ntfsread;
+mod power;
+mod programs;
+mod pull;
+mod pullrun;
 mod reclaim;
 mod reclaimrun;
-mod hw;
-mod programs;
-mod power;
-mod pull;
-mod ntfsread;
-mod pullrun;
 mod rollback;
+mod ssh;
 mod sticks;
 mod stickwrite;
-mod ssh;
 mod summary;
 mod wifi;
 mod zone;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 
@@ -150,14 +150,27 @@ fn save_public(root: &str, v: &Value) -> Result<(), String> {
 pub(crate) fn record_pull(r: &str, out: &Value) -> Result<(), String> {
     let root = if r.is_empty() { "/" } else { r };
     let mut s = public_summary(root)?;
-    let folders: Vec<Value> = out["folders"].as_array().cloned().unwrap_or_default().iter().map(|f| json!({
-        "name": f["name"], "to": f["to"],
-        "copied": f["copied"].as_u64().unwrap_or(0) + f["already_copied"].as_u64().unwrap_or(0),
-        "bytes": f["bytes"], "failed": f["failed"].as_array().map_or(0, Vec::len),
-        "renamed": f["renamed"].as_array().map_or(0, Vec::len), "in_onedrive": f["in_onedrive"],
-    })).collect();
-    let bookmarks: Vec<Value> = out["bookmarks"].as_array().cloned().unwrap_or_default().iter()
-        .map(|b| json!({ "browser": b["browser"], "result": b["result"], "bookmarks": b["bookmarks"], "why": b["why"], "file_name": b["file"].as_str().and_then(|f| f.rsplit('/').next()) })).collect();
+    let folders: Vec<Value> = out["folders"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .map(|f| {
+            json!({
+                "name": f["name"], "to": f["to"],
+                "copied": f["copied"].as_u64().unwrap_or(0) + f["already_copied"].as_u64().unwrap_or(0),
+                "bytes": f["bytes"], "failed": f["failed"].as_array().map_or(0, Vec::len),
+                "renamed": f["renamed"].as_array().map_or(0, Vec::len), "in_onedrive": f["in_onedrive"],
+            })
+        })
+        .collect();
+    let bookmarks: Vec<Value> = out["bookmarks"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .map(|b| json!({ "browser": b["browser"], "result": b["result"], "bookmarks": b["bookmarks"], "why": b["why"], "file_name": b["file"].as_str().and_then(|f| f.rsplit('/').next()) }))
+        .collect();
     s["files"] = json!({ "result": out["result"], "chosen": out["chosen"], "why": out["why"], "folders": folders, "bytes": out["bytes"], "key": out["key"], "bookmarks": bookmarks });
     save_public(root, &s)
 }
@@ -224,13 +237,25 @@ fn first_start(root: &str, rtc: &str) -> i32 {
     // a reader that meets a version it does not understand refuses, not guesses
     let job = match read_json(&format!("{}/job.json", handoff)) {
         Ok(j) if j.get("schema") == Some(&json!("job/1")) => j,
-        Ok(j) => { eprintln!("settle-in: job schema {} is not job/1; refusing", j.get("schema").unwrap_or(&Value::Null)); return 2; }
-        Err(e) => { eprintln!("settle-in: {}", e); return 2; }
+        Ok(j) => {
+            eprintln!("settle-in: job schema {} is not job/1; refusing", j.get("schema").unwrap_or(&Value::Null));
+            return 2;
+        }
+        Err(e) => {
+            eprintln!("settle-in: {}", e);
+            return 2;
+        }
     };
     let outcome = match read_json(&format!("{}/outcome.json", handoff)) {
         Ok(o) if o.get("schema") == Some(&json!("outcome/1")) => o,
-        Ok(o) => { eprintln!("settle-in: outcome schema {} is not outcome/1; refusing", o.get("schema").unwrap_or(&Value::Null)); return 2; }
-        Err(e) => { eprintln!("settle-in: {}", e); return 2; }
+        Ok(o) => {
+            eprintln!("settle-in: outcome schema {} is not outcome/1; refusing", o.get("schema").unwrap_or(&Value::Null));
+            return 2;
+        }
+        Err(e) => {
+            eprintln!("settle-in: {}", e);
+            return 2;
+        }
     };
     if let Err(e) = std::fs::create_dir_all(&state) {
         eprintln!("settle-in: {}: {}", state, e);
@@ -328,9 +353,7 @@ fn reclaim_entry(root: &str, job: &Value) -> &'static str {
     }
     let dir = format!("{}/usr/share/applications", root.trim_end_matches('/'));
     let path = format!("{}/upgrade_-reclaim.desktop", dir);
-    let ok = std::fs::create_dir_all(&dir).is_ok()
-        && std::fs::write(&path, RECLAIM_DESKTOP).is_ok()
-        && std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).is_ok();
+    let ok = std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&path, RECLAIM_DESKTOP).is_ok() && std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).is_ok();
     if ok { "placed" } else { "could not be placed" }
 }
 
@@ -343,7 +366,11 @@ fn go_back(args: &[String], root: &str) -> i32 {
             // a kept Windows: the way back is the rollback (decided 2026-10-12, the owner)
             if summary.as_ref().and_then(|s| s.get("windows_kept")) == Some(&json!(true)) {
                 let s = goback::kept_screen(&before);
-                if args.iter().any(|a| a == "--text") { print!("{}", summary::text(&s)); } else { println!("{}", s); }
+                if args.iter().any(|a| a == "--text") {
+                    print!("{}", summary::text(&s));
+                } else {
+                    println!("{}", s);
+                }
                 return 0;
             }
             let pc = goback::this_computer(root);
@@ -410,8 +437,14 @@ fn walkaway_cmd(args: &[String], root: &str) -> i32 {
                 return 1;
             }
             match walkaway::undo() {
-                Ok(v) => { println!("{}", v); 0 }
-                Err(e) => { println!("{}", json!({ "result": "stopped", "why": e })); 1 }
+                Ok(v) => {
+                    println!("{}", v);
+                    0
+                }
+                Err(e) => {
+                    println!("{}", json!({ "result": "stopped", "why": e }));
+                    1
+                }
             }
         }
         Some("prepare") => {
@@ -540,7 +573,7 @@ fn walkaway_cmd(args: &[String], root: &str) -> i32 {
             ok!("ssh", ssh.clone());
             let edition_name = goback::edition_name(&before, Some(&windows)).unwrap_or_else(|| format!("Windows {}", windows));
             let job_id = format!("go-back-{}", started.replace([':', '-'], ""));
-            let job = walkaway::job(&job_id, &started, walkaway::SENTENCE, &windows, edition, &edition_name, &entry["language"].as_str().unwrap_or("en-us").to_string(), &account, &drives, &entry, &wifi);
+            let job = walkaway::job(&job_id, &started, walkaway::SENTENCE, &windows, edition, &edition_name, entry["language"].as_str().unwrap_or("en-us"), &account, &drives, &entry, &wifi);
             let mut job = job;
             job["clock"] = clock;
             job["ssh"] = ssh;
@@ -585,7 +618,9 @@ fn walkaway_cmd(args: &[String], root: &str) -> i32 {
             }
         }
         _ => {
-            eprintln!("usage: settle-in go-back walkaway plan [--language xx-yy] | prepare --sentence S --account NAME --serial S --size N --typed MODEL [--language xx-yy] [--cache DIR] [--image NEWFILE] [--no-boot-entry]");
+            eprintln!(
+                "usage: settle-in go-back walkaway plan [--language xx-yy] | prepare --sentence S --account NAME --serial S --size N --typed MODEL [--language xx-yy] [--cache DIR] [--image NEWFILE] [--no-boot-entry]"
+            );
             64
         }
     }
@@ -593,9 +628,7 @@ fn walkaway_cmd(args: &[String], root: &str) -> i32 {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let opt = |name: &str, default: &str| {
-        args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned().unwrap_or_else(|| default.to_string())
-    };
+    let opt = |name: &str, default: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned().unwrap_or_else(|| default.to_string());
     match args.first().map(String::as_str) {
         Some("--version") => println!("settle-in {}", VERSION),
         Some("first-start") => std::process::exit(first_start(&opt("--root", "/"), &opt("--rtc", "/dev/rtc0"))),
@@ -652,12 +685,19 @@ fn main() {
                 Some("disarm") => reclaimrun::live::disarm(&root),
                 Some("run") => std::process::exit(reclaimrun::live::onstick(&opt("--stick", "/run/install/repo"), &now_iso())),
                 _ => {
-                    eprintln!("usage: settle-in reclaim plan [--windows-mount DIR] [--delete-also N,N|none] | words | check [--delete-also N,N|none] | arm --typed SENTENCE [--delete-also N,N|none] | disarm | run --stick DIR");
+                    eprintln!(
+                        "usage: settle-in reclaim plan [--windows-mount DIR] [--delete-also N,N|none] | words | check [--delete-also N,N|none] | arm --typed SENTENCE [--delete-also N,N|none] | disarm | run --stick DIR"
+                    );
                     std::process::exit(64);
                 }
             };
             println!("{}", serde_json::to_string_pretty(&r).unwrap_or_default());
-            std::process::exit(match r["result"].as_str() { Some("plan") | Some("ready") | Some("undone") => 0, None => 0, Some("refused") => 1, _ => 2 });
+            std::process::exit(match r["result"].as_str() {
+                Some("plan") | Some("ready") | Some("undone") => 0,
+                None => 0,
+                Some("refused") => 1,
+                _ => 2,
+            });
         }
         Some("pull") => {
             // the file pull (decided 2026-11-07, the owner)
@@ -697,7 +737,11 @@ fn main() {
                 }
             };
             println!("{}", serde_json::to_string_pretty(&r).unwrap_or_default());
-            std::process::exit(match r["result"].as_str() { Some("plan") | Some("nothing-to-do") | Some("done") => 0, Some("refused") => 1, _ => 2 });
+            std::process::exit(match r["result"].as_str() {
+                Some("plan") | Some("nothing-to-do") | Some("done") => 0,
+                Some("refused") => 1,
+                _ => 2,
+            });
         }
         Some("rollback") => {
             let root = opt("--root", "/");
@@ -715,7 +759,11 @@ fn main() {
             }
             let r = rollback::live::run(&root, stick.as_deref(), dry, &now_iso());
             println!("{}", r);
-            std::process::exit(match r["result"].as_str() { Some("done") | Some("plan") => 0, Some("refused") => 1, _ => 2 });
+            std::process::exit(match r["result"].as_str() {
+                Some("done") | Some("plan") => 0,
+                Some("refused") => 1,
+                _ => 2,
+            });
         }
         _ => {
             eprintln!("usage: settle-in first-start [--root DIR] [--rtc DEVICE] | summary [--root DIR] [--text] | remove-old-boot-entry [--root DIR] | console-hook [--root DIR] | --version");

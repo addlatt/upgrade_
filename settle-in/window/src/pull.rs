@@ -17,7 +17,7 @@
 //! only that, and only ever from what its own walk found.
 
 use eframe::egui;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
@@ -246,9 +246,8 @@ fn spawn(ctx: &egui::Context, args: Vec<String>, key: Option<String>, only: Opti
             }
         }
         let st = child.wait().ok().and_then(|s| s.code());
-        let v = serde_json::from_str::<Value>(&rest).unwrap_or_else(|_| {
-            json!({ "result": "stopped", "why": [if st == Some(126) { "the password was not given" } else { "the program gave no answer" }] })
-        });
+        let v =
+            serde_json::from_str::<Value>(&rest).unwrap_or_else(|_| json!({ "result": "stopped", "why": [if st == Some(126) { "the password was not given" } else { "the program gave no answer" }] }));
         let _ = tx.send(Msg::Done(v));
         ctx.request_repaint();
     });
@@ -257,7 +256,16 @@ fn spawn(ctx: &egui::Context, args: Vec<String>, key: Option<String>, only: Opti
 
 impl Pull {
     pub fn new(ctx: &egui::Context) -> Self {
-        Pull { tops: Vec::new(), only: None, page: Page::Checking, plan: json!({}), result: json!({}), progress: json!({}), key: String::new(), rx: Some(spawn(ctx, vec!["pull".into(), "check".into()], None, None)) }
+        Pull {
+            tops: Vec::new(),
+            only: None,
+            page: Page::Checking,
+            plan: json!({}),
+            result: json!({}),
+            progress: json!({}),
+            key: String::new(),
+            rx: Some(spawn(ctx, vec!["pull".into(), "check".into()], None, None)),
+        }
     }
 
     fn typed_key(&self) -> Option<String> {
@@ -273,8 +281,18 @@ impl Pull {
 
     /// What the core will not copy from any folder, and why, folded away.
     fn not_copied(&self, ui: &mut egui::Ui) {
-        let skipped: Vec<String> = self.plan["folders"].as_array().into_iter().flatten()
-            .flat_map(|f| f["not_copied"].as_array().cloned().unwrap_or_default().into_iter().map(move |n| format!("{}/{}: {}", f["name"].as_str().unwrap_or(""), n["path"].as_str().unwrap_or(""), n["why"].as_str().unwrap_or(""))))
+        let skipped: Vec<String> = self.plan["folders"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|f| {
+                f["not_copied"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(move |n| format!("{}/{}: {}", f["name"].as_str().unwrap_or(""), n["path"].as_str().unwrap_or(""), n["why"].as_str().unwrap_or("")))
+            })
             .collect();
         if !skipped.is_empty() {
             egui::CollapsingHeader::new(format!("Not copied ({})", skipped.len())).show(ui, |ui| {
@@ -308,8 +326,13 @@ impl Pull {
                     self.rx = None;
                     match self.page {
                         Page::Checking => {
-                            self.tops = d["folders"].as_array().into_iter().flatten().filter(|f| f["entries"].as_array().is_some_and(|e| !e.is_empty()))
-                                .map(|f| Node::top(f["name"].as_str().unwrap_or(""), &f["entries"])).collect();
+                            self.tops = d["folders"]
+                                .as_array()
+                                .into_iter()
+                                .flatten()
+                                .filter(|f| f["entries"].as_array().is_some_and(|e| !e.is_empty()))
+                                .map(|f| Node::top(f["name"].as_str().unwrap_or(""), &f["entries"]))
+                                .collect();
                             // a copy that stopped is offered again as it was chosen
                             if let Some(last) = d["last_only"].as_object() {
                                 for t in &mut self.tops {
@@ -364,7 +387,13 @@ impl Pull {
                     }
                     ui.add_space(6.0);
                     let (n, all_n, b, all_b) = self.totals();
-                    let line = w["chosen"].as_str().unwrap_or("").replace("{files}", &n.to_string()).replace("{all_files}", &all_n.to_string()).replace("{size}", &size(b)).replace("{all_size}", &size(all_b));
+                    let line = w["chosen"]
+                        .as_str()
+                        .unwrap_or("")
+                        .replace("{files}", &n.to_string())
+                        .replace("{all_files}", &all_n.to_string())
+                        .replace("{size}", &size(b))
+                        .replace("{all_size}", &size(all_b));
                     ui.label(egui::RichText::new(line).strong());
                     if !self.fits() {
                         let free = size(self.plan["free"].as_u64().unwrap_or(0));
@@ -427,11 +456,9 @@ impl Pull {
                             self.rx = Some(spawn(ctx, vec!["pull".into(), "run".into()], self.typed_key(), self.only.clone()));
                             self.page = Page::Copying;
                         }
-                    } else if w["key_field"].is_string() || self.plan["result"] == "refused" {
-                        if ui.add_enabled(!busy, egui::Button::new("Check again")).clicked() {
-                            self.rx = Some(spawn(ctx, vec!["pull".into(), "check".into()], self.typed_key(), None));
-                            self.page = Page::Checking;
-                        }
+                    } else if (w["key_field"].is_string() || self.plan["result"] == "refused") && ui.add_enabled(!busy, egui::Button::new("Check again")).clicked() {
+                        self.rx = Some(spawn(ctx, vec!["pull".into(), "check".into()], self.typed_key(), None));
+                        self.page = Page::Checking;
                     }
                 }
                 Page::Result if self.result["result"] == "stopped" || self.result["result"] == "done-with-failures" => {

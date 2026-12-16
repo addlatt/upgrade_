@@ -54,14 +54,7 @@ impl Machine for Real {
         if rc != 0 {
             return Err(format!("reading {} failed: {}", self.rtc_path, std::io::Error::last_os_error()));
         }
-        Ok(Civil {
-            year: t.tm_year as i64 + 1900,
-            month: t.tm_mon as u32 + 1,
-            day: t.tm_mday as u32,
-            hour: t.tm_hour as u32,
-            minute: t.tm_min as u32,
-            second: t.tm_sec as u32,
-        })
+        Ok(Civil { year: t.tm_year as i64 + 1900, month: t.tm_mon as u32 + 1, day: t.tm_mday as u32, hour: t.tm_hour as u32, minute: t.tm_min as u32, second: t.tm_sec as u32 })
     }
 
     fn rtc_write(&mut self, c: &Civil) -> Result<(), String> {
@@ -84,10 +77,7 @@ impl Machine for Real {
     }
 
     fn system_now(&mut self) -> i64 {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0)
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
     }
 
     fn set_system_clock(&mut self, unix: i64) -> Result<(), String> {
@@ -103,6 +93,8 @@ impl Machine for Real {
     fn kernel_synchronized(&mut self) -> bool {
         // SAFETY: modes = 0 only reads the kernel's time state.
         let mut tx: libc::timex = unsafe { std::mem::zeroed() };
+        // SAFETY: tx is a live timex with modes = 0, so the call only reads the kernel's time
+        // state into it.
         let state = unsafe { libc::adjtimex(&mut tx) };
         state >= 0 && state != libc::TIME_ERROR && (tx.status & STA_UNSYNC) == 0
     }

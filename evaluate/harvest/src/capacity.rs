@@ -21,8 +21,8 @@ pub struct Capacity {
     pub best_external: Option<Drive>,
 }
 
-/// Get-HarvestCapacity: needed = 1.1 x what Windows uses + the user folders
-/// + the browser data. The best drive is the one with the most free space
+/// Get-HarvestCapacity: needed = 1.1 x what Windows uses + the user folders +
+/// the browser data. The best drive is the one with the most free space
 /// (of equals, the later one, as PowerShell's descending sort leaves them).
 pub fn capacity(user_folder_bytes: &[i64], browser_bytes: &[i64], external: &[Drive], windows_used_bytes: i64) -> Capacity {
     let user: i64 = user_folder_bytes.iter().sum();

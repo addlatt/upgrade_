@@ -87,9 +87,7 @@ impl Volume {
             let next = {
                 let index = f.directory_index(&mut *fs).map_err(|e| format!("{}: {}", rel, e))?;
                 let mut finder = index.finder();
-                let entry = NtfsFileNameIndex::find(&mut finder, &self.ntfs, &mut *fs, part)
-                    .ok_or_else(|| format!("{}: {} is not there", rel, part))?
-                    .map_err(err)?;
+                let entry = NtfsFileNameIndex::find(&mut finder, &self.ntfs, &mut *fs, part).ok_or_else(|| format!("{}: {} is not there", rel, part))?.map_err(err)?;
                 entry.to_file(&self.ntfs, &mut *fs).map_err(err)?
             };
             f = next;
@@ -131,28 +129,26 @@ impl Volume {
             attrib |= 0x10;
         }
         let (mut len, mut on_disk, mut packed) = (0u64, Some(0u64), false);
-        if !dir {
-            if let Some(item) = f.data(&mut *fs, "") {
-                let item = item.map_err(err)?;
-                let a = item.to_attribute().map_err(err)?;
-                packed = a.flags().intersects(NtfsAttributeFlags::COMPRESSED | NtfsAttributeFlags::ENCRYPTED);
-                let v = a.value(&mut *fs).map_err(err)?;
-                len = v.len();
-                on_disk = match &v {
-                    ntfs::attribute_value::NtfsAttributeValue::Resident(_) => Some(len),
-                    ntfs::attribute_value::NtfsAttributeValue::NonResident(nr) => {
-                        let mut n = 0u64;
-                        for run in nr.data_runs() {
-                            let run = run.map_err(err)?;
-                            if run.data_position().value().is_some() {
-                                n += run.allocated_size();
-                            }
+        if !dir && let Some(item) = f.data(&mut *fs, "") {
+            let item = item.map_err(err)?;
+            let a = item.to_attribute().map_err(err)?;
+            packed = a.flags().intersects(NtfsAttributeFlags::COMPRESSED | NtfsAttributeFlags::ENCRYPTED);
+            let v = a.value(&mut *fs).map_err(err)?;
+            len = v.len();
+            on_disk = match &v {
+                ntfs::attribute_value::NtfsAttributeValue::Resident(_) => Some(len),
+                ntfs::attribute_value::NtfsAttributeValue::NonResident(nr) => {
+                    let mut n = 0u64;
+                    for run in nr.data_runs() {
+                        let run = run.map_err(err)?;
+                        if run.data_position().value().is_some() {
+                            n += run.allocated_size();
                         }
-                        Some(n.min(len))
                     }
-                    ntfs::attribute_value::NtfsAttributeValue::AttributeListNonResident(_) => None,
-                };
-            }
+                    Some(n.min(len))
+                }
+                ntfs::attribute_value::NtfsAttributeValue::AttributeListNonResident(_) => None,
+            };
         }
         packed |= !dir && attrib & (0x800 | 0x4000) != 0;
         Ok(Entry { name, dir, len, on_disk, attrib, reparse_tag: tag, packed, mtime: unix(u64at(0x08)), atime: unix(u64at(0x18)) })
@@ -231,7 +227,7 @@ fn read_full<V: NtfsReadSeek, T: Read + Seek>(v: &mut V, fs: &mut T, b: &mut [u8
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pull::{walk, Listing, Seen, Tree};
+    use crate::pull::{Listing, Seen, Tree, walk};
     use serde_json::Value;
     use sha2::{Digest, Sha256};
 
@@ -318,10 +314,12 @@ mod tests {
         for (rel, size) in &w.copy {
             let e = entries.iter().find(|e| e["rel"] == rel.as_str()).unwrap();
             let mut h = Sha256::new();
-            let n = v.read(&format!("{}/{}", docs, rel), &mut |b| {
-                h.update(b);
-                Ok(())
-            }).unwrap();
+            let n = v
+                .read(&format!("{}/{}", docs, rel), &mut |b| {
+                    h.update(b);
+                    Ok(())
+                })
+                .unwrap();
             assert_eq!(n, *size, "{}", rel);
             if let Some(want) = e["sha256"].as_str() {
                 assert_eq!(hex(&h.finalize()), want, "{} reads back as Windows wrote it", rel);

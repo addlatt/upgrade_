@@ -11,3 +11,6 @@ license = "GPL-3.0-only"
 # the file is written on the machine being converted, after its checks.
 [dependencies]
 serde_json = "1"
+
+[lints]
+workspace = true

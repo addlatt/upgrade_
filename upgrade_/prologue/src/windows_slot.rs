@@ -10,7 +10,7 @@
 //! files, the guard task and the guard's stand-down.
 
 use crate::val::{at, s, truthy};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub const WINDOWS_SLOT_REL: &str = "EFI\\Microsoft\\Boot\\bootmgfw.efi";
 pub const KEPT_REL: &str = "EFI\\Microsoft\\Boot\\bootmgfw-kept.efi";
@@ -91,7 +91,7 @@ pub fn grub_env_without(bytes: &[u8], key: &str) -> Vec<u8> {
     let text: String = bytes.iter().take_while(|b| **b != 0).map(|b| if *b < 128 { *b as char } else { '?' }).collect();
     let mut kept: Vec<&str> = Vec::new();
     for l in text.lines() {
-        if l.starts_with(&format!("{key}=")) || l.chars().all(|c| c == '#') && kept.len() > 0 {
+        if l.starts_with(&format!("{key}=")) || l.chars().all(|c| c == '#') && !kept.is_empty() {
             continue;
         }
         kept.push(l);
@@ -128,10 +128,10 @@ pub fn apply_plan(slot: Option<&str>, kept: Option<&str>, shim: Option<&str>, sn
     if slot == shim {
         return Ok(json!({"AlreadyApplied": true, "MoveKept": false, "Reason": "shim is already in Windows' slot"}));
     }
-    if let Some(k) = kept {
-        if k != slot {
-            return Err(format!("a kept copy already exists ({}) and differs from the loader in the slot ({}); refusing to overwrite it", &k[..12.min(k.len())], &slot[..12.min(slot.len())]));
-        }
+    if let Some(k) = kept
+        && k != slot
+    {
+        return Err(format!("a kept copy already exists ({}) and differs from the loader in the slot ({}); refusing to overwrite it", &k[..12.min(k.len())], &slot[..12.min(slot.len())]));
     }
     let matches_snapshot = snapshot.map(|x| x == slot);
     Ok(json!({"AlreadyApplied": false, "MoveKept": kept.is_none(), "SlotSha": slot, "ShimSha": shim, "MatchesSnapshot": matches_snapshot,
@@ -247,7 +247,9 @@ pub mod live {
 
     /// The guard task's XML: SYSTEM at startup, like the resume task, running `guard`.
     fn guard_task_xml(exe: &str, state: &str) -> String {
-        plive::resume_task_xml(exe, state).replace("<Arguments>resume --state-dir", "<Arguments>guard --state-dir").replace("continue the conversion after a restart (removed by the prologue itself)", "keep shim in Windows' slot after Windows' servicing (RISKS R22; removed by the rollback)")
+        plive::resume_task_xml(exe, state)
+            .replace("<Arguments>resume --state-dir", "<Arguments>guard --state-dir")
+            .replace("continue the conversion after a restart (removed by the prologue itself)", "keep shim in Windows' slot after Windows' servicing (RISKS R22; removed by the rollback)")
     }
 
     fn register_guard(rec: &mut Recorder, state: &str) -> Result<(), String> {

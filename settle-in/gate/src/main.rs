@@ -30,7 +30,7 @@ mod logic;
 mod win;
 
 use logic::{Found, Seen};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -144,8 +144,11 @@ fn run() -> i32 {
     let Some(stick) = stick else {
         // nowhere to write a record: say on screen what WinPE can see instead
         let seen: Vec<String> = ('C'..='Z').map(|c| format!("{}:", c)).filter(|l| std::path::Path::new(&format!("{}\\", l)).exists()).collect();
-        let why = format!("the instructions from Linux were not found on this USB stick after {} s (drives seen: {}; this reason could not be written to the stick)",
-            t0.elapsed().as_secs(), if seen.is_empty() { "none".to_string() } else { seen.join(" ") });
+        let why = format!(
+            "the instructions from Linux were not found on this USB stick after {} s (drives seen: {}; this reason could not be written to the stick)",
+            t0.elapsed().as_secs(),
+            if seen.is_empty() { "none".to_string() } else { seen.join(" ") }
+        );
         return refuse_and_restart(None, rec, &why);
     };
     let rec_path = format!("{}\\upgrade_\\go-back-gate.json", stick);
@@ -173,7 +176,7 @@ fn run() -> i32 {
         let handed = st.as_ref().map(|s| s.success()).unwrap_or(false);
         again.push(json!({ "utc": now_utc(), "gate_version": VERSION, "handed_to_windows": handed }));
         p["started_again"] = json!(again);
-        let _ = save(&rec_path, &p);   // a note only; the crossing itself is already recorded
+        let _ = save(&rec_path, &p); // a note only; the crossing itself is already recorded
         win::clear();
         print!("{}", logic::after_crossing_screen(handed));
         if handed {

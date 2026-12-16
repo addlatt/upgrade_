@@ -7,11 +7,11 @@
 
 use super::events::{self, within};
 use super::win::{now_local, run_tool, wide};
-use super::wmi::{Wmi, BITLOCKER, CIMV2, STORAGE, WMI_ROOT};
+use super::wmi::{BITLOCKER, CIMV2, STORAGE, WMI_ROOT, Wmi};
 use crate::facts::DiskEvent;
 use crate::parse::{chkdsk_event, defrag_259, disk_events, diskpart_query_max, fsutil_dirty, smart_attributes};
-use crate::ps::{matches, round1, Stamp};
-use serde_json::{json, Value};
+use crate::ps::{Stamp, matches, round1};
+use serde_json::{Value, json};
 
 const GB: f64 = 1073741824.0;
 const DAY: i64 = 86400;
@@ -305,8 +305,7 @@ pub fn last_unmovable_file(since: Stamp) -> Option<String> {
         events::query("Application", &format!("*[System[Provider[@Name='Microsoft-Windows-Defrag'] and (EventID=259) and {}]]", within(600)))
             .ok()?
             .into_iter()
-            .filter(|e| e.time_local >= since)
-            .next()
+            .find(|e| e.time_local >= since)
             .and_then(|e| defrag_259(&e.message))
     };
     read().or_else(|| {
@@ -353,7 +352,8 @@ fn smart_facts(disk_number: i64) -> Value {
     let Some(data) = data else { return json!({"Source": "none", "Error": "no SMART data instance for the disk"}) };
     let bytes: Vec<u8> = data["VendorSpecific"].as_array().map(|l| l.iter().filter_map(|x| x.as_u64()).map(|x| x as u8).collect()).unwrap_or_default();
     let a = smart_attributes(&bytes);
-    let status = wmi.query("MSStorageDriver_FailurePredictStatus", &["InstanceName", "PredictFailure"]).ok().and_then(|l| l.into_iter().find(|d| text(&d["InstanceName"]).to_lowercase().starts_with(&pnp)));
+    let status =
+        wmi.query("MSStorageDriver_FailurePredictStatus", &["InstanceName", "PredictFailure"]).ok().and_then(|l| l.into_iter().find(|d| text(&d["InstanceName"]).to_lowercase().starts_with(&pnp)));
     let at = |id: u8| a.get(&id).copied();
     json!({"Source": "ata-smart", "Error": null, "PredictFailure": status.map(|s| s["PredictFailure"].as_bool()),
            "Reallocated": at(5), "Uncorrectable": at(187), "Pending": at(197), "OfflineUncorrectable": at(198), "Crc": at(199), "EndToEnd": at(184)})
@@ -437,23 +437,34 @@ pub fn physical_disk_facts(is_admin: bool) -> Value {
 fn repair_status_names() -> Vec<(i64, String)> {
     let path = format!("{}\\System32\\WindowsPowerShell\\v1.0\\Modules\\Storage\\Volume.cdxml", std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into()));
     let mut names = Vec::new();
-    if let Ok(text) = std::fs::read_to_string(&path) {
-        if let Some(start) = text.find("EnumName=\"Volume.RepairStatus\"") {
-            let rest = &text[start..];
-            let end = rest.find("</Enum>").unwrap_or(rest.len());
-            let re = regress::Regex::new(r#"<Value Name="([A-Za-z]+)" Value="(\d+)""#).expect("a fixed pattern");
-            for m in re.find_iter(&rest[..end]) {
-                if let (Some(n), Some(v)) = (m.group(1), m.group(2)) {
-                    if let Ok(code) = rest[v].parse::<i64>() {
-                        names.push((code, rest[n].to_string()));
-                    }
-                }
+    if let Ok(text) = std::fs::read_to_string(&path)
+        && let Some(start) = text.find("EnumName=\"Volume.RepairStatus\"")
+    {
+        let rest = &text[start..];
+        let end = rest.find("</Enum>").unwrap_or(rest.len());
+        let re = regress::Regex::new(r#"<Value Name="([A-Za-z]+)" Value="(\d+)""#).expect("a fixed pattern");
+        for m in re.find_iter(&rest[..end]) {
+            if let (Some(n), Some(v)) = (m.group(1), m.group(2))
+                && let Ok(code) = rest[v].parse::<i64>()
+            {
+                names.push((code, rest[n].to_string()));
             }
         }
     }
     if names.is_empty() {
         // Windows 11 24H2's table, as read on the G16 (2026-10-06)
-        for (c, n) in [(0, "NoErrorsFound"), (1, "ErrorsFixed"), (2, "MinorErrorsFixedOrCleanup"), (3, "Failed"), (4, "ScanNoErrorsFound"), (5, "ScanErrorsFoundAndFixedOnline"), (6, "ScanErrorsFixedOnlineAlsoNeedSpotFix"), (7, "ScanErrorsFoundNeedSpotFix"), (8, "ScanNeedsRetry"), (9, "ScanRunning")] {
+        for (c, n) in [
+            (0, "NoErrorsFound"),
+            (1, "ErrorsFixed"),
+            (2, "MinorErrorsFixedOrCleanup"),
+            (3, "Failed"),
+            (4, "ScanNoErrorsFound"),
+            (5, "ScanErrorsFoundAndFixedOnline"),
+            (6, "ScanErrorsFixedOnlineAlsoNeedSpotFix"),
+            (7, "ScanErrorsFoundNeedSpotFix"),
+            (8, "ScanNeedsRetry"),
+            (9, "ScanRunning"),
+        ] {
             names.push((c, n.to_string()));
         }
     }
@@ -472,7 +483,13 @@ pub fn online_scan() -> String {
         Ok(_) => return "scan failed: No MSFT_Volume objects found with property 'DriveLetter' equal to 'C'. Verify the value of the property and retry.".into(),
         Err(e) => return format!("scan failed: {e}"),
     };
-    match storage.call_with("MSFT_Volume", &text(&volume["__RELPATH"]), "Repair", &[("Scan", json!(true)), ("OfflineScanAndFix", json!(false)), ("SpotFix", json!(false))], &["ReturnValue", "Output", "ExtendedStatus"]) {
+    match storage.call_with(
+        "MSFT_Volume",
+        &text(&volume["__RELPATH"]),
+        "Repair",
+        &[("Scan", json!(true)), ("OfflineScanAndFix", json!(false)), ("SpotFix", json!(false))],
+        &["ReturnValue", "Output", "ExtendedStatus"],
+    ) {
         Ok(r) if int(&r["ReturnValue"]) == Some(0) => {
             let code = int(&r["Output"]).unwrap_or(-1);
             repair_status_names().into_iter().find(|(c, _)| *c == code).map(|(_, n)| n).unwrap_or_else(|| code.to_string())
@@ -508,9 +525,14 @@ pub fn volume_health(is_admin: bool, shrink_error: &str) -> Value {
         .ok()
         .and_then(|l| l.into_iter().find(|e| matches("Ntfs", &e.provider) && matches("Full Chkdsk", &e.message) && matches("Volume C:", &e.message)))
         .map(|e| e.time_local);
-    let mut last_check = events::query("Application", &format!("*[System[(EventID=1001) and {}]]", within(60 * DAY))).ok().and_then(|l| l.into_iter().find(|e| matches("Wininit", &e.provider))).map(|e| e.time_local);
+    let mut last_check =
+        events::query("Application", &format!("*[System[(EventID=1001) and {}]]", within(60 * DAY))).ok().and_then(|l| l.into_iter().find(|e| matches("Wininit", &e.provider))).map(|e| e.time_local);
     if let Ok(dir) = std::fs::read_dir(r"C:\System Volume Information\Chkdsk") {
-        let newest = dir.flatten().filter(|e| e.file_name().to_string_lossy().to_lowercase().starts_with("chkdsk") && e.file_name().to_string_lossy().to_lowercase().ends_with(".log")).filter_map(|e| e.metadata().ok()?.modified().ok()).max();
+        let newest = dir
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().to_lowercase().starts_with("chkdsk") && e.file_name().to_string_lossy().to_lowercase().ends_with(".log"))
+            .filter_map(|e| e.metadata().ok()?.modified().ok())
+            .max();
         if let Some(m) = newest {
             let secs = m.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
             let st = super::win::utc_to_local(super::win::utc_from_seconds(secs));
@@ -560,6 +582,7 @@ pub fn esp_facts() -> Value {
         use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, QueryDosDeviceW};
         let root = wide(&format!("{letter}\\"));
         let (mut free, mut total, mut total_free) = (0u64, 0u64, 0u64);
+        // SAFETY: root is a NUL-terminated wide string; the three numbers outlive the call.
         unsafe { GetDiskFreeSpaceExW(windows::core::PCWSTR(root.as_ptr()), Some(&mut free), Some(&mut total), Some(&mut total_free)) }.ok()?;
         let has_boot_files = std::path::Path::new(&format!("{letter}\\EFI\\Microsoft\\Boot\\bootmgfw.efi")).exists();
         let bcd = run_tool("bcdedit", &["/enum", "{bootmgr}"], 60).unwrap_or_default().join("\n");
@@ -570,6 +593,8 @@ pub fn esp_facts() -> Value {
             } else if d.starts_with("\\Device\\") {
                 let name = wide(letter.trim_end_matches('\\'));
                 let mut buf = [0u16; 1024];
+                // SAFETY: name is a NUL-terminated wide string; buf is passed as a slice with its
+                // own length.
                 let n = unsafe { QueryDosDeviceW(windows::core::PCWSTR(name.as_ptr()), Some(&mut buf)) };
                 if n > 0 {
                     let end = buf.iter().position(|u| *u == 0).unwrap_or(buf.len());
@@ -583,7 +608,9 @@ pub fn esp_facts() -> Value {
         });
         // a Linux's boot folder already here (R39); unreadable is not "none", so the whole read fails
         let linux = crate::otherlinux::boot_folders(&format!("{letter}\\")).ok()?;
-        Some(json!({"Succeeded": true, "FreeBytes": free, "TotalBytes": total, "HasWindowsBootFiles": has_boot_files, "BootmgrPointsAtEsp": points.flatten(), "BcdDevice": bcd_device, "LinuxBootFolders": linux}))
+        Some(
+            json!({"Succeeded": true, "FreeBytes": free, "TotalBytes": total, "HasWindowsBootFiles": has_boot_files, "BootmgrPointsAtEsp": points.flatten(), "BcdDevice": bcd_device, "LinuxBootFolders": linux}),
+        )
     })();
     let _ = run_tool("cmd", &["/c", &format!("mountvol {letter} /D")], 60);
     result.unwrap_or(failed)

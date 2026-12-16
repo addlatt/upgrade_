@@ -146,7 +146,7 @@ fn records(data: &[u8]) -> Result<Vec<Entry>, String> {
         if raw == [0] || raw == [1] {
             continue;
         }
-        let pad = if name_len % 2 == 0 { 1 } else { 0 };
+        let pad = if name_len.is_multiple_of(2) { 1 } else { 0 };
         let su = if 33 + name_len + pad <= len { &r[33 + name_len + pad..] } else { &[][..] };
         let name = match rock_ridge_name(su) {
             Some(n) => n,
@@ -341,8 +341,14 @@ pub mod tests {
     /// The same disc with its sub-folder called `folder`.
     pub fn make_iso_named(folder: &str, files: &[(&str, &[u8])], sub: &[(&str, &[u8])], rr: bool, late_dirs: bool) -> Vec<u8> {
         fn rec(name: &str, extent: u64, size: u64, dir: bool, rr: bool) -> Vec<u8> {
-            let iso_name: Vec<u8> = if name == "\0" || name == "\x01" { name.as_bytes().to_vec() } else if dir { name.to_uppercase().into_bytes() } else { format!("{};1", name.to_uppercase()).into_bytes() };
-            let pad = if iso_name.len() % 2 == 0 { 1 } else { 0 };
+            let iso_name: Vec<u8> = if name == "\0" || name == "\x01" {
+                name.as_bytes().to_vec()
+            } else if dir {
+                name.to_uppercase().into_bytes()
+            } else {
+                format!("{};1", name.to_uppercase()).into_bytes()
+            };
+            let pad = if iso_name.len().is_multiple_of(2) { 1 } else { 0 };
             let mut su = vec![];
             if rr && name != "\0" && name != "\x01" {
                 su.extend_from_slice(b"NM");
@@ -504,9 +510,9 @@ pub mod tests {
             let got = got.borrow();
             let names: Vec<&str> = got.iter().map(|g| g.0.as_str()).collect();
             assert_eq!(names, ["Sub/minimal.squashfs", "empty", "vmlinuz"], "chunk {chunk}");
-            assert_eq!(*got[0].2 .0.borrow(), b"layer");
-            assert!(got[1].2 .0.borrow().is_empty() && got[1].1 == 0);
-            assert_eq!(*got[2].2 .0.borrow(), big);
+            assert_eq!(*got[0].2.0.borrow(), b"layer");
+            assert!(got[1].2.0.borrow().is_empty() && got[1].1 == 0);
+            assert_eq!(*got[2].2.0.borrow(), big);
         }
     }
 
@@ -518,7 +524,20 @@ pub mod tests {
         };
         assert!(take(&make_iso(&[("a:b", b"x")], &[], true, false)).unwrap_err().contains("cannot keep this name"));
         assert!(take(&make_iso(&[("Readme", b"x"), ("README", b"y")], &[], true, false)).unwrap_err().contains("differ only in case"));
-        for (name, ok) in [("casper/minimal.squashfs", true), (".disk/info", true), ("pool/main/a/b_1.0~rc1+2_amd64.deb", true), ("a/CON", false), ("a/con.txt", false), ("a/b.", false), ("a/b ", false), ("a//b", false), ("a/b?c", false), ("a/../b", false), ("COM1", false), ("COMA", true)] {
+        for (name, ok) in [
+            ("casper/minimal.squashfs", true),
+            (".disk/info", true),
+            ("pool/main/a/b_1.0~rc1+2_amd64.deb", true),
+            ("a/CON", false),
+            ("a/con.txt", false),
+            ("a/b.", false),
+            ("a/b ", false),
+            ("a//b", false),
+            ("a/b?c", false),
+            ("a/../b", false),
+            ("COM1", false),
+            ("COMA", true),
+        ] {
             assert_eq!(fat_safe(name), ok, "{name}");
         }
     }
@@ -599,7 +618,8 @@ pub mod tests {
     #[test]
     fn fedora_44_from_the_rigs_isos_if_present() {
         use sha2::{Digest, Sha256};
-        let dir = std::env::var("UPG_RELEASE_ISOS").map(std::path::PathBuf::from).unwrap_or_else(|_| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rig/vm/artifacts/releases/fedora-44/iso"));
+        let dir =
+            std::env::var("UPG_RELEASE_ISOS").map(std::path::PathBuf::from).unwrap_or_else(|_| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rig/vm/artifacts/releases/fedora-44/iso"));
         #[derive(Clone, Default)]
         struct H(Rc<RefCell<(Sha256, u64)>>);
         impl Write for H {
@@ -614,13 +634,16 @@ pub mod tests {
             }
         }
         let cases: [(&str, &[(&str, Option<&str>)]); 2] = [
-            ("Fedora-Server-netinst-x86_64-44-1.7.iso", &[
-                ("EFI/BOOT/BOOTX64.EFI", Some("571ea56b855dcf73bec6acb63c5ded44c2a191138bca0d8cfa5aa93f60f46fff")),
-                ("EFI/BOOT/grubx64.efi", Some("51d290821cd0df32de5c2462cd63252276b63ef8dfc53fda79855fe51c9d1e45")),
-                ("images/pxeboot/vmlinuz", None),
-                ("images/pxeboot/initrd.img", None),
-                ("images/install.img", None),
-            ]),
+            (
+                "Fedora-Server-netinst-x86_64-44-1.7.iso",
+                &[
+                    ("EFI/BOOT/BOOTX64.EFI", Some("571ea56b855dcf73bec6acb63c5ded44c2a191138bca0d8cfa5aa93f60f46fff")),
+                    ("EFI/BOOT/grubx64.efi", Some("51d290821cd0df32de5c2462cd63252276b63ef8dfc53fda79855fe51c9d1e45")),
+                    ("images/pxeboot/vmlinuz", None),
+                    ("images/pxeboot/initrd.img", None),
+                    ("images/install.img", None),
+                ],
+            ),
             ("Fedora-KDE-Desktop-Live-44-1.7.x86_64.iso", &[("LiveOS/squashfs.img", Some("2b6c1d5727467be858481f16a9131f16fbcaf0cf77bf57139987446825a71330"))]),
         ];
         for (iso, names) in cases {

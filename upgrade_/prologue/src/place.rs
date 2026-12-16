@@ -88,10 +88,13 @@ pub fn place(me: &Path, copy: &Path, tag: &str, copy_fn: &dyn Fn(&Path, &Path) -
             // put the old one back: the tasks that name this path must still find a program
             let _ = std::fs::remove_file(copy);
             let _ = std::fs::rename(&aside, copy);
-            Err(format!("copying the program to the state directory after moving the copy in use aside: {}", match other {
-                Err(e) => e.to_string(),
-                Ok(_) => "the new copy does not hold the program's bytes".to_string(),
-            }))
+            Err(format!(
+                "copying the program to the state directory after moving the copy in use aside: {}",
+                match other {
+                    Err(e) => e.to_string(),
+                    Ok(_) => "the new copy does not hold the program's bytes".to_string(),
+                }
+            ))
         }
     }
 }

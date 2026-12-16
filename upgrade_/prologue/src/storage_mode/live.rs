@@ -10,11 +10,11 @@ use super::{STICK_WAIT_SECONDS, TASK_NAME};
 use crate::live as pl;
 use crate::tools::Recorder;
 use crate::val::{int, s};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::Path;
 use upgrade_scan::collect::registry::{self, Hive};
 use upgrade_scan::collect::storage::{bus_type, storage_wmi};
-use upgrade_scan::collect::wmi::{Wmi, CIMV2};
+use upgrade_scan::collect::wmi::{CIMV2, Wmi};
 use upgrade_scan::{collect, product};
 
 const SAFEBOOT_OPTION: &str = r"SYSTEM\CurrentControlSet\Control\SafeBoot\Option";
@@ -72,7 +72,11 @@ impl Live for WinLive {
         };
         let letter = &root[..1];
         let w = storage_wmi()?;
-        let sv = w.query_where("MSFT_Volume", &["UniqueId"], &format!("DriveLetter='{letter}'"))?.into_iter().next().ok_or_else(|| format!("No MSFT_Volume objects found with property 'DriveLetter' equal to '{letter}'. Verify the value of the property and retry."))?;
+        let sv = w
+            .query_where("MSFT_Volume", &["UniqueId"], &format!("DriveLetter='{letter}'"))?
+            .into_iter()
+            .next()
+            .ok_or_else(|| format!("No MSFT_Volume objects found with property 'DriveLetter' equal to '{letter}'. Verify the value of the property and retry."))?;
         let bus = (|| -> Option<String> {
             let sp = w.query_where("MSFT_Partition", &["DiskNumber"], &format!("DriveLetter='{letter}'")).ok()?.into_iter().next()?;
             let sd = w.query_where("MSFT_Disk", &["BusType"], &format!("Number={}", int(&sp["DiskNumber"]))).ok()?.into_iter().next()?;

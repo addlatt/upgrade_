@@ -167,11 +167,13 @@ mod attributes {
     /// Only the two bits change: read-only, directory and archive stay as they are.
     pub fn set(path: &Path, hidden: bool) -> Result<(), String> {
         let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+        // SAFETY: wide is a NUL-terminated wide string that outlives the call.
         let now = unsafe { GetFileAttributesW(wide.as_ptr()) };
         if now == INVALID {
             return Err(std::io::Error::last_os_error().to_string());
         }
         let want = if hidden { now | HIDDEN | SYSTEM } else { now & !(HIDDEN | SYSTEM) };
+        // SAFETY: wide is a NUL-terminated wide string that outlives the call.
         if want != now && unsafe { SetFileAttributesW(wide.as_ptr(), want) } == 0 {
             return Err(std::io::Error::last_os_error().to_string());
         }
