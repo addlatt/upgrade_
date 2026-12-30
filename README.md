@@ -24,9 +24,9 @@ come back it's a working Linux machine, already on your Wi-Fi.
 > **Pre-alpha. Feel free to try it at your own risk.** It's probably smart to
 > back up anything you absolutely cannot lose. Two real laptops have been
 > converted so far, one of them through every step, for Fedora and for
-> Ubuntu. Two machines are not proof for yours. Nothing is signed, and there
-> is no download yet: you build the kit from this source. Every step,
-> failures included: [docs/STATUS.md](docs/STATUS.md).
+> Ubuntu. Two machines are not proof for yours. The kit is
+> [one download](https://github.com/addlatt/upgrade_/releases/latest), but it is unsigned, and no
+> computer has been converted from that download yet. Every step: [docs/STATUS.md](docs/STATUS.md).
 
 ---
 
@@ -111,11 +111,11 @@ The full design is in [docs/architecture.md](docs/architecture.md).
   Ubuntu beside Windows, files copied over, then Windows deleted to give Linux
   the whole disk. It is the machine this project is now written on.
 
-Runs failed on the way; every one is in the record. Not shown yet: Fedora on a
-healthy drive, a third maker's laptop, files that live only in OneDrive. Two
-machines are two data points, not proof. Every step, with the test row behind
-each bar: [docs/STATUS.md](docs/STATUS.md). The story, run by run:
-[docs/log/](docs/log/).
+Runs failed on the way; every one is in the record. Not shown yet: Fedora 45 on
+a real machine (the kit carries it now; the Acer ran 44), Fedora on a healthy
+drive, a third maker's laptop, files that live only in OneDrive. Every step, with
+the test row behind each bar: [docs/STATUS.md](docs/STATUS.md). The story, run by
+run: [docs/log/](docs/log/).
 
 ---
 
@@ -126,9 +126,9 @@ switch to Linux, what'll break, and what to do first. It doesn't change,
 encrypt, delete or send anything.
 
 It also works out **the Linux kernel version your hardware needs** and
-compares it with the Linuxes on the kit. A Linux that's older than your
-laptop boots with no Wi-Fi, and it looks like Linux is broken when nothing
-was. So a Linux on the kit that's too old for your machine isn't offered,
+compares it with the Linuxes the kit can install. A Linux that's older than
+your laptop boots with no Wi-Fi, and it looks like Linux is broken when nothing
+was. So a Linux that's too old for your machine isn't offered,
 and if none is new enough the answer is RED.
 
 | Check | Why |
@@ -143,23 +143,23 @@ and if none is new enough the answer is RED.
 | **Free space** | Measured two separate ways (run as admin) to see which route fits your machine. |
 | **Your programs** | Adobe, Office, CAD, games with anti-cheat. Sometimes the honest answer is "don't switch this one." |
 
-Anything it doesn't recognise gets listed at the bottom of the report, so
-you can send it in and help the next person.
+Anything it doesn't recognise gets listed at the bottom of the report. Send
+in those lines and you help the next person.
 
 ### Try it
 
-The scanner is `upgrade-scan.exe`, one of the programs on the kit
-stick (`./make-kit.sh` builds the kit). Run it in PowerShell from the stick:
+You don't need a USB stick to scan. Download [the kit](https://github.com/addlatt/upgrade_/releases/latest/download/upgrade-kit.zip),
+unzip it, and run this in PowerShell from its `stick` folder:
 
 ```powershell
-.\upgrade_\programs\upgrade-scan.exe scan --json --out upgrade_\reports
+.\upgrade_\programs\upgrade-scan.exe scan
 ```
 
 ```text
 --json         also save a JSON copy
 --no-file      just print it, don't save
 --out <dir>    save it somewhere other than the Desktop
---kit <dir>    where the stick's boot files are (default: the stick it runs from)
+--kit <dir>    where the kit's boot files are (default: the kit it runs from)
 ```
 
 > [!TIP]
@@ -236,9 +236,9 @@ a table in `data/`, with a source ("it should work" isn't a source). That's
 on purpose. The hardware list only gets good when lots of people add to it,
 and it's what makes every future report better.
 
-**The best thing you can do right now: run the scanner on your machine and
-send the report.** Apart from the two laptops above, every "no" has only ever
-been tested with made-up machines.
+**The best thing you can do right now: run `upgrade-scan.exe dump-machine machine-capture.json`
+and send that file.** It lists hardware only. Don't post the full report: it can hold account
+details. Apart from the two laptops above, every "no" has only been tested with made-up machines.
 
 ## Licence
 
