@@ -11,7 +11,7 @@ as its non-zero 4 KiB blocks only, so the test disk is small in git:
 
     ntfs-fixture.py VHD FIXTURE_JSON OUT_DIR
 """
-import json, shutil, struct, sys
+import shutil, struct, sys
 
 vhd, fixture, out = sys.argv[1:4]
 d = open(vhd, "rb").read()

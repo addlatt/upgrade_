@@ -5,7 +5,7 @@
 # Transport contract with the host (rig/hyperv/v3.sh): the host writes a
 # script to OEMDRV:/run.sh; this hook mounts the volume, runs the script as
 # root with stdout+stderr captured to OEMDRV:/run.log, then reads
-# OEMDRV:/next — 'poweroff' | 'reboot-windows' | anything else = stay up —
+# OEMDRV:/next: 'poweroff' | 'reboot-windows' | anything else = stay up,
 # and acts on it AFTER the volume is synced and unmounted. run.sh is copied
 # off the volume before it runs so it can be renamed/removed on the volume
 # (a script that must run only once removes itself: rm /mnt/oemdrv/run.sh).

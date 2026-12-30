@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# V1b / R21 orchestrator — the alongside-install bench on the QEMU rig.
+# V1b / R21 orchestrator: the alongside-install bench on the QEMU rig.
 #
 #   v1b.sh oemdrv                 build artifacts/v1b/oemdrv.img (FAT, label OEMDRV,
 #                                 carries v1b-ks.cfg; Anaconda auto-loads it)

@@ -1382,7 +1382,8 @@ def stage_rows(run_dir, results_dir=None, out=print):
     results_dir = results_dir or os.path.join(REPO, "docs", "validation-results")
     marker = os.path.join(run_dir, ".stage-rows")
     if os.path.exists(marker):
-        out(f"stage-rows: REFUSED - this run's stage rows were already written ({open(marker).read().strip()})")
+        with open(marker) as f:
+            out(f"stage-rows: REFUSED - this run's stage rows were already written ({f.read().strip()})")
         return 2
     facts = rows.find_facts(run_dir)[0]
     machine = " ".join(x for x in (facts.get("manufacturer"), facts.get("model")) if x)

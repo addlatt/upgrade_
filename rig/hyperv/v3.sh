@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# V3 / R19 orchestrator — the cryptsetup BITLK read bench on the Hyper-V rig.
+# V3 / R19 orchestrator: the cryptsetup BITLK read bench on the Hyper-V rig.
 # Transport: no SMB, no QMP. Guest work on the Fedora side goes through the
 # OEMDRV run hook (guest/oemdrv-run.sh: the host writes OEMDRV:/run.sh, the
 # guest runs it as root at boot and leaves OEMDRV:/run.log); Windows-side
@@ -10,7 +10,7 @@
 #   v3.sh oemdrv <run.sh> [extra files...]   build a FRESH OEMDRV-v3 VHDX carrying
 #                                 run.sh + the hook/bootstrap + v3/key.txt (the
 #                                 CURRENT recovery password from the host-side
-#                                 key file — never committed, removed by the
+#                                 key file, never committed, removed by the
 #                                 guest script), detach any other OEMDRV, attach it
 #   v3.sh rearm <run.sh>          put run.sh + key back on the EXISTING volume (keeps the Windows manifests)
 #   v3.sh pull | log              OEMDRV VHDX -> artifacts/v3/oemdrv.img (cache-evicted) | print run.log
@@ -146,7 +146,7 @@ start)
     PS start; wait_secs 12; PS shot "C:\\upgrade-rig\\hv\\shots\\v3-grub.png"; cp "$HV/shots/v3-grub.png" "$A/" || true
     ;;
 login-bootstrap)
-    # Fedora text console: login rig/rig, mount the OEMDRV partition (sdb1 —
+    # Fedora text console: login rig/rig, mount the OEMDRV partition (sdb1,
     # the by-label path needs upper-case, which the VK map can't type), run
     # the bootstrap (sudo asks for the password once).
     type_line rig; wait_secs 2; type_line rig; wait_secs 3

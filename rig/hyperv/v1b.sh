@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# V1b / R21 orchestrator — the alongside-install bench on the HYPER-V rig
+# V1b / R21 orchestrator: the alongside-install bench on the HYPER-V rig
 # (the ~100 MiB ESP row). Mirrors rig/vm/v1b.sh with Hyper-V transport:
-# no QMP, no SMB — guest work goes over PowerShell Direct (vm.ps1 ps) and
+# no QMP, no SMB: guest work goes over PowerShell Direct (vm.ps1 ps) and
 # Copy-VMFile; OEMDRV is a VHDX converted from a raw FAT image; the
 # inspector/verdict are rig/vm's, unchanged logic, reading the VHDX via
 # qemu-img. Everything runs with the VM OFF except start/shot/keys.

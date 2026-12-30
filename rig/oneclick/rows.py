@@ -191,7 +191,8 @@ def promote(run_dir, csv_path, facts_path=None, dry_run=False, out=print):
         return 2
     promoted = os.path.join(run_dir, ".promoted")
     if os.path.exists(promoted) and not dry_run:
-        out(f"promote: REFUSED - this run's rows were already written ({open(promoted).read().strip()})")
+        with open(promoted) as f:
+            out(f"promote: REFUSED - this run's rows were already written ({f.read().strip()})")
         return 2
     if dry_run:
         out(text.rstrip("\n"))

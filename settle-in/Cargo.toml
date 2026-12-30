@@ -2,6 +2,7 @@
 name = "settle-in"
 version = "0.21.0"
 edition = "2024"
+license = "GPL-3.0-only"
 
 [dependencies]
 libc = "0.2"
