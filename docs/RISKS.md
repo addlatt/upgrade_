@@ -273,30 +273,29 @@ client sign in. Log:
 [plumbing](log/2026-09.md#2026-09-08-materialization-built-and-its-plumbing-fired-r8-v8),
 [in the job](log/2026-09.md#2026-09-26-online-only-files-recorded-in-the-job-and-left-in-the-cloud-r8).
 
-## R9: No CI; dist can drift from source · medium · planned
+## R9: No CI; dist can drift from source · medium · held-on-rig
 
-**What.** Nothing runs the checks by themselves. `./port-check.sh` (every
-crate's tests, the frozen goldens, the schemas, the data tables, the one
-click test's own cases) and `./docs-check.sh` are run by hand before a pull
-request. The kit (`dist/kit/`, built by `./make-kit.sh`) is built on the
-developer's machine, and nothing proves it was built from a tree that
-passed. (CI, continuous integration, means tests that run by themselves on
-every change.) `dist/upgrade-scan.ps1`, which this risk first named, was
-deleted 2026-10-11.
+**What.** The checks must run by themselves, not on one person's word.
+`./port-check.sh` (every crate's tests, the frozen goldens, the schemas,
+the data tables, the one click test's own cases, the layout and clippy)
+and `./docs-check.sh` were run by hand before a pull request, and the kit
+was built on the developer's machine. (CI, continuous integration, means
+tests that run by themselves on every change.) `dist/upgrade-scan.ps1`,
+which this risk first named, was deleted 2026-10-11.
 
 **If real.** A contributor edits `data/devices/wifi.json` with a status
 the checks do not know, or a pattern that does not read, and a kit built
 from it carries it. A crate the check forgets is never tested: the
-settle-in window's test is in neither `port-check.sh` nor `make-kit.sh`
-(found 2026-11-01).
+settle-in window's test was in neither `port-check.sh` nor `make-kit.sh`
+(found 2026-11-01, in `port-check.sh` since 2026-12-16).
 
 **Closes when.** A GitHub Action runs `./port-check.sh` on every PR, and
 every crate in the tree is in it.
 
-**Where it stands.** `[#...]` planned. One workflow builds the kit on
-every pull request and runs the tests `make-kit.sh` runs; none runs
-`./port-check.sh`
-([log](log/2026-12.md#2026-12-13-the-kit-workflows-first-runs-the-installers-parity-test-cannot-pass-on-github-r14-r32)).
+**Where it stands.** `[###.]` held-on-rig. `checks.yml` runs both checks
+on every pull request, all 14 crates in it; its first run passed. GitHub
+does not yet refuse a merge on a failed check, and closing is the owner's
+call ([log](log/2026-12.md#2026-12-16-the-code-is-held-to-a-standard-and-the-checks-run-on-github-r9-r32)).
 
 ## R10: NVIDIA detection matches rendered display text · low · planned
 

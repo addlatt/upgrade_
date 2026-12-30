@@ -154,14 +154,15 @@ dist/kit/          the kit, built by ./make-kit.sh (gitignored; the stick's cont
   shell, Python or PowerShell when that is the plainer choice, and are not
   ported for the sake of it. What stays outside Rust on purpose, and why:
   `docs/architecture.md`, "Stack".
-- **Run `./port-check.sh` before any change lands.** It runs `schemas/check.py`,
-  checks the data tables parse, checks the twelve frozen goldens are unchanged
-  (`FROZEN-GOLDENS.sha256`: recordings of what the PowerShell answered, ground truth
-  for the Rust forever), and runs every crate's tests. A golden changes only on
-  purpose, from the Rust's own output, reviewed as a diff, with its new sha256
-  recorded in the same commit. Add a case if you change verdict, detection, parsing
-  or arithmetic logic. Live-OS reads stay behind collect/judge seams so the judging
-  halves stay testable (rule #5).
+- **Run `./port-check.sh` before any change lands** (GitHub runs it on every pull request).
+  It runs `schemas/check.py`, checks the data tables parse, checks the twelve frozen
+  goldens are unchanged (`FROZEN-GOLDENS.sha256`: recordings of what the PowerShell
+  answered, ground truth for the Rust forever), runs every crate's tests, and holds the
+  Rust to its layout (`rustfmt.toml`) and to clippy, where each `unsafe` block needs a
+  `SAFETY` note (the root `Cargo.toml`). A golden changes only on purpose, from the Rust's
+  own output, reviewed as a diff, with its new sha256 recorded in the same commit. Add a
+  case if you change verdict, detection, parsing or arithmetic logic. Live-OS reads stay
+  behind collect/judge seams so the judging halves stay testable (rule #5).
 - **Docs change only through the docs skill** (`.claude/skills/docs/SKILL.md`): one
   home per fact, history in `docs/log/`, state in `docs/STATUS.md`, plans in
   `docs/ROADMAP.md`. Run `./docs-check.sh` before any pull request that touches a
