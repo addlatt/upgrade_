@@ -389,10 +389,10 @@ fn fetch_all(root: &Path, staging: &Path, plan: &Plan, from: Option<&str>, sizes
                 let hf = h.0.borrow();
                 (format!("{:x}", hf.hash.clone().finalize()), hf.bytes)
             };
-            if let Some(want) = &ex.sha256 {
-                if &wrote != want {
-                    return Err(format!("{} is not the measured file (got {wrote}); nothing was kept", ex.dest));
-                }
+            if let Some(want) = &ex.sha256
+                && &wrote != want
+            {
+                return Err(format!("{} is not the measured file (got {wrote}); nothing was kept", ex.dest));
             }
             drop(h);
             let back = sha256_file(&path)?;

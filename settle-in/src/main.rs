@@ -573,8 +573,7 @@ fn walkaway_cmd(args: &[String], root: &str) -> i32 {
             ok!("ssh", ssh.clone());
             let edition_name = goback::edition_name(&before, Some(&windows)).unwrap_or_else(|| format!("Windows {}", windows));
             let job_id = format!("go-back-{}", started.replace([':', '-'], ""));
-            let job =
-                walkaway::job(&job_id, &started, walkaway::SENTENCE, &windows, edition, &edition_name, &entry["language"].as_str().unwrap_or("en-us").to_string(), &account, &drives, &entry, &wifi);
+            let job = walkaway::job(&job_id, &started, walkaway::SENTENCE, &windows, edition, &edition_name, entry["language"].as_str().unwrap_or("en-us"), &account, &drives, &entry, &wifi);
             let mut job = job;
             job["clock"] = clock;
             job["ssh"] = ssh;

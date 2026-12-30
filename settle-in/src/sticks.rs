@@ -164,6 +164,7 @@ pub const KIT_NOTE: &str = "this is the upgrade_ stick: everything on it is eras
 /// Every rule this disk breaks, in plain words. Empty = may be offered. Pure.
 /// The upgrade_ stick is never offered here; `refusals_kit` is the one that
 /// may offer it.
+#[cfg(test)]
 pub fn refusals(d: &Value, all: &[Value], min_bytes: u64) -> Vec<String> {
     refusals_kit(d, all, min_bytes, false)
 }
@@ -235,6 +236,7 @@ pub fn confirm_word(d: &Value) -> String {
 }
 
 /// The list the person is shown. Pure.
+#[cfg(test)]
 pub fn judge(disks: &Value, min_bytes: u64) -> Value {
     judge_kit(disks, min_bytes, false)
 }
@@ -263,6 +265,7 @@ pub fn judge_kit(disks: &Value, min_bytes: u64, kit_may_go: bool) -> Value {
 
 /// The writer's pick, from a FRESH collect: by serial, exact size, the typed
 /// word. Any doubt is a refusal. Pure.
+#[cfg(test)]
 pub fn choose(disks: &Value, serial: &str, size_bytes: u64, typed: &str, min_bytes: u64) -> Result<Value, Vec<String>> {
     choose_kit(disks, serial, size_bytes, typed, min_bytes, false)
 }

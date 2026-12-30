@@ -305,8 +305,7 @@ pub fn last_unmovable_file(since: Stamp) -> Option<String> {
         events::query("Application", &format!("*[System[Provider[@Name='Microsoft-Windows-Defrag'] and (EventID=259) and {}]]", within(600)))
             .ok()?
             .into_iter()
-            .filter(|e| e.time_local >= since)
-            .next()
+            .find(|e| e.time_local >= since)
             .and_then(|e| defrag_259(&e.message))
     };
     read().or_else(|| {
@@ -438,17 +437,17 @@ pub fn physical_disk_facts(is_admin: bool) -> Value {
 fn repair_status_names() -> Vec<(i64, String)> {
     let path = format!("{}\\System32\\WindowsPowerShell\\v1.0\\Modules\\Storage\\Volume.cdxml", std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into()));
     let mut names = Vec::new();
-    if let Ok(text) = std::fs::read_to_string(&path) {
-        if let Some(start) = text.find("EnumName=\"Volume.RepairStatus\"") {
-            let rest = &text[start..];
-            let end = rest.find("</Enum>").unwrap_or(rest.len());
-            let re = regress::Regex::new(r#"<Value Name="([A-Za-z]+)" Value="(\d+)""#).expect("a fixed pattern");
-            for m in re.find_iter(&rest[..end]) {
-                if let (Some(n), Some(v)) = (m.group(1), m.group(2)) {
-                    if let Ok(code) = rest[v].parse::<i64>() {
-                        names.push((code, rest[n].to_string()));
-                    }
-                }
+    if let Ok(text) = std::fs::read_to_string(&path)
+        && let Some(start) = text.find("EnumName=\"Volume.RepairStatus\"")
+    {
+        let rest = &text[start..];
+        let end = rest.find("</Enum>").unwrap_or(rest.len());
+        let re = regress::Regex::new(r#"<Value Name="([A-Za-z]+)" Value="(\d+)""#).expect("a fixed pattern");
+        for m in re.find_iter(&rest[..end]) {
+            if let (Some(n), Some(v)) = (m.group(1), m.group(2))
+                && let Ok(code) = rest[v].parse::<i64>()
+            {
+                names.push((code, rest[n].to_string()));
             }
         }
     }

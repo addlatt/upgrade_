@@ -476,12 +476,17 @@ pub mod live {
         let entries = efi::boot_entries(root);
         let order = efi::read_var(root, "BootOrder").map(|d| efi::u16_list(&d));
         let mut p = super::plan(&job, &outcome, &stick_job, &sums, &esp, &disk, &entries, order.as_deref());
-        if sums_text.is_empty() {
-            p["refusals"].as_array_mut().map(|r| r.push(json!(format!("the stick holds no {}/SHA256SUMS: it was not the stick this computer was converted with", SNAPSHOT_REL))));
+        if sums_text.is_empty()
+            && let Some(r) = p["refusals"].as_array_mut()
+        {
+            r.push(json!(format!("the stick holds no {}/SHA256SUMS: it was not the stick this computer was converted with", SNAPSHOT_REL)))
         }
         let snap_file = find_ci(stick_dir, &format!("{}/{}", SNAPSHOT_REL, FALLBACK_REL));
-        if p["restore_fallback"] == json!(true) && snap_file.is_none() {
-            p["refusals"].as_array_mut().map(|r| r.push(json!(format!("the snapshot on the stick has no {} file to restore from", FALLBACK_REL))));
+        if p["restore_fallback"] == json!(true)
+            && snap_file.is_none()
+            && let Some(r) = p["refusals"].as_array_mut()
+        {
+            r.push(json!(format!("the snapshot on the stick has no {} file to restore from", FALLBACK_REL)))
         }
         let finish = |v: Value| {
             if esp_m.by_us {

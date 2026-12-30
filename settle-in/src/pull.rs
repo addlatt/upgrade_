@@ -259,10 +259,10 @@ fn join(rel: &str, name: &str) -> String {
 
 impl Tree for Mounted<'_> {
     fn list(&self, rel: &str) -> Result<Listing, String> {
-        if let Some(v) = self.raw {
-            if self.in_cloud(v, rel)? {
-                return Ok(v.list(rel)?.into_iter().map(|e| (e.name.clone(), Ok((Seen::of_raw(&e), true)))).collect());
-            }
+        if let Some(v) = self.raw
+            && self.in_cloud(v, rel)?
+        {
+            return Ok(v.list(rel)?.into_iter().map(|e| (e.name.clone(), Ok((Seen::of_raw(&e), true)))).collect());
         }
         let dir = self.root.join(rel);
         let names = std::fs::read_dir(&dir).and_then(|rd| rd.map(|e| e.map(|e| e.file_name())).collect::<Result<Vec<_>, _>>()).map_err(|e| e.to_string())?;
@@ -613,7 +613,7 @@ pub mod live {
         let cp = CString::new(p.as_os_str().as_encoded_bytes()).ok()?;
         // SAFETY: statvfs fills the struct it is given.
         let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
-        (unsafe { libc::statvfs(cp.as_ptr(), &mut st) } == 0).then(|| st.f_bavail as u64 * st.f_frsize as u64)
+        (unsafe { libc::statvfs(cp.as_ptr(), &mut st) } == 0).then(|| st.f_bavail * st.f_frsize)
     }
 
     /// `settle-in pull plan --windows-mount DIR --home DIR [--root DIR]`:

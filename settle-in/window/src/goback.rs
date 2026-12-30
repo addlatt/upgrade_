@@ -169,12 +169,11 @@ impl GoBack {
                     if let Some(s) = l["step"].as_str()
                         && (l["start"] == json!(true) || s != job.step)
                         && l.get("progress").is_none()
+                        && (l["start"] == json!(true) || s != job.step)
                     {
-                        if l["start"] == json!(true) || s != job.step {
-                            job.step = s.to_string();
-                            job.progress = None;
-                            job.since = std::time::Instant::now();
-                        }
+                        job.step = s.to_string();
+                        job.progress = None;
+                        job.since = std::time::Instant::now();
                     }
                     if let (Some(d), Some(t)) = (l["progress"].as_u64(), l["total"].as_u64())
                         && t > 0

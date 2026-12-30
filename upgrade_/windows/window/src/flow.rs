@@ -693,7 +693,7 @@ pub fn handoff_result(csv: &str, since: &str) -> Option<String> {
     let header = csv_fields(lines.next()?);
     let ts = header.iter().position(|h| h == "timestamp")?;
     let res = header.iter().position(|h| h == "result")?;
-    let last = lines.filter(|l| !l.trim().is_empty()).last()?;
+    let last = lines.rfind(|l| !l.trim().is_empty())?;
     let f = csv_fields(last);
     let t = f.get(ts)?;
     if t.as_str() < since {

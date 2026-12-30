@@ -210,10 +210,10 @@ mod on_windows {
         let erase = value_of("--erase-everything").unwrap_or_default();
         // the sign-in name the person chose (2026-11-23); none given, it is made from the Windows name
         let linux_name = value_of("--linux-name").unwrap_or_default();
-        if has("--linux-name") {
-            if let Some(why) = maps::linux_name_refusal(&linux_name) {
-                return refused(&[format!("the Linux sign-in name '{linux_name}' cannot be used: {why}")]);
-            }
+        if has("--linux-name")
+            && let Some(why) = maps::linux_name_refusal(&linux_name)
+        {
+            return refused(&[format!("the Linux sign-in name '{linux_name}' cannot be used: {why}")]);
         }
         let choice =
             Choices { desktop: &desktop, start_at: &start_at, password_hash: &password_hash, report_rel: &report_rel, acknowledge_data_loss: &ack, erase_everything: &erase, linux_name: &linux_name };

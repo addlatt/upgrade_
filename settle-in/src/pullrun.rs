@@ -164,12 +164,10 @@ impl Dir {
             return Err(last_os());
         }
         let d = Dir::open_at(Some(self), &self.path.join(name), name)?;
-        if made {
-            if let Some(o) = owner {
-                // SAFETY: the descriptor is open.
-                if unsafe { libc::fchown(d.raw(), o.uid, o.gid) } != 0 {
-                    return Err(last_os());
-                }
+        if made && let Some(o) = owner {
+            // SAFETY: the descriptor is open.
+            if unsafe { libc::fchown(d.raw(), o.uid, o.gid) } != 0 {
+                return Err(last_os());
             }
         }
         Ok(d)
@@ -221,7 +219,7 @@ impl Dir {
         let c = cname(name).ok()?;
         // SAFETY: st is filled by fstatat.
         let mut st: libc::stat = unsafe { std::mem::zeroed() };
-        (unsafe { libc::fstatat(self.raw(), c.as_ptr(), &mut st, libc::AT_SYMLINK_NOFOLLOW) } == 0).then(|| (st.st_dev, st.st_ino, st.st_mode & libc::S_IFMT == libc::S_IFREG))
+        (unsafe { libc::fstatat(self.raw(), c.as_ptr(), &mut st, libc::AT_SYMLINK_NOFOLLOW) } == 0).then_some((st.st_dev, st.st_ino, st.st_mode & libc::S_IFMT == libc::S_IFREG))
     }
 
     fn sync(&self) {
@@ -243,10 +241,10 @@ impl Dir {
                 if libc::fchmod(f.as_raw_fd(), 0o644) != 0 {
                     return Err(last_os());
                 }
-                if let Some(o) = owner {
-                    if libc::fchown(f.as_raw_fd(), o.uid, o.gid) != 0 {
-                        return Err(last_os());
-                    }
+                if let Some(o) = owner
+                    && libc::fchown(f.as_raw_fd(), o.uid, o.gid) != 0
+                {
+                    return Err(last_os());
                 }
             }
             for n in 0..64u32 {
@@ -430,10 +428,10 @@ fn copy_attempt(src: &dyn Src, size: u64, dir: &Dir, part: &str, owner: Option<O
         if libc::fchmod(out.as_raw_fd(), 0o644) != 0 {
             return Err(CopyErr::Skip(format!("its permissions could not be set ({})", last_os())));
         }
-        if let Some(o) = owner {
-            if libc::fchown(out.as_raw_fd(), o.uid, o.gid) != 0 {
-                return Err(CopyErr::Skip(format!("it could not be given to you ({})", last_os())));
-            }
+        if let Some(o) = owner
+            && libc::fchown(out.as_raw_fd(), o.uid, o.gid) != 0
+        {
+            return Err(CopyErr::Skip(format!("it could not be given to you ({})", last_os())));
         }
     }
     Ok(want)
@@ -560,16 +558,16 @@ pub fn copy_all(
                     };
                 }
                 let Some((_, dir)) = cache.as_ref() else { continue };
-                if let Some((dest, _)) = journal.done.get(&(name.clone(), rel.clone())) {
-                    if std::fs::symlink_metadata(dest).is_ok_and(|m| m.is_file() && m.len() == *size) {
-                        // a cut after the journal line, before the part file went
-                        dir.unlink(&part_name(&key));
-                        resumed += 1;
-                        files_done += 1;
-                        bytes_done += size;
-                        bytes += size;
-                        continue;
-                    }
+                if let Some((dest, _)) = journal.done.get(&(name.clone(), rel.clone()))
+                    && std::fs::symlink_metadata(dest).is_ok_and(|m| m.is_file() && m.len() == *size)
+                {
+                    // a cut after the journal line, before the part file went
+                    dir.unlink(&part_name(&key));
+                    resumed += 1;
+                    files_done += 1;
+                    bytes_done += size;
+                    bytes += size;
+                    continue;
                 }
                 let mut commit = |to: &Path, sha: &str| journal.add(&name, rel, &to.to_string_lossy(), sha);
                 let by_path = win.join(&from).join(relp);
@@ -688,8 +686,6 @@ pub mod live {
     /// Windows, opened read-only for as long as this lives.
     pub struct Opened {
         pub dir: PathBuf,
-        /// The device ntfs-3g mounted: our own reader opens it too, read-only (R43).
-        pub source: String,
         mapped: bool,
         /// Our own reader on the same volume, for the OneDrive folders; closed
         /// first, or the unlocked device stays busy and cannot be locked again
@@ -799,7 +795,7 @@ pub mod live {
             return Err(format!("Windows' drive could not be opened read-only ({}). If it is open in the file manager, close it there and try again", e));
         }
         let vol = crate::ntfsread::Volume::open(Path::new(&source)).ok();
-        Ok(Opened { dir: PathBuf::from(mp), source, mapped, vol })
+        Ok(Opened { dir: PathBuf::from(mp), mapped, vol })
     }
 
     /// One pull at a time: a check from a second window must not unmount a running copy.
@@ -807,7 +803,7 @@ pub mod live {
         use std::os::fd::AsRawFd;
         let p = format!("{}/var/lib/upgrade_/settle-in/pull.lock", r);
         let _ = std::fs::create_dir_all(format!("{}/var/lib/upgrade_/settle-in", r));
-        let f = std::fs::OpenOptions::new().create(true).write(true).mode(0o600).open(&p).map_err(|e| json!({ "result": "refused", "why": [format!("{}: {}", p, e)] }))?;
+        let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).mode(0o600).open(&p).map_err(|e| json!({ "result": "refused", "why": [format!("{}: {}", p, e)] }))?;
         // SAFETY: the descriptor is open.
         if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
             return Err(json!({ "result": "refused", "why": ["your files are already being brought over in another window: wait for it to finish"] }));
@@ -912,24 +908,24 @@ pub mod live {
         let written_before = before["bookmarks"].as_array().is_some_and(|a| a.iter().any(|b| b["result"] == "written"));
         if written_before {
             out["bookmarks"] = before["bookmarks"].clone();
-        } else if out["result"] != "stopped" && out["result"] != "refused" {
-            if let Some(u) = crate::bookmarks::user_dir(&job) {
-                let found = crate::bookmarks::find(&opened.dir, &u);
-                let docs = plan["folders"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .find(|f| f["name"] == "Documents")
-                    .and_then(|f| f["to"].as_str())
-                    .map(PathBuf::from)
-                    .unwrap_or_else(|| crate::pull::destinations(&home).into_iter().find(|(n, _)| n == "Documents").map(|(_, p)| p).unwrap_or_else(|| home.join("Documents")));
-                let opened_docs =
-                    docs.strip_prefix(&home).map_err(|_| std::io::Error::other(format!("{} is not inside your home", docs.display()))).and_then(|r| Dir::open_base(&home, r, Some(owner)));
-                out["bookmarks"] = match opened_docs {
-                    Ok(d) => crate::bookmarks::write(&found, &d, Some(owner)),
-                    Err(e) => json!([{ "browser": "all", "result": "failed", "why": e.to_string() }]),
-                };
-            }
+        } else if out["result"] != "stopped"
+            && out["result"] != "refused"
+            && let Some(u) = crate::bookmarks::user_dir(&job)
+        {
+            let found = crate::bookmarks::find(&opened.dir, &u);
+            let docs = plan["folders"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|f| f["name"] == "Documents")
+                .and_then(|f| f["to"].as_str())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| crate::pull::destinations(&home).into_iter().find(|(n, _)| n == "Documents").map(|(_, p)| p).unwrap_or_else(|| home.join("Documents")));
+            let opened_docs = docs.strip_prefix(&home).map_err(|_| std::io::Error::other(format!("{} is not inside your home", docs.display()))).and_then(|r| Dir::open_base(&home, r, Some(owner)));
+            out["bookmarks"] = match opened_docs {
+                Ok(d) => crate::bookmarks::write(&found, &d, Some(owner)),
+                Err(e) => json!([{ "browser": "all", "result": "failed", "why": e.to_string() }]),
+            };
         }
         drop(opened);
         drop(awake);

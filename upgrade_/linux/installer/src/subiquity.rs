@@ -72,7 +72,7 @@ pub fn plan_beside(t: &Table, esp: u32, min_bytes: u64) -> Result<(Vec<Kept>, Ne
     if t.label != "gpt" {
         return Err(format!("the disk's partition table is '{}', not GPT", t.label));
     }
-    if t.sector == 0 || MIB % t.sector != 0 || t.last <= t.first {
+    if t.sector == 0 || !MIB.is_multiple_of(t.sector) || t.last <= t.first {
         return Err(format!("the disk's table does not make sense (sector {} bytes, sectors {} to {})", t.sector, t.first, t.last));
     }
     let per_mib = MIB / t.sector;
@@ -367,10 +367,10 @@ fn collect(job_path: &str, log: &Log) -> Facts {
             }
         }
         log.say(&format!("== EFI boot partitions holding Windows' loader: {windows_esp:?}"));
-        if let ([n], false) = (windows_esp.as_slice(), cmdline.split_whitespace().any(|w| w == "upg.mode=verify")) {
-            if let Some((_, node)) = nodes.iter().find(|(k, _)| k == n) {
-                snapshot = take_snapshot(&system.dev, node);
-            }
+        if let ([n], false) = (windows_esp.as_slice(), cmdline.split_whitespace().any(|w| w == "upg.mode=verify"))
+            && let Some((_, node)) = nodes.iter().find(|(k, _)| k == n)
+        {
+            snapshot = take_snapshot(&system.dev, node);
         }
         log.say(&format!("== esp snapshot: {snapshot:?}"));
     }
@@ -931,7 +931,7 @@ mod tests {
         let plan = payload_plan(&full, &stick).unwrap();
         assert_eq!(plan.len(), 7, "the kit's own files are not Ubuntu's");
         assert!(payload_plan(&full.replace("casper/initrd", "casper/other"), &stick).unwrap_err().contains("does not name casper/initrd"));
-        assert!(payload_plan(&full.replace("minimal.squashfs", "minimal.img"), &stick[..3].to_vec()).unwrap_err().contains("no system image"));
+        assert!(payload_plan(&full.replace("minimal.squashfs", "minimal.img"), &stick[..3]).unwrap_err().contains("no system image"));
         let mut extra = stick.clone();
         extra.push("casper/planted.squashfs".into());
         assert!(payload_plan(&full, &extra).unwrap_err().contains("casper/planted.squashfs is on the stick and not in SHA256SUMS"));

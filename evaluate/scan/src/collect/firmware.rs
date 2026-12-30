@@ -23,12 +23,13 @@ pub fn sbat_facts(root: Option<&std::path::Path>, is_admin: bool) -> Value {
             levels.push(json!({"Source": "Windows (registry)", "Text": level}));
         }
     }
-    if is_admin && enable_privilege(SE_SYSTEM_ENVIRONMENT_NAME) {
-        if let Some(bytes) = firmware_variable("SbatLevelRT", SHIM_GUID) {
-            let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
-            let level = String::from_utf8_lossy(&bytes[..end]).to_string();
-            levels.push(json!({"Source": "firmware (SbatLevelRT)", "Text": level}));
-        }
+    if is_admin
+        && enable_privilege(SE_SYSTEM_ENVIRONMENT_NAME)
+        && let Some(bytes) = firmware_variable("SbatLevelRT", SHIM_GUID)
+    {
+        let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
+        let level = String::from_utf8_lossy(&bytes[..end]).to_string();
+        levels.push(json!({"Source": "firmware (SbatLevelRT)", "Text": level}));
     }
     if let Some(root) = root.filter(|r| r.join("EFI").join("BOOT").join("BOOTX64.EFI").is_file()) {
         for name in ["BOOTX64.EFI", "grubx64.efi"] {

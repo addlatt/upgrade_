@@ -197,7 +197,9 @@ fn update_gate(ctx: &mut Ctx, st: &mut Value, root: &str, job: &Value, where_: &
     u["Where"] = json!(where_);
     let pending = judge::update_pending(&u);
     u["Pending"] = json!(pending);
-    st["Update"]["Checks"].as_array_mut().map(|a| a.push(u.clone()));
+    if let Some(a) = st["Update"]["Checks"].as_array_mut() {
+        a.push(u.clone())
+    }
     let step = judge::update_step(pending, int(&st["Update"]["Restarts"]), where_, Some(UPDATE_MAX_RESTARTS));
     ctx.log(&format!(
         "      Windows Update ({where_}): {}",
@@ -1033,7 +1035,9 @@ pub fn resume(ctx: &mut Ctx) -> Result<(), String> {
     if st["Resumes"].as_array().is_none() {
         st["Resumes"] = json!([]);
     }
-    st["Resumes"].as_array_mut().map(|a| a.push(cx.clone()));
+    if let Some(a) = st["Resumes"].as_array_mut() {
+        a.push(cx.clone())
+    }
     save_state(ctx, &mut st);
     if !root.is_empty() {
         ctx.set_stick_log(&root, "prologue.log");

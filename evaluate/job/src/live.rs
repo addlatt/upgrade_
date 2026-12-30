@@ -176,10 +176,10 @@ pub fn license_facts(cimv2: Option<&Wmi>) -> Value {
             .iter()
             .map(|p| {
                 let mut ch = text(&p["ProductKeyChannel"]);
-                if ch.is_empty() {
-                    if let Some(c) = upgrade_scan::ps::capture(r",\s*(\S+)\s+channel", "", &text(&p["Description"])) {
-                        ch = c.to_string();
-                    }
+                if ch.is_empty()
+                    && let Some(c) = upgrade_scan::ps::capture(r",\s*(\S+)\s+channel", "", &text(&p["Description"]))
+                {
+                    ch = c.to_string();
                 }
                 json!({"LicenseStatus": int(&p["LicenseStatus"]).unwrap_or(0), "Channel": ch, "Addon": truthy(&p["LicenseIsAddon"])})
             })
@@ -275,15 +275,14 @@ fn store_packages() -> Vec<Value> {
             _ => "None",
         };
         let (mut display, mut publisher_display) = (String::new(), String::new());
-        if let Ok(path) = p.InstalledPath() {
-            if let Ok(xml) = std::fs::read_to_string(format!("{path}\\AppxManifest.xml")) {
-                if let Ok(doc) = roxmltree::Document::parse(xml.trim_start_matches('\u{feff}')) {
-                    let props = doc.root_element().children().find(|c| c.is_element() && c.tag_name().name() == "Properties");
-                    let prop = |n: &str| props.and_then(|p| p.children().find(|c| c.is_element() && c.tag_name().name() == n)).and_then(|c| c.text()).unwrap_or("").to_string();
-                    display = prop("DisplayName");
-                    publisher_display = prop("PublisherDisplayName");
-                }
-            }
+        if let Ok(path) = p.InstalledPath()
+            && let Ok(xml) = std::fs::read_to_string(format!("{path}\\AppxManifest.xml"))
+            && let Ok(doc) = roxmltree::Document::parse(xml.trim_start_matches('\u{feff}'))
+        {
+            let props = doc.root_element().children().find(|c| c.is_element() && c.tag_name().name() == "Properties");
+            let prop = |n: &str| props.and_then(|p| p.children().find(|c| c.is_element() && c.tag_name().name() == n)).and_then(|c| c.text()).unwrap_or("").to_string();
+            display = prop("DisplayName");
+            publisher_display = prop("PublisherDisplayName");
         }
         out.push(json!({"Name": name, "Version": version, "Publisher": publisher, "IsFramework": p.IsFramework().unwrap_or(false), "SignatureKind": kind,
                         "NonRemovable": inbox.contains(&full_name.to_lowercase()), "DisplayName": display, "PublisherDisplayName": publisher_display}));
@@ -388,12 +387,11 @@ pub fn wlan_stored_count() -> i64 {
             let p = e.path();
             if p.is_dir() {
                 stack.push(p);
-            } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("xml")) {
-                if let Ok(t) = std::fs::read_to_string(&p) {
-                    if wifi::profile_row(t.trim_start_matches('\u{feff}')).is_some() {
-                        n += 1;
-                    }
-                }
+            } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("xml"))
+                && let Ok(t) = std::fs::read_to_string(&p)
+                && wifi::profile_row(t.trim_start_matches('\u{feff}')).is_some()
+            {
+                n += 1;
             }
         }
     }
@@ -505,10 +503,10 @@ pub fn job_facts(scan_dir: Option<&Path>, stick_drive: Option<&str>) -> Result<V
     f.insert("RepairQueuedWhy".into(), json!(rq.why));
     f.insert("RepairStale".into(), json!(rq.stale));
     let mut last_unmovable = Value::Null;
-    if let Some(gb) = num(&shrink_gb) {
-        if gb < LINUX_MIN_GB {
-            last_unmovable = last_unmovable_since(measure_start).map_or(Value::Null, |v| json!(v));
-        }
+    if let Some(gb) = num(&shrink_gb)
+        && gb < LINUX_MIN_GB
+    {
+        last_unmovable = last_unmovable_since(measure_start).map_or(Value::Null, |v| json!(v));
     }
     f.insert("LastUnmovable".into(), last_unmovable);
 
@@ -551,26 +549,24 @@ pub fn job_facts(scan_dir: Option<&Path>, stick_drive: Option<&str>) -> Result<V
     // protection off is not decrypted: a suspended volume, or Windows 11's device
     // encryption waiting for activation, is still encrypted on the disk (2026-11-07)
     let mut encrypted: Option<bool> = None;
-    if let Ok(w) = Wmi::connect(BITLOCKER) {
-        if let Ok(l) = w.query_where("Win32_EncryptableVolume", &["ProtectionStatus", "ConversionStatus"], "DriveLetter='C:'") {
-            if let Some(v) = l.first() {
-                bitlocker = match int(&v["ProtectionStatus"]) {
-                    Some(1) => "on",
-                    Some(0) => "off",
-                    _ => "unknown",
-                }
-                .to_string();
-                encrypted = int(&v["ConversionStatus"]).map(|c| c != 0);
-            }
+    if let Ok(w) = Wmi::connect(BITLOCKER)
+        && let Ok(l) = w.query_where("Win32_EncryptableVolume", &["ProtectionStatus", "ConversionStatus"], "DriveLetter='C:'")
+        && let Some(v) = l.first()
+    {
+        bitlocker = match int(&v["ProtectionStatus"]) {
+            Some(1) => "on",
+            Some(0) => "off",
+            _ => "unknown",
         }
+        .to_string();
+        encrypted = int(&v["ConversionStatus"]).map(|c| c != 0);
     }
     f.insert("BitLockerEncrypted".into(), json!(encrypted));
-    if bitlocker == "unknown" {
-        if let Ok(lines) = run_tool("manage-bde", &["-status", "C:"], 60) {
-            if let Some(m) = upgrade_scan::ps::capture(r"^\s*Protection Status:\s*Protection (On|Off)\s*$", "m", &lines.join("\n")) {
-                bitlocker = m.to_lowercase();
-            }
-        }
+    if bitlocker == "unknown"
+        && let Ok(lines) = run_tool("manage-bde", &["-status", "C:"], 60)
+        && let Some(m) = upgrade_scan::ps::capture(r"^\s*Protection Status:\s*Protection (On|Off)\s*$", "m", &lines.join("\n"))
+    {
+        bitlocker = m.to_lowercase();
     }
     f.insert("BitLocker".into(), json!(bitlocker));
 
@@ -581,18 +577,17 @@ pub fn job_facts(scan_dir: Option<&Path>, stick_drive: Option<&str>) -> Result<V
     f.insert("FailedChecks".into(), json!([]));
     f.insert("WarnChecks".into(), json!([]));
     f.insert("Releases".into(), json!([]));
-    if let Some(dir) = scan_dir.filter(|d| d.exists()) {
-        if let Some(p) = newest_report(dir) {
-            if let Some(r) = read_json(&p) {
-                f.insert("Verdict".into(), json!(str_of(&r["Verdict"]["Level"])));
-                f.insert("RequiredKernel".into(), r["RequiredKernel"].clone());
-                f.insert("Report".into(), json!(p.to_string_lossy()));
-                let checks = r["Checks"].as_array().cloned().unwrap_or_default();
-                f.insert("FailedChecks".into(), json!(crate::decide::failed_titles(&r)));
-                f.insert("WarnChecks".into(), json!(checks.iter().filter(|c| c["Status"] == "warn").map(|c| str_of(&c["Title"])).collect::<Vec<_>>()));
-                f.insert("Releases".into(), r["Releases"].clone());
-            }
-        }
+    if let Some(dir) = scan_dir.filter(|d| d.exists())
+        && let Some(p) = newest_report(dir)
+        && let Some(r) = read_json(&p)
+    {
+        f.insert("Verdict".into(), json!(str_of(&r["Verdict"]["Level"])));
+        f.insert("RequiredKernel".into(), r["RequiredKernel"].clone());
+        f.insert("Report".into(), json!(p.to_string_lossy()));
+        let checks = r["Checks"].as_array().cloned().unwrap_or_default();
+        f.insert("FailedChecks".into(), json!(crate::decide::failed_titles(&r)));
+        f.insert("WarnChecks".into(), json!(checks.iter().filter(|c| c["Status"] == "warn").map(|c| str_of(&c["Title"])).collect::<Vec<_>>()));
+        f.insert("Releases".into(), r["Releases"].clone());
     }
 
     // the stick: its release.json and its disk's identity
@@ -770,12 +765,11 @@ pub fn summary_lines(j: &Value, facts: &Value, job_path: &Path, verify_only: boo
         let od = if truthy(at(fo, "is_onedrive")) { "  (OneDrive)" } else { "" };
         l.push(format!("    {:<10} {:>8} GB  {:>7} files{od}  {}", s(at(fo, "name")), fmt_n(vint(at(fo, "bytes")) as f64 / GB, 2), vint(at(fo, "files")), s(at(fo, "path"))));
     }
-    match st("harvest.cloud_files.result").as_str() {
-        "left-in-cloud" => l.push(format!(
+    if st("harvest.cloud_files.result").as_str() == "left-in-cloud" {
+        l.push(format!(
             "  OneDrive: {} online-only file(s) stay in OneDrive; they are not copied - after the conversion, sign in to OneDrive to reach them",
             st("harvest.cloud_files.placeholders_found")
-        )),
-        _ => {}
+        ))
     }
     let others: Vec<String> = at(facts, "Harvest.Owner.OtherProfiles").as_array().into_iter().flatten().map(|o| s(at(o, "Path"))).collect();
     if !others.is_empty() {
@@ -832,12 +826,10 @@ pub fn recovery_keys() -> (Vec<String>, Option<i64>, Option<String>) {
                                 let Some(id) = id.as_str() else { continue };
                                 if let Ok(p) =
                                     w.call_with("Win32_EncryptableVolume", &path, "GetKeyProtectorNumericalPassword", &[("VolumeKeyProtectorID", json!(id))], &["ReturnValue", "NumericalPassword"])
+                                    && let Some(k) = p["NumericalPassword"].as_str().filter(|k| crate::recovery::valid(k))
+                                    && !keys.iter().any(|x| x == k)
                                 {
-                                    if let Some(k) = p["NumericalPassword"].as_str().filter(|k| crate::recovery::valid(k)) {
-                                        if !keys.iter().any(|x| x == k) {
-                                            keys.push(k.to_string());
-                                        }
-                                    }
+                                    keys.push(k.to_string());
                                 }
                             }
                         }
@@ -851,10 +843,10 @@ pub fn recovery_keys() -> (Vec<String>, Option<i64>, Option<String>) {
         },
         Err(e) => why = Some(format!("the BitLocker provider: {e}")),
     }
-    if keys.is_empty() {
-        if let Ok(lines) = run_tool("manage-bde", &["-protectors", "-get", "C:", "-Type", "RecoveryPassword"], 60) {
-            keys = crate::recovery::find(&lines.join("\n"));
-        }
+    if keys.is_empty()
+        && let Ok(lines) = run_tool("manage-bde", &["-protectors", "-get", "C:", "-Type", "RecoveryPassword"], 60)
+    {
+        keys = crate::recovery::find(&lines.join("\n"));
     }
     if keys.is_empty() && why.is_none() {
         why = Some("C: has no recovery password protector".into());

@@ -91,7 +91,7 @@ pub fn identity_match(serial: &str, wwn: &str, seen: &Seen) -> Option<&'static s
         return Some(h);
     }
     let w = wwn_hex(wwn);
-    if w.len() >= 16 && seen.ids.iter().any(|i| *i == w) {
+    if w.len() >= 16 && seen.ids.contains(&w) {
         return Some("world-wide name");
     }
     // NVMe: Windows gives the namespace's EUI as its "serial", in groups
@@ -139,10 +139,11 @@ pub fn check_job(job: &Value, previous: Option<&Value>) -> Result<(), String> {
     if job["consent"]["sentence"] != json!(SENTENCE) {
         return Err("the instructions on this stick do not carry the sentence you typed".into());
     }
-    if let Some(p) = previous {
-        if p["job_id"] == job["job_id"] && p["result"] == json!("crossed") {
-            return Err("this stick has already started erasing this computer once. It never starts twice".into());
-        }
+    if let Some(p) = previous
+        && p["job_id"] == job["job_id"]
+        && p["result"] == json!("crossed")
+    {
+        return Err("this stick has already started erasing this computer once. It never starts twice".into());
     }
     let drives = job["drives"].as_array().ok_or("the instructions name no drives")?;
     let roles: Vec<&str> = drives.iter().filter_map(|d| d["role"].as_str()).collect();

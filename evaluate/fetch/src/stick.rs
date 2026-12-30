@@ -197,10 +197,10 @@ pub fn holds(root: &Path, plan: &Plan) -> Result<(), String> {
     }
     for x in plan.parts.iter().flat_map(|p| &p.extracts) {
         let Some(h) = sum_of(&x.dest) else { return Err(format!("{} is not in the stick's SHA256SUMS", x.dest)) };
-        if let Some(want) = &x.sha256 {
-            if &h != want {
-                return Err(format!("{} in SHA256SUMS is not the measured file", x.dest));
-            }
+        if let Some(want) = &x.sha256
+            && &h != want
+        {
+            return Err(format!("{} in SHA256SUMS is not the measured file", x.dest));
         }
         match std::fs::metadata(under(root, &x.dest)) {
             Ok(m) if m.len() > 0 => {}

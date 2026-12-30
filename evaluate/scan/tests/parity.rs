@@ -384,20 +384,20 @@ fn the_self_test_expectations_hold() {
             }
         }
         for (i, call) in case["calls"].as_array().unwrap().iter().enumerate() {
-            if let Some(want) = call.get("returns") {
-                if let Some(d) = first_difference(&format!("call {i} ({})", call["fn"].as_str().unwrap()), want, &out["returns"][i]) {
-                    errors.push(d);
-                }
+            if let Some(want) = call.get("returns")
+                && let Some(d) = first_difference(&format!("call {i} ({})", call["fn"].as_str().unwrap()), want, &out["returns"][i])
+            {
+                errors.push(d);
             }
         }
         if let Some(level) = case.get("expect_verdict").and_then(Value::as_str) {
             if out["verdict"]["Level"] != level {
                 errors.push(format!("verdict was {}, expected {level}", out["verdict"]["Level"]));
             }
-            if let Some(k) = case.get("expect_kernel").filter(|k| !k.is_null()) {
-                if &out["kernel"] != k {
-                    errors.push(format!("kernel was {}, expected {k}", out["kernel"]));
-                }
+            if let Some(k) = case.get("expect_kernel").filter(|k| !k.is_null())
+                && &out["kernel"] != k
+            {
+                errors.push(format!("kernel was {}, expected {k}", out["kernel"]));
             }
             // a RED verdict must list its reasons
             if level == "RED" && out["verdict"]["Groups"].as_array().unwrap().is_empty() {

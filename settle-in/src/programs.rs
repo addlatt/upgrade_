@@ -97,10 +97,10 @@ fn list_with(job: &Value, rules: &[Rule], sys: &Value) -> Value {
     let mut names: Vec<String> = Vec::new();
     for k in ["desktop", "store"] {
         for p in sw.get(k).and_then(Value::as_array).cloned().unwrap_or_default() {
-            if let Some(n) = p.get("name").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()) {
-                if !names.iter().any(|x| x.eq_ignore_ascii_case(n)) {
-                    names.push(n.to_string());
-                }
+            if let Some(n) = p.get("name").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty())
+                && !names.iter().any(|x| x.eq_ignore_ascii_case(n))
+            {
+                names.push(n.to_string());
             }
         }
     }

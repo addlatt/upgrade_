@@ -165,11 +165,11 @@ pub fn screen(before: &Value, pc: &Value, off: &Value) -> Value {
 pub fn kept_screen(before: &Value) -> Value {
     let w = crate::rollback::words();
     let mut sections = vec![json!({ "heading": w["intro"]["heading"], "lines": w["intro"]["lines"] })];
-    if before["result"] == "read" {
-        if let Some(v) = before["windows_version"].as_str() {
-            let name = edition_name(before, Some(v)).unwrap_or_else(|| format!("Windows {}", v));
-            sections.push(json!({ "heading": "Your Windows", "lines": [format!("Still on this computer: {}, as it was when you converted.", name)] }));
-        }
+    if before["result"] == "read"
+        && let Some(v) = before["windows_version"].as_str()
+    {
+        let name = edition_name(before, Some(v)).unwrap_or_else(|| format!("Windows {}", v));
+        sections.push(json!({ "heading": "Your Windows", "lines": [format!("Still on this computer: {}, as it was when you converted.", name)] }));
     }
     json!({ "title": "Go back to Windows", "kept": true, "sections": sections, "close": "Close", "next_plain": "Next", "charger": crate::power::PLUG_IN, "words": w })
 }

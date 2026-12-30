@@ -27,7 +27,7 @@ fn answer(func: &str, a: &[Value]) -> Value {
         "grubenv_fired_clean" => Value::Bool(judge::grub_env_fired(&judge::grub_env_block())),
         "grubenv_fired_text" => {
             let mut t = s(&a[0]).into_bytes();
-            t.extend(std::iter::repeat(b'#').take(a[1].as_u64().unwrap() as usize));
+            t.extend(std::iter::repeat_n(b'#', a[1].as_u64().unwrap() as usize));
             Value::Bool(judge::grub_env_fired(&t))
         }
         "payload_path" => Value::String(verify::payload_path(&s(&a[0]), &s(&a[1])).unwrap_or_else(|_| "refused".into())),

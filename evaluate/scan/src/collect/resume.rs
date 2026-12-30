@@ -15,20 +15,20 @@ pub fn resume_facts(cimv2: Option<&Wmi>) -> Value {
     if let Ok(lines) = run_tool("dsregcmd", &["/status"], 60) {
         for line in &lines {
             let t = line.trim();
-            if let Some(rest) = t.strip_prefix("AzureAdJoined").map(|r| r.trim_start()) {
-                if let Some(v) = rest.strip_prefix(':') {
-                    let v = v.trim();
-                    if v == "YES" || v == "NO" {
-                        aad = json!(v == "YES");
-                    }
+            if let Some(rest) = t.strip_prefix("AzureAdJoined").map(|r| r.trim_start())
+                && let Some(v) = rest.strip_prefix(':')
+            {
+                let v = v.trim();
+                if v == "YES" || v == "NO" {
+                    aad = json!(v == "YES");
                 }
             }
-            if let Some(rest) = t.strip_prefix("MdmUrl").map(|r| r.trim_start()) {
-                if let Some(v) = rest.strip_prefix(':') {
-                    let v = v.trim();
-                    if !v.is_empty() {
-                        mdm = json!(v.split_whitespace().next().unwrap_or(""));
-                    }
+            if let Some(rest) = t.strip_prefix("MdmUrl").map(|r| r.trim_start())
+                && let Some(v) = rest.strip_prefix(':')
+            {
+                let v = v.trim();
+                if !v.is_empty() {
+                    mdm = json!(v.split_whitespace().next().unwrap_or(""));
                 }
             }
         }

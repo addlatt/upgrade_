@@ -10,3 +10,6 @@ license = "GPL-3.0-only"
 [dependencies]
 serde_json = "1"
 regress = "0.10"
+
+[lints]
+workspace = true
