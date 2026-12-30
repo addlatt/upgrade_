@@ -229,6 +229,8 @@ pub fn free_bytes(dir: &str) -> u64 {
     let c = std::ffi::CString::new(dir).unwrap_or_default();
     // SAFETY: statvfs fills the struct it is given; c is a valid C string.
     let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: c is a NUL-terminated string; st is a live statvfs for the call to fill, read only
+    // if it returned 0.
     if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
         return 0;
     }

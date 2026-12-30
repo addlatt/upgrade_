@@ -21,3 +21,4 @@ tz-rs = "0.7"
 [lints.clippy]
 too_many_arguments = "allow"
 type_complexity = "allow"
+undocumented_unsafe_blocks = "warn"

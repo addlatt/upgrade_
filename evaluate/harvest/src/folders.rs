@@ -57,6 +57,8 @@ fn list(dir: &Path) -> Result<Vec<Entry>, String> {
     let pattern = wide(&dir.join("*"));
     let mut data = WIN32_FIND_DATAW::default();
     let handle: HANDLE =
+        // SAFETY: pattern is a NUL-terminated wide string that outlives the call; data is a live
+        // WIN32_FIND_DATAW, the kind this information level fills.
         unsafe { FindFirstFileExW(PCWSTR(pattern.as_ptr()), FindExInfoBasic, &mut data as *mut _ as *mut _, FindExSearchNameMatch, None, FIND_FIRST_EX_LARGE_FETCH) }.map_err(|e| e.message())?;
     let mut out = Vec::new();
     loop {
@@ -64,11 +66,13 @@ fn list(dir: &Path) -> Result<Vec<Entry>, String> {
         if name != "." && name != ".." {
             out.push(Entry { name, attributes: data.dwFileAttributes, reparse_tag: data.dwReserved0, size: ((data.nFileSizeHigh as i64) << 32) | data.nFileSizeLow as i64 });
         }
+        // SAFETY: handle came from FindFirstFileExW and is still open; data is live.
         if unsafe { FindNextFileW(handle, &mut data) }.is_err() {
             break;
         }
     }
     let last = windows::core::Error::from_thread();
+    // SAFETY: handle is closed once and not used after.
     unsafe {
         let _ = FindClose(handle);
     }

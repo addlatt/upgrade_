@@ -431,6 +431,9 @@ fn eject(letter: &str) -> Result<(), String> {
     use windows::Win32::System::Ioctl::{FSCTL_DISMOUNT_VOLUME, FSCTL_LOCK_VOLUME, IOCTL_STORAGE_EJECT_MEDIA, IOCTL_STORAGE_MEDIA_REMOVAL, PREVENT_MEDIA_REMOVAL};
     use windows::core::PCWSTR;
     let path = win::wide(&format!("\\\\.\\{letter}:"));
+    // SAFETY: path is a NUL-terminated wide string that outlives the call; h is used only after
+    // the open succeeded and is closed once, whatever the steps said; the one input passed is a
+    // live struct with its own size; n outlives each call.
     unsafe {
         let h = CreateFileW(PCWSTR(path.as_ptr()), (GENERIC_READ | GENERIC_WRITE).0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None)
             .map_err(|e| e.message())?;

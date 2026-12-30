@@ -147,6 +147,7 @@ pub fn new_salt() -> Result<String, String> {
 #[cfg(windows)]
 pub fn os_random(buf: &mut [u8]) -> Result<(), String> {
     use windows::Win32::Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom};
+    // SAFETY: buf is a live slice, passed with its own length.
     unsafe { BCryptGenRandom(None, buf, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }.ok().map_err(|e| format!("the OS random source failed: {e}"))
 }
 
@@ -173,7 +174,8 @@ pub fn pair_refusal(first: &str, second: &str) -> Option<&'static str> {
 /// Best effort: the bytes of a password are overwritten before they are
 /// freed, as the script nulls its copies.
 pub fn wipe(s: &mut String) {
-    // all zero bytes are valid UTF-8, so the string stays well formed
+    // SAFETY: only zero bytes are written, and all zero bytes are valid UTF-8, so the string stays
+    // well formed.
     unsafe { s.as_bytes_mut() }.fill(0);
     s.clear();
 }

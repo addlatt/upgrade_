@@ -51,6 +51,7 @@ fn set_offline(p: &Path) {
     use windows::Win32::Storage::FileSystem::{FILE_FLAGS_AND_ATTRIBUTES, GetFileAttributesW, SetFileAttributesW};
     use windows::core::PCWSTR;
     let w: Vec<u16> = p.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    // SAFETY: w is a NUL-terminated wide string that outlives both calls.
     unsafe {
         let a = GetFileAttributesW(PCWSTR(w.as_ptr()));
         SetFileAttributesW(PCWSTR(w.as_ptr()), FILE_FLAGS_AND_ATTRIBUTES(a | OFFLINE)).unwrap();

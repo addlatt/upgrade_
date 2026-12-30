@@ -582,6 +582,7 @@ pub fn esp_facts() -> Value {
         use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, QueryDosDeviceW};
         let root = wide(&format!("{letter}\\"));
         let (mut free, mut total, mut total_free) = (0u64, 0u64, 0u64);
+        // SAFETY: root is a NUL-terminated wide string; the three numbers outlive the call.
         unsafe { GetDiskFreeSpaceExW(windows::core::PCWSTR(root.as_ptr()), Some(&mut free), Some(&mut total), Some(&mut total_free)) }.ok()?;
         let has_boot_files = std::path::Path::new(&format!("{letter}\\EFI\\Microsoft\\Boot\\bootmgfw.efi")).exists();
         let bcd = run_tool("bcdedit", &["/enum", "{bootmgr}"], 60).unwrap_or_default().join("\n");
@@ -592,6 +593,8 @@ pub fn esp_facts() -> Value {
             } else if d.starts_with("\\Device\\") {
                 let name = wide(letter.trim_end_matches('\\'));
                 let mut buf = [0u16; 1024];
+                // SAFETY: name is a NUL-terminated wide string; buf is passed as a slice with its
+                // own length.
                 let n = unsafe { QueryDosDeviceW(windows::core::PCWSTR(name.as_ptr()), Some(&mut buf)) };
                 if n > 0 {
                     let end = buf.iter().position(|u| *u == 0).unwrap_or(buf.len());

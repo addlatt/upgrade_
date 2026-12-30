@@ -31,6 +31,8 @@ mod imp {
         const GENERIC_READ: u32 = 0x8000_0000;
         let p = w(path);
         for access in [GENERIC_READ, 0] {
+            // SAFETY: p is a NUL-terminated wide string that outlives the call; the two null
+            // pointers are allowed.
             let h = unsafe { CreateFileW(p.as_ptr(), access, FILE_SHARE_READ | FILE_SHARE_WRITE, std::ptr::null(), OPEN_EXISTING, 0, std::ptr::null_mut()) };
             if h != INVALID_HANDLE_VALUE {
                 return Some(h);
@@ -41,6 +43,8 @@ mod imp {
 
     fn ioctl(h: HANDLE, code: u32, input: &[u8], out: &mut [u8]) -> Option<usize> {
         let mut n: u32 = 0;
+        // SAFETY: h is a handle open_query opened; both buffers are live slices passed with their
+        // own lengths; n outlives the call.
         let ok = unsafe { DeviceIoControl(h, code, input.as_ptr() as _, input.len() as u32, out.as_mut_ptr() as _, out.len() as u32, &mut n, std::ptr::null_mut()) };
         if ok == 0 { None } else { Some(n as usize) }
     }
@@ -101,6 +105,7 @@ mod imp {
             }
             let mut len = [0u8; 8];
             let size = if ioctl(h, IOCTL_DISK_GET_LENGTH_INFO, &[], &mut len).is_some() { u64::from_le_bytes(len) } else { 0 };
+            // SAFETY: h came from open_query and is not used again.
             unsafe { CloseHandle(h) };
             out.push(Seen { number: n, serial, size, model, ids });
         }
@@ -112,16 +117,20 @@ mod imp {
         let h = open_query(&format!("\\\\.\\{}", letter.trim_end_matches('\\')))?;
         let mut b = [0u8; 12];
         let r = ioctl(h, IOCTL_STORAGE_GET_DEVICE_NUMBER, &[], &mut b);
+        // SAFETY: h came from open_query and is not used again.
         unsafe { CloseHandle(h) };
         r.map(|_| u32_at(&b, 4))
     }
 
     pub fn flush_keys() {
+        // SAFETY: no pointers are passed; with no console the call fails and nothing else happens.
         unsafe { FlushConsoleInputBuffer(GetStdHandle(STD_INPUT_HANDLE)) };
     }
 
     /// Waits up to `ms` for a key to go down. Any key counts.
     pub fn key_within(ms: u32) -> bool {
+        // SAFETY: no pointers are passed; a handle that is not a console only makes the waits
+        // below fail.
         let h = unsafe { GetStdHandle(STD_INPUT_HANDLE) };
         let start = std::time::Instant::now();
         loop {
@@ -129,15 +138,19 @@ mod imp {
             if spent >= ms {
                 return false;
             }
+            // SAFETY: h is this process's own input handle; no pointers are passed.
             if unsafe { WaitForSingleObject(h, ms - spent) } != WAIT_OBJECT_0 {
                 return false;
             }
+            // SAFETY: INPUT_RECORD is plain data, so all zeroes is a value it can hold.
             let mut rec: [INPUT_RECORD; 16] = unsafe { std::mem::zeroed() };
             let mut n: u32 = 0;
+            // SAFETY: rec has room for the 16 records asked for; n outlives the call.
             if unsafe { ReadConsoleInputW(h, rec.as_mut_ptr(), rec.len() as u32, &mut n) } == 0 {
                 return false;
             }
             for r in &rec[..n as usize] {
+                // SAFETY: EventType says this record's union holds a key event.
                 if r.EventType as u32 == KEY_EVENT && unsafe { r.Event.KeyEvent.bKeyDown } != 0 {
                     return true;
                 }
@@ -158,7 +171,9 @@ mod imp {
     /// the hardware clock's own reading.
     pub fn local_wall() -> [u16; 6] {
         use windows_sys::Win32::System::SystemInformation::GetLocalTime;
+        // SAFETY: SYSTEMTIME is eight plain integers, so all zeroes is a value it can hold.
         let mut t: windows_sys::Win32::Foundation::SYSTEMTIME = unsafe { std::mem::zeroed() };
+        // SAFETY: t is a live SYSTEMTIME for the call to fill.
         unsafe { GetLocalTime(&mut t) };
         [t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond]
     }
@@ -167,6 +182,7 @@ mod imp {
     /// time, so this is what the hardware clock then holds. True if Windows took it.
     pub fn set_wall(w: &[u16; 6]) -> bool {
         use windows_sys::Win32::System::SystemInformation::SetLocalTime;
+        // SAFETY: SYSTEMTIME is eight plain integers, so all zeroes is a value it can hold.
         let mut t: windows_sys::Win32::Foundation::SYSTEMTIME = unsafe { std::mem::zeroed() };
         t.wYear = w[0];
         t.wMonth = w[1];
@@ -174,6 +190,7 @@ mod imp {
         t.wHour = w[3];
         t.wMinute = w[4];
         t.wSecond = w[5];
+        // SAFETY: t is a live SYSTEMTIME the call only reads.
         unsafe { SetLocalTime(&t) != 0 }
     }
 
@@ -185,13 +202,18 @@ mod imp {
 
     /// A service opened with the rights the first sign-in needs; closed with it.
     fn with_service<T>(name: &str, f: impl FnOnce(SC_HANDLE) -> T) -> Option<T> {
+        // SAFETY: the two null names mean this computer and its active database.
         let m = unsafe { OpenSCManagerW(std::ptr::null(), std::ptr::null(), SC_MANAGER_CONNECT) };
         if m.is_null() {
             return None;
         }
         let n = w(name);
+        // SAFETY: m is not null (checked above); n is a NUL-terminated wide string that outlives
+        // the call.
         let s = unsafe { OpenServiceW(m, n.as_ptr(), SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG | SERVICE_START | SERVICE_STOP | SERVICE_CHANGE_CONFIG) };
         let out = if s.is_null() { None } else { Some(f(s)) };
+        // SAFETY: each handle is closed once, s only if it was opened; f has returned, so nothing
+        // uses them after.
         unsafe {
             if !s.is_null() {
                 CloseServiceHandle(s);
@@ -202,7 +224,9 @@ mod imp {
     }
 
     fn state(s: SC_HANDLE) -> u32 {
+        // SAFETY: SERVICE_STATUS is seven plain integers, so all zeroes is a value it can hold.
         let mut st: SERVICE_STATUS = unsafe { std::mem::zeroed() };
+        // SAFETY: s is an open service handle (with_service); st outlives the call.
         if unsafe { QueryServiceStatus(s, &mut st) } == 0 { 0 } else { st.dwCurrentState }
     }
 
@@ -222,8 +246,11 @@ mod imp {
         with_service(name, |s| {
             let mut buf = vec![0u8; 8192];
             let mut need = 0u32;
+            // SAFETY: s is an open service handle; buf is passed with its own length, 8192 bytes,
+            // the most this call can ask for; the call returned true before buf is read, and it is
+            // read as bytes wherever they sit.
             let auto = unsafe { QueryServiceConfigW(s, buf.as_mut_ptr() as *mut QUERY_SERVICE_CONFIGW, buf.len() as u32, &mut need) } != 0
-                && unsafe { (*(buf.as_ptr() as *const QUERY_SERVICE_CONFIGW)).dwStartType } == SERVICE_AUTO_START;
+                && unsafe { std::ptr::read_unaligned(buf.as_ptr() as *const QUERY_SERVICE_CONFIGW).dwStartType } == SERVICE_AUTO_START;
             crate::firstlogon::Svc { running: state(s) == SERVICE_RUNNING, automatic: auto }
         })
     }
@@ -231,6 +258,8 @@ mod imp {
     pub fn service_start(name: &str) -> bool {
         with_service(name, |s| {
             if state(s) != SERVICE_RUNNING {
+                // SAFETY: s is an open service handle; no arguments are passed, so the null
+                // pointer is allowed.
                 unsafe { StartServiceW(s, 0, std::ptr::null()) };
             }
             wait_for(s, SERVICE_RUNNING)
@@ -241,7 +270,10 @@ mod imp {
     pub fn service_stop(name: &str) -> bool {
         with_service(name, |s| {
             if state(s) != SERVICE_STOPPED {
+                // SAFETY: SERVICE_STATUS is seven plain integers, so all zeroes is a value it can
+                // hold.
                 let mut st: SERVICE_STATUS = unsafe { std::mem::zeroed() };
+                // SAFETY: s is an open service handle; st outlives the call.
                 unsafe { ControlService(s, SERVICE_CONTROL_STOP, &mut st) };
             }
             wait_for(s, SERVICE_STOPPED)
@@ -250,6 +282,8 @@ mod imp {
     }
 
     pub fn service_automatic(name: &str) -> bool {
+        // SAFETY: s is an open service handle; every null pointer means "leave this setting as it
+        // is".
         with_service(name, |s| unsafe {
             ChangeServiceConfigW(
                 s,
