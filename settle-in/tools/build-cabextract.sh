@@ -17,7 +17,19 @@ mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
-curl -fsSL -o "$WORK/cabextract.tar.gz" "https://www.cabextract.org.uk/cabextract-$VER.tar.gz"
+# Two sources for the same bytes: the author's site, then Debian's copy of the
+# upstream tarball (its SHA-256 matched on 2026-12-16). The author's site was
+# unreachable from GitHub that day and the kit could not be built. The hash
+# check below guards whichever one answers.
+got=
+for URL in \
+    "https://www.cabextract.org.uk/cabextract-$VER.tar.gz" \
+    "https://deb.debian.org/debian/pool/main/c/cabextract/cabextract_$VER.orig.tar.gz"
+do
+    if curl -fsSL --connect-timeout 20 --retry 2 -o "$WORK/cabextract.tar.gz" "$URL"; then got=1; break; fi
+    echo "build-cabextract: could not fetch $URL" >&2
+done
+[ -n "$got" ] || { echo "build-cabextract: no source for the tarball answered; not building" >&2; exit 1; }
 echo "$SHA  $WORK/cabextract.tar.gz" | sha256sum -c - >/dev/null || { echo "build-cabextract: the tarball's SHA-256 is wrong; not building" >&2; exit 1; }
 tar -xzf "$WORK/cabextract.tar.gz" -C "$WORK"
 cd "$WORK/cabextract-$VER"
