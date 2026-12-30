@@ -263,8 +263,12 @@ pub fn ssh_task(h: &mut dyn Host, programdata: &str) -> i32 {
     let n = std::fs::read_to_string(&k).map(|t| t.lines().filter(|l| !l.trim().is_empty()).count()).unwrap_or(0);
     let off = std::fs::read(&cfg).map(|t| password_off(&t)).unwrap_or(false);
     let word = |b: bool, yes: &'static str, no: &'static str| if b { yes } else { no };
-    say(&format!("sshd: {}, start {}; keys {n}; password sign-in off: {}",
-        s.map_or("not installed", |s| word(s.running, "Running", "Stopped")), s.map_or("none", |s| word(s.automatic, "Automatic", "Manual")), word(off, "True", "False")));
+    say(&format!(
+        "sshd: {}, start {}; keys {n}; password sign-in off: {}",
+        s.map_or("not installed", |s| word(s.running, "Running", "Stopped")),
+        s.map_or("none", |s| word(s.automatic, "Automatic", "Manual")),
+        word(off, "True", "False")
+    ));
     if s.is_some_and(|s| s.running) {
         let _ = std::fs::write(join(&d, "go-back-ssh.done"), "done");
         let _ = std::fs::remove_file(&keys);
@@ -388,12 +392,15 @@ mod tests {
         let mut h = Fake::default();
         assert_eq!(first_logon(&mut h, &s, &p), 0);
         let w = d.join("stick/upgrade_/wifi");
-        assert_eq!(h.calls, vec![
-            "net start wlansvc".to_string(),
-            "sleep 5".into(),
-            format!("netsh wlan add profile filename={}/01.xml user=all", w.display()),
-            format!("netsh wlan add profile filename={}/02.xml user=all", w.display()),
-        ]);
+        assert_eq!(
+            h.calls,
+            vec![
+                "net start wlansvc".to_string(),
+                "sleep 5".into(),
+                format!("netsh wlan add profile filename={}/01.xml user=all", w.display()),
+                format!("netsh wlan add profile filename={}/02.xml user=all", w.display()),
+            ]
+        );
         assert!(!w.exists(), "the passwords leave the stick");
         let log = std::fs::read_to_string(d.join("stick/upgrade_/go-back-wifi.log")).unwrap();
         assert!(log.contains("net ok") && log.ends_with("wifi folder removed\r\n"));
@@ -453,9 +460,17 @@ mod tests {
     #[test]
     fn the_task_is_system_at_every_start_on_battery_too_for_two_hours_at_most() {
         let x = task_xml("C:\\ProgramData\\upgrade_\\upgrade-gate.exe");
-        for want in ["<UserId>S-1-5-18</UserId>", "<RunLevel>HighestAvailable</RunLevel>", "<BootTrigger>", "<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>",
-            "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>", "<StartWhenAvailable>true</StartWhenAvailable>", "<ExecutionTimeLimit>PT2H</ExecutionTimeLimit>",
-            "<Command>C:\\ProgramData\\upgrade_\\upgrade-gate.exe</Command><Arguments>ssh-task</Arguments>", "encoding=\"UTF-16\""] {
+        for want in [
+            "<UserId>S-1-5-18</UserId>",
+            "<RunLevel>HighestAvailable</RunLevel>",
+            "<BootTrigger>",
+            "<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>",
+            "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>",
+            "<StartWhenAvailable>true</StartWhenAvailable>",
+            "<ExecutionTimeLimit>PT2H</ExecutionTimeLimit>",
+            "<Command>C:\\ProgramData\\upgrade_\\upgrade-gate.exe</Command><Arguments>ssh-task</Arguments>",
+            "encoding=\"UTF-16\"",
+        ] {
             assert!(x.contains(want), "{want}");
         }
         let b = utf16_bom("A<");
@@ -499,15 +514,24 @@ mod tests {
         assert_eq!(ssh_task(&mut h, &p), 0);
         let dism = format!("dism /online /add-capability /capabilityname:{CAPABILITY} /norestart");
         let k = ssh.join("administrators_authorized_keys").to_string_lossy().to_string();
-        assert_eq!(h.calls, vec![
-            dism.clone(), "sleep 60".into(), dism.clone(), "sleep 60".into(), dism,
-            "start sshd".into(),
-            format!("icacls {k} /inheritance:r /grant *S-1-5-32-544:F /grant *S-1-5-18:F"),
-            "sshd automatic".into(), "stop sshd".into(), "start sshd".into(),
-            format!("netsh advfirewall firewall show rule name={FIREWALL_RULE}"),
-            format!("netsh advfirewall firewall add rule name={FIREWALL_RULE} dir=in action=allow protocol=TCP localport=22 profile=any enable=yes"),
-            format!("schtasks /delete /tn {TASK} /f"),
-        ]);
+        assert_eq!(
+            h.calls,
+            vec![
+                dism.clone(),
+                "sleep 60".into(),
+                dism.clone(),
+                "sleep 60".into(),
+                dism,
+                "start sshd".into(),
+                format!("icacls {k} /inheritance:r /grant *S-1-5-32-544:F /grant *S-1-5-18:F"),
+                "sshd automatic".into(),
+                "stop sshd".into(),
+                "start sshd".into(),
+                format!("netsh advfirewall firewall show rule name={FIREWALL_RULE}"),
+                format!("netsh advfirewall firewall add rule name={FIREWALL_RULE} dir=in action=allow protocol=TCP localport=22 profile=any enable=yes"),
+                format!("schtasks /delete /tn {TASK} /f"),
+            ]
+        );
         assert_eq!(std::fs::read_to_string(&k).unwrap(), format!("{KEY}\r\n"));
         assert!(std::fs::read_to_string(ssh.join("sshd_config")).unwrap().starts_with("# upgrade_: keys only"));
         let up = d.join("ProgramData/upgrade_");
@@ -548,13 +572,25 @@ mod tests {
         let (d, p) = task_place("stopped");
         struct NoStart(Fake);
         impl Host for NoStart {
-            fn run(&mut self, a: &str, b: &[&str]) -> (i32, String) { self.0.run(a, b) }
-            fn sshd(&mut self) -> Option<Svc> { self.0.sshd }
-            fn start_sshd(&mut self) -> bool { false }
-            fn stop_sshd(&mut self) -> bool { true }
-            fn sshd_automatic(&mut self) -> bool { true }
+            fn run(&mut self, a: &str, b: &[&str]) -> (i32, String) {
+                self.0.run(a, b)
+            }
+            fn sshd(&mut self) -> Option<Svc> {
+                self.0.sshd
+            }
+            fn start_sshd(&mut self) -> bool {
+                false
+            }
+            fn stop_sshd(&mut self) -> bool {
+                true
+            }
+            fn sshd_automatic(&mut self) -> bool {
+                true
+            }
             fn sleep(&mut self, _: u64) {}
-            fn own_exe(&mut self) -> Option<String> { None }
+            fn own_exe(&mut self) -> Option<String> {
+                None
+            }
         }
         let mut h = NoStart(Fake { sshd: Some(Svc { running: false, automatic: true }), ..Default::default() });
         assert_eq!(ssh_task(&mut h, &p), 0);

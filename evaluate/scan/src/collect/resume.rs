@@ -5,7 +5,7 @@
 use super::registry::{self, Hive};
 use super::win::run_tool;
 use super::wmi::Wmi;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub fn resume_facts(cimv2: Option<&Wmi>) -> Value {
     let service = cimv2.and_then(|w| w.query_where("Win32_Service", &["State"], "Name='Schedule'").ok()).and_then(|l| l.into_iter().next()).map(|s| s["State"].clone()).unwrap_or(Value::Null);

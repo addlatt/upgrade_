@@ -14,7 +14,7 @@
 //! restart. Nothing on the internal disk changes before the click.
 
 use eframe::egui;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::process::Command;
 use std::sync::mpsc;
 
@@ -63,9 +63,8 @@ fn spawn(ctx: &egui::Context, args: Vec<String>) -> mpsc::Receiver<Value> {
     let ctx = ctx.clone();
     std::thread::spawn(move || {
         let v = match Command::new("pkexec").arg(core()).args(&args).output() {
-            Ok(o) => serde_json::from_slice::<Value>(&o.stdout).unwrap_or_else(|_| {
-                json!({ "result": "stopped", "why": if o.status.code() == Some(126) { "the password was not given" } else { "the program gave no answer" } })
-            }),
+            Ok(o) => serde_json::from_slice::<Value>(&o.stdout)
+                .unwrap_or_else(|_| json!({ "result": "stopped", "why": if o.status.code() == Some(126) { "the password was not given" } else { "the program gave no answer" } })),
             Err(e) => json!({ "result": "stopped", "why": e.to_string() }),
         };
         let _ = tx.send(v);
@@ -98,34 +97,35 @@ impl Reclaim {
 
     pub fn ui(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) -> bool {
         if let Some(rx) = &self.rx
-            && let Ok(d) = rx.try_recv() {
-                self.rx = None;
-                self.page = match (&self.page, d["result"].as_str()) {
-                    (Page::Checking, Some("plan")) => {
-                        self.ticks = plan_ticks(&d);
-                        self.plan = d;
-                        Page::What
-                    }
-                    (Page::Arming, Some("ready")) => {
-                        // the restart must really start; if it does not, the arm is taken back
-                        match Command::new("systemctl").arg("reboot").status() {
-                            Ok(st) if st.success() => Page::Restarting,
-                            _ => {
-                                self.rx = Some(spawn(ctx, vec!["reclaim".into(), "disarm".into()]));
-                                Page::Failed(json!({ "result": "stopped", "why": "the computer did not restart, so nothing will happen: the reclaim was taken back" }))
-                            }
+            && let Ok(d) = rx.try_recv()
+        {
+            self.rx = None;
+            self.page = match (&self.page, d["result"].as_str()) {
+                (Page::Checking, Some("plan")) => {
+                    self.ticks = plan_ticks(&d);
+                    self.plan = d;
+                    Page::What
+                }
+                (Page::Arming, Some("ready")) => {
+                    // the restart must really start; if it does not, the arm is taken back
+                    match Command::new("systemctl").arg("reboot").status() {
+                        Ok(st) if st.success() => Page::Restarting,
+                        _ => {
+                            self.rx = Some(spawn(ctx, vec!["reclaim".into(), "disarm".into()]));
+                            Page::Failed(json!({ "result": "stopped", "why": "the computer did not restart, so nothing will happen: the reclaim was taken back" }))
                         }
                     }
-                    (Page::Arming, _) => {
-                        // an arm whose answer is lost may still have armed: take it back, it is harmless if not
-                        let r = Command::new("pkexec").arg(core()).args(["reclaim", "disarm"]).output();
-                        let _ = r;
-                        Page::Failed(d)
-                    }
-                    (Page::Restarting, Some("undone")) => Page::Undone,
-                    _ => Page::Failed(d),
-                };
-            }
+                }
+                (Page::Arming, _) => {
+                    // an arm whose answer is lost may still have armed: take it back, it is harmless if not
+                    let r = Command::new("pkexec").arg(core()).args(["reclaim", "disarm"]).output();
+                    let _ = r;
+                    Page::Failed(d)
+                }
+                (Page::Restarting, Some("undone")) => Page::Undone,
+                _ => Page::Failed(d),
+            };
+        }
         let busy = self.rx.is_some();
         let mut close = false;
         ui.heading(self.w("/title"));

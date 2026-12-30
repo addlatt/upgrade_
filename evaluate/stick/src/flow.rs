@@ -7,7 +7,7 @@
 
 use crate::judge::*;
 use crate::{FOLLOWS_WRITER, VERSION};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// What one write did (Invoke-UpgStickWrite's result).
 #[derive(Debug, Clone, Default)]
@@ -124,7 +124,13 @@ pub fn run(live: &mut dyn Live, a: &Args) -> Result<i32, String> {
     let word = confirm_word(&chosen);
     let has_label = word != s(&chosen, "FriendlyName");
     live.host("");
-    live.host(&format!("  About to ERASE disk {}: {}, {} GB, {}.", int(&chosen, "Number"), s(&chosen, "FriendlyName"), gb1(int(&chosen, "SizeBytes")), if has_label { format!("label '{word}'") } else { "no label".to_string() }));
+    live.host(&format!(
+        "  About to ERASE disk {}: {}, {} GB, {}.",
+        int(&chosen, "Number"),
+        s(&chosen, "FriendlyName"),
+        gb1(int(&chosen, "SizeBytes")),
+        if has_label { format!("label '{word}'") } else { "no label".to_string() }
+    ));
     live.host("  Everything on it will be gone. This is the only device this run will touch.");
     let answer = match &a.confirmed_label {
         Some(c) if !c.is_empty() => c.clone(),
@@ -173,7 +179,22 @@ pub fn run(live: &mut dyn Live, a: &Args) -> Result<i32, String> {
 fn evidence(live: &mut dyn Live, ev: &Value) -> String {
     let csv = live.results_csv();
     let f = |k: &str| s(ev, k);
-    let line = evidence_line(&[live.now_o(), version_line(), f("Machine"), f("OsBuild"), f("Mode"), f("DisksAttached"), f("UsbDisks"), f("Target"), f("ExpectedBytes"), f("Decision"), f("Refusals"), f("Written"), f("Verified"), f("Notes")]);
+    let line = evidence_line(&[
+        live.now_o(),
+        version_line(),
+        f("Machine"),
+        f("OsBuild"),
+        f("Mode"),
+        f("DisksAttached"),
+        f("UsbDisks"),
+        f("Target"),
+        f("ExpectedBytes"),
+        f("Decision"),
+        f("Refusals"),
+        f("Written"),
+        f("Verified"),
+        f("Notes"),
+    ]);
     live.append_evidence(&csv, &line);
     csv
 }

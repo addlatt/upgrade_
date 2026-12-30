@@ -44,4 +44,23 @@ pub const WINDOWS_KEEP_FREE_BYTES: i64 = 8 * 1073741824;
 pub const FILES_MARGIN: f64 = 1.2;
 /// RISKS R25: at most this many restarts of our own for a waiting update.
 pub const UPDATE_MAX_RESTARTS: i64 = 3;
-pub const PROBE_CSV_HEADER: [&str; 18] = ["timestamp", "prologue_version", "vendor", "model", "bios", "os", "secure_boot", "stick_bus", "run_as", "session_id", "interactive", "explorer_running", "uptime_s", "stick_wait_s", "notice", "task_removed", "result", "notes"];
+pub const PROBE_CSV_HEADER: [&str; 18] = [
+    "timestamp",
+    "prologue_version",
+    "vendor",
+    "model",
+    "bios",
+    "os",
+    "secure_boot",
+    "stick_bus",
+    "run_as",
+    "session_id",
+    "interactive",
+    "explorer_running",
+    "uptime_s",
+    "stick_wait_s",
+    "notice",
+    "task_removed",
+    "result",
+    "notes",
+];

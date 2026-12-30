@@ -4,7 +4,7 @@
 
 use crate::val::{at, eq_ci, int, items, s, truthy};
 use regress::Regex;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::cell::Cell;
 use upgrade_scan::ps::matches;
 
@@ -13,7 +13,16 @@ use upgrade_scan::ps::matches;
 /// reason). `real_time_is_universal`: absent or 0 = local time, 1 = UTC.
 /// Any other value is not guessed at: it is a refusal.
 #[allow(clippy::too_many_arguments)]
-pub fn clock(windows_zone: &str, iana: &str, real_time_is_universal: &Value, dynamic_dst_disabled: &Value, offset_minutes: i64, base_offset_minutes: i64, dst_active: bool, now_utc: &str) -> Result<Value, String> {
+pub fn clock(
+    windows_zone: &str,
+    iana: &str,
+    real_time_is_universal: &Value,
+    dynamic_dst_disabled: &Value,
+    offset_minutes: i64,
+    base_offset_minutes: i64,
+    dst_active: bool,
+    now_utc: &str,
+) -> Result<Value, String> {
     let shown = s(real_time_is_universal);
     let (rtu, local) = match (real_time_is_universal.is_null(), shown.as_str()) {
         (true, _) => (Value::Null, true),
@@ -116,7 +125,10 @@ pub fn ssh(start_type: &Value, key_files: &Value, read_error: &str) -> Value {
     // case matters here, as it does to OpenSSH. A line with options in front
     // (from=..., command=...) is a restriction Windows enforced: not carried,
     // rather than carried without it.
-    let key_line = Regex::new(r"^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/]+={0,3}( [^\r\n]*)?$").expect("a fixed pattern");
+    let key_line = Regex::new(
+        r"^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/]+={0,3}( [^\r\n]*)?$",
+    )
+    .expect("a fixed pattern");
     let (mut keys, mut sources): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
     for f in items(key_files) {
         if !truthy(f) {

@@ -5,7 +5,7 @@
 //! (RISKS R14). Trust does not rest on it: every byte is checked against
 //! the table's sha256 after it arrives (get.rs).
 
-use crate::get::{range_start, Net, Response};
+use crate::get::{Net, Response, range_start};
 use std::ffi::c_void;
 use std::io::Read;
 use windows_sys::Win32::Networking::WinHttp::*;

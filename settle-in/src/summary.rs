@@ -7,17 +7,13 @@
 //! whether the old-boot-entry button applies. The window runs as the person,
 //! who cannot read the root-only handoff folder.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub const PUBLIC_DIR: &str = "var/lib/upgrade_-settle-in";
 
 pub fn pretty_name(root: &str) -> String {
     let t = std::fs::read_to_string(format!("{}/etc/os-release", root.trim_end_matches('/'))).unwrap_or_default();
-    t.lines()
-        .find_map(|l| l.strip_prefix("PRETTY_NAME="))
-        .map(|v| v.trim_matches('"').to_string())
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| "Linux".to_string())
+    t.lines().find_map(|l| l.strip_prefix("PRETTY_NAME=")).map(|v| v.trim_matches('"').to_string()).filter(|v| !v.is_empty()).unwrap_or_else(|| "Linux".to_string())
 }
 
 /// The public summary, from the root-only report and the job.
@@ -58,14 +54,16 @@ pub fn build(root: &str, report: &Value, job: &Value) -> Value {
 }
 
 fn windows_erased(root: &str) -> bool {
-    std::fs::read_to_string(format!("{}/var/lib/upgrade_/outcome.json", root.trim_end_matches('/'))).ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok()).map(|o| crate::sticks::erased_outcome(&o)).unwrap_or(false)
+    std::fs::read_to_string(format!("{}/var/lib/upgrade_/outcome.json", root.trim_end_matches('/')))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .map(|o| crate::sticks::erased_outcome(&o))
+        .unwrap_or(false)
 }
 
 fn windows_kept(root: &str, job: &Value) -> bool {
     let intent = job.pointer("/intent/path").and_then(Value::as_str) == Some("keep-windows");
-    let outcome = std::fs::read_to_string(format!("{}/var/lib/upgrade_/outcome.json", root.trim_end_matches('/'))).ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or(Value::Null);
+    let outcome = std::fs::read_to_string(format!("{}/var/lib/upgrade_/outcome.json", root.trim_end_matches('/'))).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or(Value::Null);
     intent && outcome.pointer("/path_taken").and_then(Value::as_str) == Some("keep-windows") && outcome.pointer("/windows/kept") == Some(&json!(true))
 }
 
@@ -91,10 +89,7 @@ pub fn sections(s: &Value) -> Value {
     // --- the clock (approved 2026-09-27)
     let clock = match s.pointer("/clock/result").and_then(Value::as_str) {
         Some("corrected") => vec!["Set. Windows kept the computer's clock in local time; it now keeps the standard time Linux uses. Nothing to do.".to_string()],
-        _ => vec![format!(
-            "Not changed: {}. It will set itself once you are online.",
-            s.pointer("/clock/why").and_then(Value::as_str).unwrap_or("settle-in did not run")
-        )],
+        _ => vec![format!("Not changed: {}. It will set itself once you are online.", s.pointer("/clock/why").and_then(Value::as_str).unwrap_or("settle-in did not run"))],
     };
     out.push(json!({ "heading": "The clock", "lines": clock }));
     // --- Wi-Fi (approved 2026-09-27, all lines)
@@ -102,14 +97,10 @@ pub fn sections(s: &Value) -> Value {
     let mut wl = Vec::new();
     let auto = join(&w["automatic"]);
     let manual = join(&w["manual"]);
-    let not: Vec<String> = w["not_set_up"].as_array().cloned().unwrap_or_default().iter()
-        .map(|n| format!("{} - {}", n["ssid"].as_str().unwrap_or("?"), n["why"].as_str().unwrap_or("")))
-        .collect();
+    let not: Vec<String> = w["not_set_up"].as_array().cloned().unwrap_or_default().iter().map(|n| format!("{} - {}", n["ssid"].as_str().unwrap_or("?"), n["why"].as_str().unwrap_or(""))).collect();
     match w["result"].as_str() {
         Some("nothing-to-do") | None => wl.push("Windows had no saved Wi-Fi networks.".to_string()),
-        Some("no-networkmanager") | Some("failed") | Some("not-in-job") => {
-            wl.push(format!("Not set up: {}.", w["why"].as_str().unwrap_or("settle-in could not set them up")))
-        }
+        Some("no-networkmanager") | Some("failed") | Some("not-in-job") => wl.push(format!("Not set up: {}.", w["why"].as_str().unwrap_or("settle-in could not set them up"))),
         _ => {
             if !auto.is_empty() {
                 wl.push("These networks connect by themselves:".to_string());
@@ -141,7 +132,9 @@ pub fn sections(s: &Value) -> Value {
                 n, if n == 1 { "" } else { "s" })] }));
         }
         Some("failed") | Some("no-ssh-server") => {
-            out.push(json!({ "heading": "Remote access (SSH)", "lines": [format!("Windows had it on, but it was not turned on here: {}.", h["why"].as_str().unwrap_or("the reason was not recorded"))] }));
+            out.push(
+                json!({ "heading": "Remote access (SSH)", "lines": [format!("Windows had it on, but it was not turned on here: {}.", h["why"].as_str().unwrap_or("the reason was not recorded"))] }),
+            );
         }
         _ => {}
     }
@@ -201,9 +194,14 @@ fn bookmark_lines(b: &Value) -> Vec<String> {
     let done: Vec<&Value> = b.as_array().into_iter().flatten().filter(|x| x["result"] == "written").collect();
     let mut l = Vec::new();
     if !done.is_empty() {
-        l.push(format!("Your bookmarks are in Documents, one file per browser: {}.",
-            done.iter().map(|x| format!("{} ({} bookmarks)", x["file_name"].as_str().unwrap_or(""), x["bookmarks"])).collect::<Vec<_>>().join(", ")));
-        l.push("To add them in Firefox: Bookmarks, Manage bookmarks, Import and Backup, Import Bookmarks from HTML. In Chrome: Bookmarks and lists, Import bookmarks and settings, Bookmarks HTML file.".into());
+        l.push(format!(
+            "Your bookmarks are in Documents, one file per browser: {}.",
+            done.iter().map(|x| format!("{} ({} bookmarks)", x["file_name"].as_str().unwrap_or(""), x["bookmarks"])).collect::<Vec<_>>().join(", ")
+        ));
+        l.push(
+            "To add them in Firefox: Bookmarks, Manage bookmarks, Import and Backup, Import Bookmarks from HTML. In Chrome: Bookmarks and lists, Import bookmarks and settings, Bookmarks HTML file."
+                .into(),
+        );
     }
     for x in b.as_array().into_iter().flatten().filter(|x| x["result"] == "not-read" || x["result"] == "failed") {
         l.push(format!("{}'s bookmarks were not brought over: {}.", x["browser"].as_str().unwrap_or(""), x["why"].as_str().unwrap_or("").trim_end_matches('.')));
@@ -278,8 +276,11 @@ pub fn pull_words(p: &Value) -> Value {
             // the owner, 2026-12-06: a WSL Linux's files are not offered, so say so plainly
             for w in p["wsl"].as_array().cloned().unwrap_or_default() {
                 let which = w["name"].as_str().filter(|n| !n.is_empty()).map(|n| format!("Your WSL Linux \"{n}\"")).unwrap_or_else(|| "A WSL Linux".to_string());
-                l.push(format!("{which} ({}) stays inside Windows and is not copied: its files are in one disk image, {}. To bring them, copy them into Documents from that Linux in Windows first.",
-                    gb(&w["bytes"]), w["path"].as_str().unwrap_or("")));
+                l.push(format!(
+                    "{which} ({}) stays inside Windows and is not copied: its files are in one disk image, {}. To bring them, copy them into Documents from that Linux in Windows first.",
+                    gb(&w["bytes"]),
+                    w["path"].as_str().unwrap_or("")
+                ));
             }
             if skipped > 0 {
                 l.push(format!("{} things are not copied: links to other places, Windows' own system files and folder settings. The list is below.", skipped));
@@ -287,8 +288,12 @@ pub fn pull_words(p: &Value) -> Value {
             for b in p["bookmarks"].as_array().cloned().unwrap_or_default() {
                 match (b["bookmarks"].as_u64(), b["why_not"].as_str()) {
                     (Some(0), _) => {}
-                    (Some(n), _) => l.push(format!("{}: {} bookmarks, as a file in Documents to add to your browser here{}.", b["browser"].as_str().unwrap_or(""), n,
-                        b["dated"].as_str().map(|d| format!(" (from Firefox's own backup of {})", d)).unwrap_or_default())),
+                    (Some(n), _) => l.push(format!(
+                        "{}: {} bookmarks, as a file in Documents to add to your browser here{}.",
+                        b["browser"].as_str().unwrap_or(""),
+                        n,
+                        b["dated"].as_str().map(|d| format!(" (from Firefox's own backup of {})", d)).unwrap_or_default()
+                    )),
                     (None, Some(w)) => l.push(format!("{}: its bookmarks cannot be read: {}.", b["browser"].as_str().unwrap_or(""), w.trim_end_matches('.'))),
                     _ => {}
                 }
@@ -325,8 +330,13 @@ pub fn pull_words(p: &Value) -> Value {
 
 /// What the window shows after `settle-in pull run` (draft words, 2026-11-07).
 pub fn pull_done_words(o: &Value) -> Value {
-    let bookmarks: Vec<Value> = o["bookmarks"].as_array().cloned().unwrap_or_default().iter()
-        .map(|b| json!({ "browser": b["browser"], "result": b["result"], "bookmarks": b["bookmarks"], "why": b["why"], "file_name": b["file"].as_str().and_then(|f| f.rsplit('/').next()) })).collect();
+    let bookmarks: Vec<Value> = o["bookmarks"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .map(|b| json!({ "browser": b["browser"], "result": b["result"], "bookmarks": b["bookmarks"], "why": b["why"], "file_name": b["file"].as_str().and_then(|f| f.rsplit('/').next()) }))
+        .collect();
     let mut sec = files_section(&json!({
         "result": o["result"], "chosen": o["chosen"], "why": o["why"], "bytes": o["bytes"], "key": o["key"], "bookmarks": bookmarks,
         "folders": o["folders"].as_array().cloned().unwrap_or_default().iter().map(|f| json!({
@@ -336,8 +346,18 @@ pub fn pull_done_words(o: &Value) -> Value {
     if o["result"] == "refused" || o["result"] == "nothing-to-do" {
         sec = json!({ "heading": "Your files", "lines": pull_words(o)["lines"].clone() });
     }
-    let failed: Vec<String> = o["folders"].as_array().into_iter().flatten()
-        .flat_map(|f| f["failed"].as_array().cloned().unwrap_or_default().into_iter().map(move |x| format!("{}/{}: {}", f["name"].as_str().unwrap_or(""), x["path"].as_str().unwrap_or(""), x["why"].as_str().unwrap_or(""))))
+    let failed: Vec<String> = o["folders"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|f| {
+            f["failed"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .map(move |x| format!("{}/{}: {}", f["name"].as_str().unwrap_or(""), x["path"].as_str().unwrap_or(""), x["why"].as_str().unwrap_or("")))
+        })
         .collect();
     sec["failed_list"] = json!(failed);
     sec

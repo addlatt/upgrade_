@@ -2,7 +2,7 @@
 
 use crate::check::Status;
 use crate::facts::Machine;
-use crate::ps::{eq_ci, matches, num, s, Stamp, Version};
+use crate::ps::{Stamp, Version, eq_ci, matches, num, s};
 use crate::run::Outcome;
 use crate::verdict::Level;
 

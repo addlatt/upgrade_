@@ -21,6 +21,7 @@
 #   3. cargo test in every crate of the product, the one click test
 #      manager's cases, the harvester's filesystem cases on Windows, and the
 #      schema differential against check.py
+#   4. the layout: every Rust file is as rustfmt lays it out (rustfmt.toml)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
@@ -77,6 +78,14 @@ fi
 if (cd schemas/rust && UPGRADE_SCHEMA_MUTATIONS="$TMP/mutations.jsonl" cargo test --locked --quiet -- --ignored --nocapture) > "$TMP/diff.txt" 2>&1; then
     pass "schemas differential: $(grep -o '[0-9]* one-edit documents judged the same.*' "$TMP/diff.txt" || echo done)"
 else fail "schemas differential against check.py"; sed 's/^/          /' "$TMP/diff.txt" | tail -30; fi
+
+say; say "  4. the layout"; say
+# the workspace in one go, then each crate it leaves out (they keep their own locks)
+for crate in . settle-in settle-in/window settle-in/gate upgrade_/linux/installer; do
+    all=""; [ "$crate" = . ] && all="--all"
+    if (cd "$crate" && cargo fmt $all -- --check --color never) > "$TMP/fmt.txt" 2>&1; then pass "cargo fmt --check in $crate"
+    else fail "cargo fmt --check in $crate: run 'cargo fmt $all' there and read the diff (rustfmt.toml)"; grep '^Diff in' "$TMP/fmt.txt" | sed 's/^/          /' | head -20; fi
+done
 
 say
 if [ "$FAILED" -gt 0 ]; then say "  $FAILED failed"; say; exit 1; fi

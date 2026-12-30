@@ -3,9 +3,9 @@
 //! outcome. The field names are the script's, so a state file the
 //! PowerShell wrote reads here, and the other way round.
 
-use crate::val::{at, int, items, one_of, s, truthy};
 use crate::judge::resume_evidence;
-use serde_json::{json, Value};
+use crate::val::{at, int, items, one_of, s, truthy};
+use serde_json::{Value, json};
 
 /// New-PrologueState. `started_utc` is the clock in .NET round-trip form.
 pub fn new_state(job_id: &str, stick_id: &str, root: &str, version: &str, started_utc: &str) -> Value {
@@ -70,7 +70,8 @@ pub fn block(st: &Value) -> Value {
         b["staged"] = json!({"files": int(at(sg, "Files")), "bytes": int(at(sg, "Bytes")), "failed": int(at(sg, "Failed")), "write_mbps": at(sg, "WriteMbps").clone(), "estimated_seconds": at(sg, "EstimatedSeconds").clone(), "manifest": s(at(sg, "Manifest"))});
     }
     let before = s(at(bl, "StatusBefore"));
-    b["bitlocker"] = json!({"status_before": if one_of(&before, &["on", "off"]) { before } else { "off".to_string() }, "suspended": truthy(at(bl, "Suspended")), "reboot_count": at(bl, "RebootCount").clone()});
+    b["bitlocker"] =
+        json!({"status_before": if one_of(&before, &["on", "off"]) { before } else { "off".to_string() }, "suspended": truthy(at(bl, "Suspended")), "reboot_count": at(bl, "RebootCount").clone()});
     b["handoff"] = json!({"armed": truthy(at(ho, "Armed")), "marker": at(ho, "Marker").clone(), "entry_guid": at(ho, "EntryGuid").clone(), "armed_utc": at(ho, "ArmedUtc").clone(), "bcd_backup": at(ho, "BcdBackup").clone()});
     b
 }

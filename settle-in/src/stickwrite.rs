@@ -21,7 +21,7 @@
 //! the path must not exist yet, so no disk and no existing file can be hit.
 
 use crate::{goback, sticks};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::process::Command;
@@ -77,11 +77,7 @@ impl Log {
 
 fn run(prog: &str, args: &[&str]) -> Result<String, String> {
     let o = Command::new(prog).args(args).env("PATH", PATH_ENV).env("LC_ALL", "C").output().map_err(|e| format!("{} could not start ({})", prog, e))?;
-    if o.status.success() {
-        Ok(String::from_utf8_lossy(&o.stdout).to_string())
-    } else {
-        Err(format!("{} {} failed: {}", prog, args.join(" "), String::from_utf8_lossy(&o.stderr).trim()))
-    }
+    if o.status.success() { Ok(String::from_utf8_lossy(&o.stdout).to_string()) } else { Err(format!("{} {} failed: {}", prog, args.join(" "), String::from_utf8_lossy(&o.stderr).trim())) }
 }
 
 /// The partition's device name: sdc -> sdc1, loop0 / nvme0n1 / mmcblk0 -> ...p1.
@@ -397,8 +393,8 @@ pub fn write(req: &Request) -> Value {
             let parts = t.lines().find_map(|l| l.strip_prefix("Part Number:")).map(|v| v.trim().to_string());
             Ok((t.lines().filter_map(|l| l.strip_prefix("Name:").map(|v| v.trim().to_string())).collect(), parts))
         };
-        let written = walk(&format!("{}/sources", stickdir)).unwrap_or_default().iter()
-            .filter(|(n, _)| n.to_ascii_lowercase().starts_with("install") && n.to_ascii_lowercase().ends_with(".swm")).count();
+        let written =
+            walk(&format!("{}/sources", stickdir)).unwrap_or_default().iter().filter(|(n, _)| n.to_ascii_lowercase().starts_with("install") && n.to_ascii_lowercase().ends_with(".swm")).count();
         match (names(&format!("{}/sources/install.wim", isodir)), names(&swm)) {
             (Ok((a, _)), Ok((b, parts))) if a == b && !a.is_empty() => {
                 // "1/N": every one of the N parts must be on the stick

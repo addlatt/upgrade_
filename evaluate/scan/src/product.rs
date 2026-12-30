@@ -19,8 +19,8 @@
 use crate::collect::{self, Collected};
 use crate::facts::Machine;
 use crate::ps::Stamp;
-use crate::{report, run, FOLLOWS_SCANNER};
-use serde_json::{json, Map, Value};
+use crate::{FOLLOWS_SCANNER, report, run};
+use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 
 /// One scan of this machine: what was read, what was concluded, the report.

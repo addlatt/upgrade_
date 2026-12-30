@@ -11,7 +11,7 @@
 //!
 //! The words the person sees are drafts until the owner approves them.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::Read;
 
@@ -32,9 +32,7 @@ pub fn this_computer(root: &str) -> Value {
     let uefi = std::path::Path::new(&format!("{}/sys/firmware/efi", r)).exists();
     // read_var drops the 4 attribute bytes; the one data byte is 1 when on
     let secure_boot = crate::efi::read_var(root, "SecureBoot").and_then(|d| d.first().map(|b| *b == 1));
-    let mem_kib = read("proc/meminfo").and_then(|m| {
-        m.lines().find_map(|l| l.strip_prefix("MemTotal:")).and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<u64>().ok())
-    });
+    let mem_kib = read("proc/meminfo").and_then(|m| m.lines().find_map(|l| l.strip_prefix("MemTotal:")).and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<u64>().ok()));
     let cpu = read("proc/cpuinfo").and_then(|c| c.lines().find_map(|l| l.strip_prefix("model name").map(|v| v.trim_start_matches([' ', '\t', ':']).to_string())));
     // the maker's Windows key: presence only, never read (R13)
     let firmware_key = std::path::Path::new(&format!("{}/sys/firmware/acpi/tables/MSDM", r)).exists();
@@ -70,8 +68,7 @@ pub fn offer(before: &Value, pc: &Value) -> Value {
         return json!({ "windows": "11", "fallback": "10",
             "why": "this computer has the security chip (TPM 2.0) and startup firmware (UEFI) Windows 11 needs; Microsoft's installer checks the processor, and if it says no, Windows 10 is the way back" });
     }
-    let missing: Vec<&str> = [(!tpm2, "the security chip Windows 11 needs (TPM 2.0)"), (!uefi, "UEFI startup firmware")]
-        .iter().filter(|(m, _)| *m).map(|(_, s)| *s).collect();
+    let missing: Vec<&str> = [(!tpm2, "the security chip Windows 11 needs (TPM 2.0)"), (!uefi, "UEFI startup firmware")].iter().filter(|(m, _)| *m).map(|(_, s)| *s).collect();
     json!({ "windows": "10", "why": format!("Linux cannot see {} on this computer", missing.join(" or ")) })
 }
 
@@ -98,7 +95,15 @@ pub fn sha256_file(path: &str, mut progress: impl FnMut(u64, u64)) -> Result<(St
 /// "Windows 10 Home" from the harvest, if it said. Pure.
 pub fn edition_name(before: &Value, windows: Option<&str>) -> Option<String> {
     let e = before.get("edition_id").and_then(Value::as_str)?;
-    let e = match e { "Core" => "Home", "CoreN" => "Home N", "CoreSingleLanguage" => "Home Single Language", "Professional" => "Pro", "ProfessionalN" => "Pro N", "Education" => "Education", other => other };
+    let e = match e {
+        "Core" => "Home",
+        "CoreN" => "Home N",
+        "CoreSingleLanguage" => "Home Single Language",
+        "Professional" => "Pro",
+        "ProfessionalN" => "Pro N",
+        "Education" => "Education",
+        other => other,
+    };
     Some(format!("Windows {} {}", windows.or(before.get("windows_version").and_then(Value::as_str)).unwrap_or(""), e).replace("  ", " "))
 }
 
@@ -196,7 +201,11 @@ mod tests {
     #[test]
     fn reads_a_fake_computer() {
         let r = std::env::temp_dir().join(format!("goback-pc-{}", std::process::id()));
-        let w = |p: &str, b: &[u8]| { let f = r.join(p); std::fs::create_dir_all(f.parent().unwrap()).unwrap(); std::fs::write(f, b).unwrap(); };
+        let w = |p: &str, b: &[u8]| {
+            let f = r.join(p);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, b).unwrap();
+        };
         w("sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c", &[6, 0, 0, 0, 1]);
         w("sys/class/tpm/tpm0/tpm_version_major", b"2\n");
         w("sys/firmware/acpi/tables/MSDM", b"x");

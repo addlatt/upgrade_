@@ -10,7 +10,7 @@
 //! files, the guard task and the guard's stand-down.
 
 use crate::val::{at, s, truthy};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub const WINDOWS_SLOT_REL: &str = "EFI\\Microsoft\\Boot\\bootmgfw.efi";
 pub const KEPT_REL: &str = "EFI\\Microsoft\\Boot\\bootmgfw-kept.efi";
@@ -247,7 +247,9 @@ pub mod live {
 
     /// The guard task's XML: SYSTEM at startup, like the resume task, running `guard`.
     fn guard_task_xml(exe: &str, state: &str) -> String {
-        plive::resume_task_xml(exe, state).replace("<Arguments>resume --state-dir", "<Arguments>guard --state-dir").replace("continue the conversion after a restart (removed by the prologue itself)", "keep shim in Windows' slot after Windows' servicing (RISKS R22; removed by the rollback)")
+        plive::resume_task_xml(exe, state)
+            .replace("<Arguments>resume --state-dir", "<Arguments>guard --state-dir")
+            .replace("continue the conversion after a restart (removed by the prologue itself)", "keep shim in Windows' slot after Windows' servicing (RISKS R22; removed by the rollback)")
     }
 
     fn register_guard(rec: &mut Recorder, state: &str) -> Result<(), String> {

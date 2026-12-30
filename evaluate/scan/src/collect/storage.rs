@@ -7,11 +7,11 @@
 
 use super::events::{self, within};
 use super::win::{now_local, run_tool, wide};
-use super::wmi::{Wmi, BITLOCKER, CIMV2, STORAGE, WMI_ROOT};
+use super::wmi::{BITLOCKER, CIMV2, STORAGE, WMI_ROOT, Wmi};
 use crate::facts::DiskEvent;
 use crate::parse::{chkdsk_event, defrag_259, disk_events, diskpart_query_max, fsutil_dirty, smart_attributes};
-use crate::ps::{matches, round1, Stamp};
-use serde_json::{json, Value};
+use crate::ps::{Stamp, matches, round1};
+use serde_json::{Value, json};
 
 const GB: f64 = 1073741824.0;
 const DAY: i64 = 86400;
@@ -353,7 +353,8 @@ fn smart_facts(disk_number: i64) -> Value {
     let Some(data) = data else { return json!({"Source": "none", "Error": "no SMART data instance for the disk"}) };
     let bytes: Vec<u8> = data["VendorSpecific"].as_array().map(|l| l.iter().filter_map(|x| x.as_u64()).map(|x| x as u8).collect()).unwrap_or_default();
     let a = smart_attributes(&bytes);
-    let status = wmi.query("MSStorageDriver_FailurePredictStatus", &["InstanceName", "PredictFailure"]).ok().and_then(|l| l.into_iter().find(|d| text(&d["InstanceName"]).to_lowercase().starts_with(&pnp)));
+    let status =
+        wmi.query("MSStorageDriver_FailurePredictStatus", &["InstanceName", "PredictFailure"]).ok().and_then(|l| l.into_iter().find(|d| text(&d["InstanceName"]).to_lowercase().starts_with(&pnp)));
     let at = |id: u8| a.get(&id).copied();
     json!({"Source": "ata-smart", "Error": null, "PredictFailure": status.map(|s| s["PredictFailure"].as_bool()),
            "Reallocated": at(5), "Uncorrectable": at(187), "Pending": at(197), "OfflineUncorrectable": at(198), "Crc": at(199), "EndToEnd": at(184)})
@@ -453,7 +454,18 @@ fn repair_status_names() -> Vec<(i64, String)> {
     }
     if names.is_empty() {
         // Windows 11 24H2's table, as read on the G16 (2026-10-06)
-        for (c, n) in [(0, "NoErrorsFound"), (1, "ErrorsFixed"), (2, "MinorErrorsFixedOrCleanup"), (3, "Failed"), (4, "ScanNoErrorsFound"), (5, "ScanErrorsFoundAndFixedOnline"), (6, "ScanErrorsFixedOnlineAlsoNeedSpotFix"), (7, "ScanErrorsFoundNeedSpotFix"), (8, "ScanNeedsRetry"), (9, "ScanRunning")] {
+        for (c, n) in [
+            (0, "NoErrorsFound"),
+            (1, "ErrorsFixed"),
+            (2, "MinorErrorsFixedOrCleanup"),
+            (3, "Failed"),
+            (4, "ScanNoErrorsFound"),
+            (5, "ScanErrorsFoundAndFixedOnline"),
+            (6, "ScanErrorsFixedOnlineAlsoNeedSpotFix"),
+            (7, "ScanErrorsFoundNeedSpotFix"),
+            (8, "ScanNeedsRetry"),
+            (9, "ScanRunning"),
+        ] {
             names.push((c, n.to_string()));
         }
     }
@@ -472,7 +484,13 @@ pub fn online_scan() -> String {
         Ok(_) => return "scan failed: No MSFT_Volume objects found with property 'DriveLetter' equal to 'C'. Verify the value of the property and retry.".into(),
         Err(e) => return format!("scan failed: {e}"),
     };
-    match storage.call_with("MSFT_Volume", &text(&volume["__RELPATH"]), "Repair", &[("Scan", json!(true)), ("OfflineScanAndFix", json!(false)), ("SpotFix", json!(false))], &["ReturnValue", "Output", "ExtendedStatus"]) {
+    match storage.call_with(
+        "MSFT_Volume",
+        &text(&volume["__RELPATH"]),
+        "Repair",
+        &[("Scan", json!(true)), ("OfflineScanAndFix", json!(false)), ("SpotFix", json!(false))],
+        &["ReturnValue", "Output", "ExtendedStatus"],
+    ) {
         Ok(r) if int(&r["ReturnValue"]) == Some(0) => {
             let code = int(&r["Output"]).unwrap_or(-1);
             repair_status_names().into_iter().find(|(c, _)| *c == code).map(|(_, n)| n).unwrap_or_else(|| code.to_string())
@@ -508,9 +526,14 @@ pub fn volume_health(is_admin: bool, shrink_error: &str) -> Value {
         .ok()
         .and_then(|l| l.into_iter().find(|e| matches("Ntfs", &e.provider) && matches("Full Chkdsk", &e.message) && matches("Volume C:", &e.message)))
         .map(|e| e.time_local);
-    let mut last_check = events::query("Application", &format!("*[System[(EventID=1001) and {}]]", within(60 * DAY))).ok().and_then(|l| l.into_iter().find(|e| matches("Wininit", &e.provider))).map(|e| e.time_local);
+    let mut last_check =
+        events::query("Application", &format!("*[System[(EventID=1001) and {}]]", within(60 * DAY))).ok().and_then(|l| l.into_iter().find(|e| matches("Wininit", &e.provider))).map(|e| e.time_local);
     if let Ok(dir) = std::fs::read_dir(r"C:\System Volume Information\Chkdsk") {
-        let newest = dir.flatten().filter(|e| e.file_name().to_string_lossy().to_lowercase().starts_with("chkdsk") && e.file_name().to_string_lossy().to_lowercase().ends_with(".log")).filter_map(|e| e.metadata().ok()?.modified().ok()).max();
+        let newest = dir
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().to_lowercase().starts_with("chkdsk") && e.file_name().to_string_lossy().to_lowercase().ends_with(".log"))
+            .filter_map(|e| e.metadata().ok()?.modified().ok())
+            .max();
         if let Some(m) = newest {
             let secs = m.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
             let st = super::win::utc_to_local(super::win::utc_from_seconds(secs));
@@ -583,7 +606,9 @@ pub fn esp_facts() -> Value {
         });
         // a Linux's boot folder already here (R39); unreadable is not "none", so the whole read fails
         let linux = crate::otherlinux::boot_folders(&format!("{letter}\\")).ok()?;
-        Some(json!({"Succeeded": true, "FreeBytes": free, "TotalBytes": total, "HasWindowsBootFiles": has_boot_files, "BootmgrPointsAtEsp": points.flatten(), "BcdDevice": bcd_device, "LinuxBootFolders": linux}))
+        Some(
+            json!({"Succeeded": true, "FreeBytes": free, "TotalBytes": total, "HasWindowsBootFiles": has_boot_files, "BootmgrPointsAtEsp": points.flatten(), "BcdDevice": bcd_device, "LinuxBootFolders": linux}),
+        )
     })();
     let _ = run_tool("cmd", &["/c", &format!("mountvol {letter} /D")], 60);
     result.unwrap_or(failed)

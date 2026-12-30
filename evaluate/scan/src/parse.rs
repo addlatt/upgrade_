@@ -17,8 +17,7 @@ pub fn pci_id(device_id: &str) -> Option<String> {
 /// (the rig, 2026-09-08): `The maximum number of reclaimable bytes is:   17 GB (17417 MB)`.
 pub fn diskpart_query_max(lines: &[String]) -> Option<f64> {
     let text = lines.join("\n");
-    let mb = capture(r"reclaimable bytes is:\s*[\d.,]+\s*[KMGT]?B\s*\(\s*([\d,]+)\s*MB\s*\)", "m", &text)
-        .or_else(|| capture(r"reclaimable bytes is:\s*([\d,]+)\s*MB\b", "m", &text))?;
+    let mb = capture(r"reclaimable bytes is:\s*[\d.,]+\s*[KMGT]?B\s*\(\s*([\d,]+)\s*MB\s*\)", "m", &text).or_else(|| capture(r"reclaimable bytes is:\s*([\d,]+)\s*MB\b", "m", &text))?;
     let digits = mb.replace(',', "");
     // PowerShell reads an empty text as 0
     let value: f64 = if digits.is_empty() { 0.0 } else { digits.parse().ok()? };

@@ -3,12 +3,15 @@
 //! comes back as a JSON value, strings and numbers as WMI typed them.
 
 use serde_json::Value;
-use windows::core::BSTR;
-use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoInitializeSecurity, CoSetProxyBlanket, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, EOAC_NONE, RPC_C_AUTHN_LEVEL_CALL, RPC_C_AUTHN_LEVEL_DEFAULT, RPC_C_IMP_LEVEL_IMPERSONATE};
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoInitializeSecurity, CoSetProxyBlanket, EOAC_NONE, RPC_C_AUTHN_LEVEL_CALL, RPC_C_AUTHN_LEVEL_DEFAULT,
+    RPC_C_IMP_LEVEL_IMPERSONATE,
+};
 use windows::Win32::System::Ole::{SafeArrayGetElement, SafeArrayGetLBound, SafeArrayGetUBound};
 use windows::Win32::System::Rpc::{RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE};
-use windows::Win32::System::Variant::{VariantClear, VARENUM, VARIANT, VT_ARRAY, VT_BOOL, VT_BSTR, VT_EMPTY, VT_I2, VT_I4, VT_I8, VT_NULL, VT_R4, VT_R8, VT_UI1, VT_UI2, VT_UI4, VT_UI8};
-use windows::Win32::System::Wmi::{IWbemLocator, IWbemServices, WbemLocator, WBEM_FLAG_FORWARD_ONLY, WBEM_FLAG_RETURN_IMMEDIATELY, WBEM_INFINITE};
+use windows::Win32::System::Variant::{VARENUM, VARIANT, VT_ARRAY, VT_BOOL, VT_BSTR, VT_EMPTY, VT_I2, VT_I4, VT_I8, VT_NULL, VT_R4, VT_R8, VT_UI1, VT_UI2, VT_UI4, VT_UI8, VariantClear};
+use windows::Win32::System::Wmi::{IWbemLocator, IWbemServices, WBEM_FLAG_FORWARD_ONLY, WBEM_FLAG_RETURN_IMMEDIATELY, WBEM_INFINITE, WbemLocator};
+use windows::core::BSTR;
 
 pub struct Wmi {
     services: IWbemServices,
@@ -32,10 +35,9 @@ impl Wmi {
             // may already be set by the process; that is fine too
             let _ = CoInitializeSecurity(None, -1, None, None, RPC_C_AUTHN_LEVEL_DEFAULT, RPC_C_IMP_LEVEL_IMPERSONATE, None, EOAC_NONE, None);
             let locator: IWbemLocator = CoCreateInstance(&WbemLocator, None, CLSCTX_INPROC_SERVER).map_err(|e| format!("WbemLocator: {e}"))?;
-            let services = locator
-                .ConnectServer(&BSTR::from(namespace), &BSTR::new(), &BSTR::new(), &BSTR::new(), 0, &BSTR::new(), None)
-                .map_err(|e| format!("ConnectServer: {e}"))?;
-            CoSetProxyBlanket(&services, RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE, None, RPC_C_AUTHN_LEVEL_CALL, RPC_C_IMP_LEVEL_IMPERSONATE, None, EOAC_NONE).map_err(|e| format!("CoSetProxyBlanket: {e}"))?;
+            let services = locator.ConnectServer(&BSTR::from(namespace), &BSTR::new(), &BSTR::new(), &BSTR::new(), 0, &BSTR::new(), None).map_err(|e| format!("ConnectServer: {e}"))?;
+            CoSetProxyBlanket(&services, RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE, None, RPC_C_AUTHN_LEVEL_CALL, RPC_C_IMP_LEVEL_IMPERSONATE, None, EOAC_NONE)
+                .map_err(|e| format!("CoSetProxyBlanket: {e}"))?;
             Ok(Wmi { services })
         }
     }
@@ -58,10 +60,7 @@ impl Wmi {
         let class = wql.split(" FROM ").nth(1).unwrap_or(wql).split(' ').next().unwrap_or(wql).to_string();
         let mut out = Vec::new();
         unsafe {
-            let rows = self
-                .services
-                .ExecQuery(&BSTR::from("WQL"), &BSTR::from(wql), WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY, None)
-                .map_err(|e| wmi_error(&e))?;
+            let rows = self.services.ExecQuery(&BSTR::from("WQL"), &BSTR::from(wql), WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY, None).map_err(|e| wmi_error(&e))?;
             loop {
                 let mut objects = [None];
                 let mut returned = 0u32;
@@ -177,8 +176,10 @@ impl Wmi {
         for key in ["__RELPATH", "__PATH"] {
             let path = row[key].as_str().unwrap_or("").to_string();
             let r = self.call(class, &path, method, &["ReturnValue", "SizeMin"]);
-            out.push(format!("{key} = {path}
-      -> {r:?}"));
+            out.push(format!(
+                "{key} = {path}
+      -> {r:?}"
+            ));
         }
         out
     }

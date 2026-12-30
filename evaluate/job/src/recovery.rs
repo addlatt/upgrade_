@@ -27,8 +27,7 @@ pub const KEY_FILE: &str = "artifacts/credentials/bitlocker-C.txt";
 /// Eight groups of six digits, each a multiple of 11 below 720,896.
 pub fn valid(key: &str) -> bool {
     let groups: Vec<&str> = key.split('-').collect();
-    groups.len() == 8
-        && groups.iter().all(|g| g.len() == 6 && g.bytes().all(|b| b.is_ascii_digit()) && g.parse::<u32>().is_ok_and(|n| n % 11 == 0 && n < 720_896))
+    groups.len() == 8 && groups.iter().all(|g| g.len() == 6 && g.bytes().all(|b| b.is_ascii_digit()) && g.parse::<u32>().is_ok_and(|n| n % 11 == 0 && n < 720_896))
 }
 
 /// Every valid recovery password in a text (manage-bde's output, in any
@@ -95,7 +94,9 @@ mod tests {
 
     #[test]
     fn found_in_manage_bde_in_any_language() {
-        let en = format!("BitLocker Drive Encryption: Configuration Tool\n\nVolume C: [OS]\nAll Key Protectors\n\n    Numerical Password:\n      ID: {{1A2B}}\n      Password:\n        {K}\n\n    TPM:\n      ID: {{3C4D}}\n");
+        let en = format!(
+            "BitLocker Drive Encryption: Configuration Tool\n\nVolume C: [OS]\nAll Key Protectors\n\n    Numerical Password:\n      ID: {{1A2B}}\n      Password:\n        {K}\n\n    TPM:\n      ID: {{3C4D}}\n"
+        );
         assert_eq!(find(&en), [K]);
         let de = format!("Volume C: [Betriebssystem]\n    Numerisches Kennwort:\n      Kennwort:\n        {K}\n        {K}\n");
         assert_eq!(find(&de), [K], "once each");

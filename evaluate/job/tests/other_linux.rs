@@ -3,8 +3,8 @@
 //! the check), so they sit beside `parity.rs`, not in its goldens. The base
 //! facts are the same made-up machine `parity.rs` uses.
 
-use serde_json::{json, Value};
-use upgrade_job::document::{job_document, Choices, Stamp};
+use serde_json::{Value, json};
+use upgrade_job::document::{Choices, Stamp, job_document};
 use upgrade_job::{ERASE_STATEMENT, FOLLOWS_JOB_WRITER};
 
 const HASH: &str = "$6$rounds=5000$saltsaltsaltsalt$0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ./0123456789abcdefghijklmnopqrstuv";
@@ -37,7 +37,11 @@ fn the_base_machine_with_no_linux_gets_its_job() {
 fn keep_windows_is_refused_beside_a_linux_already_there() {
     let why = job(&facts(aspire()), "").expect_err("a refusal");
     assert_eq!(why.len(), 1, "{why:?}");
-    assert!(why[0].starts_with("a Linux is already on this computer's Windows disk (partition 5 (Linux boot, 1.1 GB); partition 6 (Linux filesystem, 25.8 GB); the boot folder EFI\\fedora)"), "{}", why[0]);
+    assert!(
+        why[0].starts_with("a Linux is already on this computer's Windows disk (partition 5 (Linux boot, 1.1 GB); partition 6 (Linux filesystem, 25.8 GB); the boot folder EFI\\fedora)"),
+        "{}",
+        why[0]
+    );
     assert!(why[0].contains("no job; nothing was changed"));
 }
 

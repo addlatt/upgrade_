@@ -121,7 +121,13 @@ pub fn reg_text(data: &Value) -> String {
         match v {
             Value::String(s) => s.clone(),
             Value::Null => String::new(),
-            Value::Bool(b) => if *b { "True".into() } else { "False".into() },
+            Value::Bool(b) => {
+                if *b {
+                    "True".into()
+                } else {
+                    "False".into()
+                }
+            }
             other => other.to_string(),
         }
     };

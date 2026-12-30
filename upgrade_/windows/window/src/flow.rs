@@ -64,7 +64,28 @@ pub fn verify_calls(stick: &str) -> Vec<Call> {
             false,
             stick,
             kit::JOB,
-            &["write", "--stick", "{stick}", "--out", "{root}upgrade_", "--scan", "{root}upgrade_\\reports", "--desktop", "kde", "--start-at", "desktop", "--verify-only", "--kickstart", "{root}upgrade_\\ks.cfg", "--stick-label", "UPGV0", "--manifest", "{root}SHA256SUMS", "--autoinstall", "{root}autoinstall.yaml"],
+            &[
+                "write",
+                "--stick",
+                "{stick}",
+                "--out",
+                "{root}upgrade_",
+                "--scan",
+                "{root}upgrade_\\reports",
+                "--desktop",
+                "kde",
+                "--start-at",
+                "desktop",
+                "--verify-only",
+                "--kickstart",
+                "{root}upgrade_\\ks.cfg",
+                "--stick-label",
+                "UPGV0",
+                "--manifest",
+                "{root}SHA256SUMS",
+                "--autoinstall",
+                "{root}autoinstall.yaml",
+            ],
         ),
     ]
 }
@@ -196,9 +217,7 @@ pub fn stick_has_nvidia_driver(report: Option<&Value>) -> bool {
 /// Fedora's needs a key approved by hand at the next start, which is not built.
 pub fn sets_up_nvidia(table: &str, id: &str) -> bool {
     let t: Value = serde_json::from_str(table).unwrap_or(Value::Null);
-    t["Releases"].as_array().is_some_and(|a| {
-        a.iter().any(|r| r["Id"].as_str().is_some_and(|x| x.eq_ignore_ascii_case(id)) && r["Family"] == "ubuntu" && r["Installer"] == "autoinstall")
-    })
+    t["Releases"].as_array().is_some_and(|a| a.iter().any(|r| r["Id"].as_str().is_some_and(|x| x.eq_ignore_ascii_case(id)) && r["Family"] == "ubuntu" && r["Installer"] == "autoinstall"))
 }
 
 /// How this computer's main drive is shared out on each path, in whole GB
@@ -327,7 +346,33 @@ pub fn first_linux_name(windows_name: &str) -> String {
 /// sentence when the person typed it on the data-loss path, else empty.
 pub fn convert_calls(stick: &str, desktop: Desktop, hash_file: &str, ack: &str, name: &str) -> Vec<Call> {
     let (d, s) = desktop.job_args();
-    let mut job = vec!["write", "--stick", "{stick}", "--out", "{root}upgrade_", "--scan", "{root}upgrade_\\reports", "--desktop", d, "--start-at", s, "--if-cannot-keep", "stop", "--password-hash-file", hash_file, "--kickstart", "{root}upgrade_\\ks.cfg", "--stick-label", "UPGV0", "--manifest", "{root}SHA256SUMS", "--autoinstall", "{root}autoinstall.yaml", "--linux-name", name];
+    let mut job = vec![
+        "write",
+        "--stick",
+        "{stick}",
+        "--out",
+        "{root}upgrade_",
+        "--scan",
+        "{root}upgrade_\\reports",
+        "--desktop",
+        d,
+        "--start-at",
+        s,
+        "--if-cannot-keep",
+        "stop",
+        "--password-hash-file",
+        hash_file,
+        "--kickstart",
+        "{root}upgrade_\\ks.cfg",
+        "--stick-label",
+        "UPGV0",
+        "--manifest",
+        "{root}SHA256SUMS",
+        "--autoinstall",
+        "{root}autoinstall.yaml",
+        "--linux-name",
+        name,
+    ];
     if !ack.is_empty() {
         job.push("--acknowledge-data-loss");
         job.push(ack);
@@ -372,7 +417,35 @@ pub fn erase_ok(typed: &str) -> bool {
 /// sentence as typed; -AcknowledgeDataLoss on the data-loss variant).
 pub fn erase_calls(stick: &str, desktop: Desktop, hash_file: &str, erase: &str, ack: &str, name: &str) -> Vec<Call> {
     let (d, s) = desktop.job_args();
-    let mut job = vec!["write", "--stick", "{stick}", "--out", "{root}upgrade_", "--scan", "{root}upgrade_\\reports", "--desktop", d, "--start-at", s, "--if-cannot-keep", "stop", "--erase-everything", erase, "--password-hash-file", hash_file, "--kickstart", "{root}upgrade_\\ks.cfg", "--stick-label", "UPGV0", "--manifest", "{root}SHA256SUMS", "--autoinstall", "{root}autoinstall.yaml", "--linux-name", name];
+    let mut job = vec![
+        "write",
+        "--stick",
+        "{stick}",
+        "--out",
+        "{root}upgrade_",
+        "--scan",
+        "{root}upgrade_\\reports",
+        "--desktop",
+        d,
+        "--start-at",
+        s,
+        "--if-cannot-keep",
+        "stop",
+        "--erase-everything",
+        erase,
+        "--password-hash-file",
+        hash_file,
+        "--kickstart",
+        "{root}upgrade_\\ks.cfg",
+        "--stick-label",
+        "UPGV0",
+        "--manifest",
+        "{root}SHA256SUMS",
+        "--autoinstall",
+        "{root}autoinstall.yaml",
+        "--linux-name",
+        name,
+    ];
     if !ack.is_empty() {
         job.push("--acknowledge-data-loss");
         job.push(ack);
@@ -816,7 +889,10 @@ mod tests {
         let s = upgrade_job::RISK_STATEMENT;
         let v = convert_calls("E:", Desktop::Kde, "h", s, "ann");
         assert_eq!(v[2].args[v[2].args.len() - 2..], ["--acknowledge-data-loss".to_string(), s.to_string()]);
-        assert_eq!(command_line(&prologue_start_call("E:", "CONVERT", s)), format!(r#"E:\upgrade_\programs\upgrade-prologue.exe start --stick E: --confirm-word CONVERT --acknowledge-data-loss "{}""#, s));
+        assert_eq!(
+            command_line(&prologue_start_call("E:", "CONVERT", s)),
+            format!(r#"E:\upgrade_\programs\upgrade-prologue.exe start --stick E: --confirm-word CONVERT --acknowledge-data-loss "{}""#, s)
+        );
         assert!(ack_ok(s));
         assert!(!ack_ok(&s.to_lowercase()));
         assert!(!ack_ok(&format!("{} ", s)));
@@ -860,7 +936,16 @@ mod tests {
 
     #[test]
     fn a_prologue_stop_shows_its_own_words() {
-        let out: Vec<String> = ["  1.  re-validating job.json...", "      ! disk identity differs", "", "  STOPPED at revalidate: job.json no longer matches this machine", "  outcome.json (stopped) written to the stick"].iter().map(|s| s.to_string()).collect();
+        let out: Vec<String> = [
+            "  1.  re-validating job.json...",
+            "      ! disk identity differs",
+            "",
+            "  STOPPED at revalidate: job.json no longer matches this machine",
+            "  outcome.json (stopped) written to the stick",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
         assert_eq!(prologue_stop_lines(&out), vec!["STOPPED at revalidate: job.json no longer matches this machine", "outcome.json (stopped) written to the stick"]);
     }
 
@@ -969,7 +1054,9 @@ mod tests {
         let v = erase_calls("E:", Desktop::Kde, "h", e, "", "ann");
         assert_eq!(
             command_line(&v[2]),
-            format!(r#"E:\upgrade_\programs\upgrade-job.exe write --stick E: --out E:\upgrade_ --scan E:\upgrade_\reports --desktop kde --start-at desktop --if-cannot-keep stop --erase-everything "{e}" --password-hash-file h --kickstart E:\upgrade_\ks.cfg --stick-label UPGV0 --manifest E:\SHA256SUMS --autoinstall E:\autoinstall.yaml --linux-name ann"#)
+            format!(
+                r#"E:\upgrade_\programs\upgrade-job.exe write --stick E: --out E:\upgrade_ --scan E:\upgrade_\reports --desktop kde --start-at desktop --if-cannot-keep stop --erase-everything "{e}" --password-hash-file h --kickstart E:\upgrade_\ks.cfg --stick-label UPGV0 --manifest E:\SHA256SUMS --autoinstall E:\autoinstall.yaml --linux-name ann"#
+            )
         );
         assert_eq!(command_line(&erase_prologue_call("E:", e, "")), format!(r#"E:\upgrade_\programs\upgrade-prologue.exe start --stick E: --erase-consent "{e}""#));
         // the data-loss variant (line 181, 215): -AcknowledgeDataLoss on both
@@ -1066,7 +1153,10 @@ mod tests {
         assert_eq!(f.level, "YELLOW");
         let got: Vec<(Light, &str)> = f.rows.iter().map(|r| (r.light, r.title.as_str())).collect();
         // worst first; the scanner's order inside a colour; "info" judges nothing and has no row
-        assert_eq!(got, [(Light::Red, "Disk health"), (Light::Yellow, "BitLocker"), (Light::Yellow, "Linux releases"), (Light::Yellow, "Audio"), (Light::Green, "Memory"), (Light::Green, "Firmware mode")]);
+        assert_eq!(
+            got,
+            [(Light::Red, "Disk health"), (Light::Yellow, "BitLocker"), (Light::Yellow, "Linux releases"), (Light::Yellow, "Audio"), (Light::Green, "Memory"), (Light::Green, "Firmware mode")]
+        );
         // every line the verdict names is a row that is not green
         for (_, lines) in verdict(&report).unwrap().groups {
             for line in lines {
@@ -1096,20 +1186,10 @@ mod tests {
 
     #[test]
     fn refusal_lines_come_from_the_scripts_words() {
-        let out = vec![
-            "  scanning...".to_string(),
-            "  REFUSED: the scan says RED".to_string(),
-            "  REFUSED - no job written: no password was chosen".to_string(),
-        ];
+        let out = vec!["  scanning...".to_string(), "  REFUSED: the scan says RED".to_string(), "  REFUSED - no job written: no password was chosen".to_string()];
         assert_eq!(refusal_lines(&out), vec!["the scan says RED", "no password was chosen"]);
         // New-Job.ps1's list form
-        let list = vec![
-            "  REFUSED - no job written:".to_string(),
-            "    - BitLocker state is unknown".to_string(),
-            "    - legacy BIOS".to_string(),
-            "".to_string(),
-            "  - not a reason".to_string(),
-        ];
+        let list = vec!["  REFUSED - no job written:".to_string(), "    - BitLocker state is unknown".to_string(), "    - legacy BIOS".to_string(), "".to_string(), "  - not a reason".to_string()];
         assert_eq!(refusal_lines(&list), vec!["BitLocker state is unknown", "legacy BIOS"]);
     }
 

@@ -13,7 +13,7 @@ use crate::tools::Recorder;
 use crate::val::{at, int, items, s, truthy};
 use crate::windows_slot;
 use crate::{FILES_MARGIN, FOLLOWS_PROLOGUE, RISK_STATEMENT, UPDATE_MAX_RESTARTS, WINDOWS_KEEP_FREE_BYTES};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 const GB: f64 = 1073741824.0;
@@ -177,7 +177,13 @@ pub fn stop(ctx: &mut Ctx, st: &mut Value, root: &str, job: Option<&Value>, stop
     let _ = std::fs::remove_file(sd.join("state.json"));
     if !ctx.started_here {
         let sentence = judge::stop_sentence(&restored);
-        live::show_or_queue_stop(&ctx.state_dir, "upgrade_ - stopped", &format!("The conversion stopped at: {stopped_at}\n\n{reason}\n\n{sentence} Nothing was installed. The record is on the USB stick (upgrade_\\outcome.json)."), 600, 48);
+        live::show_or_queue_stop(
+            &ctx.state_dir,
+            "upgrade_ - stopped",
+            &format!("The conversion stopped at: {stopped_at}\n\n{reason}\n\n{sentence} Nothing was installed. The record is on the USB stick (upgrade_\\outcome.json)."),
+            600,
+            48,
+        );
     }
     std::process::exit(2)
 }
@@ -193,7 +199,14 @@ fn update_gate(ctx: &mut Ctx, st: &mut Value, root: &str, job: &Value, where_: &
     u["Pending"] = json!(pending);
     st["Update"]["Checks"].as_array_mut().map(|a| a.push(u.clone()));
     let step = judge::update_step(pending, int(&st["Update"]["Restarts"]), where_, Some(UPDATE_MAX_RESTARTS));
-    ctx.log(&format!("      Windows Update ({where_}): {}", if pending { format!("an update is waiting for a restart (CBS RebootPending {}, RebootInProgress {}, WU RebootRequired {})", u["CbsRebootPending"], u["CbsRebootInProgress"], u["WuRebootRequired"]) } else { "nothing is waiting for a restart".to_string() }));
+    ctx.log(&format!(
+        "      Windows Update ({where_}): {}",
+        if pending {
+            format!("an update is waiting for a restart (CBS RebootPending {}, RebootInProgress {}, WU RebootRequired {})", u["CbsRebootPending"], u["CbsRebootInProgress"], u["WuRebootRequired"])
+        } else {
+            "nothing is waiting for a restart".to_string()
+        }
+    ));
     if step == "clear" {
         save_state(ctx, st);
         return "clear";
@@ -209,14 +222,17 @@ fn update_gate(ctx: &mut Ctx, st: &mut Value, root: &str, job: &Value, where_: &
             stop(ctx, st, root, Some(job), "windows-update", &format!("could not register the resume task ({e})"));
         }
         ctx.log(&format!("  restarting in 15 s: {}", "letting Windows finish installing an update before the conversion goes on"));
-    live::restart_machine(&mut ctx.rec, "letting Windows finish installing an update before the conversion goes on");
+        live::restart_machine(&mut ctx.rec, "letting Windows finish installing an update before the conversion goes on");
         return "restart";
     }
     save_state(ctx, st);
     let why = if where_ == "before-arm" {
         "Windows began waiting to restart for an update after the shrink; the boot to the USB stick is not set up while it waits (RISKS R25)".to_string()
     } else {
-        format!("Windows still has an update waiting for a restart after {} restart(s) to let it finish; the conversion does not interrupt it. Let Windows finish updating, then run the conversion again", int(&st["Update"]["Restarts"]))
+        format!(
+            "Windows still has an update waiting for a restart after {} restart(s) to let it finish; the conversion does not interrupt it. Let Windows finish updating, then run the conversion again",
+            int(&st["Update"]["Restarts"])
+        )
     };
     stop(ctx, st, root, Some(job), "windows-update", &why)
 }
@@ -271,7 +287,14 @@ fn volume_stage(ctx: &mut Ctx, st: &mut Value, root: &str, job: &Value, f: &Valu
     let gate = judge::disk_health_gate(&health, int(&de["BadBlock"]), truthy(&st["Ack"]["DiskHealth"]));
     st["VolumeCheck"]["Gate"] = gate["Reason"].clone();
     if !truthy(&gate["Pass"]) {
-        stop(ctx, st, root, Some(job), "volume-check", &format!("C: is flagged for a disk check but the drive is not one to repair: {}. Copy your files off this computer and replace the drive. Nothing was changed.", s(&gate["Reason"])));
+        stop(
+            ctx,
+            st,
+            root,
+            Some(job),
+            "volume-check",
+            &format!("C: is flagged for a disk check but the drive is not one to repair: {}. Copy your files off this computer and replace the drive. Nothing was changed.", s(&gate["Reason"])),
+        );
     }
     if s(&gate["Reason"]).starts_with("DATA LOSS ACCEPTED") {
         ctx.log(&format!("      {}", s(&gate["Reason"])));
@@ -280,9 +303,19 @@ fn volume_stage(ctx: &mut Ctx, st: &mut Value, root: &str, job: &Value, f: &Valu
     }
     let method = judge::repair_method(&scan, &s(&ev["LogVerdict"]), upgrade_scan::ps::matches("repair", &s(&ev["VolumeStatus"])), judge::ntfs98_fresh(&s(&ev["NtfsFullChkdsk"]), &s(&ev["LastCheck"])));
     if method == "refuse" {
-        stop(ctx, st, root, Some(job), "volume-check", &format!("the online scan did not give a usable answer ('{scan}') and nothing in Windows' own log says what is wrong; refusing to repair on a guess"));
+        stop(
+            ctx,
+            st,
+            root,
+            Some(job),
+            "volume-check",
+            &format!("the online scan did not give a usable answer ('{scan}') and nothing in Windows' own log says what is wrong; refusing to repair on a guess"),
+        );
     }
-    ctx.log(&format!("      method: {method}{}", if method == "chkdsk-f" { " (Windows logged real corruption; the full check is the only rung that clears it - files on unreadable sectors come out truncated or missing)" } else { "" }));
+    ctx.log(&format!(
+        "      method: {method}{}",
+        if method == "chkdsk-f" { " (Windows logged real corruption; the full check is the only rung that clears it - files on unreadable sectors come out truncated or missing)" } else { "" }
+    ));
     let arm = match live::repair_arm(&mut ctx.rec, method) {
         Ok(a) => a,
         Err(e) => stop(ctx, st, root, Some(job), "volume-check", &e),
@@ -305,7 +338,14 @@ fn volume_stage(ctx: &mut Ctx, st: &mut Value, root: &str, job: &Value, f: &Valu
             st["StateDirAcl"] = json!(acl);
             save_state(ctx, st);
         }
-        Err(e) => stop(ctx, st, root, Some(job), "volume-check", &format!("could not register the resume task ({e}); the scheduled check will still run at the next restart, but this conversion is not continuing")),
+        Err(e) => stop(
+            ctx,
+            st,
+            root,
+            Some(job),
+            "volume-check",
+            &format!("could not register the resume task ({e}); the scheduled check will still run at the next restart, but this conversion is not continuing"),
+        ),
     }
     ctx.log("      the disk check runs at the next restart; it may be slow - DO NOT interrupt it.");
     ctx.log(&format!("  restarting in 15 s: {}", "running the disk check on C:"));
@@ -335,7 +375,14 @@ fn check_return(ctx: &mut Ctx, st: &mut Value, root: &str, job: &Value) -> &'sta
         let rqa = judge::repair_queued(&s(&after["VolumeStatus"]), "", "");
         ctx.log(&format!("      Windows after the check: volume '{}' ({}); check log {}", s(&after["VolumeStatus"]), s(&after["VolumeHealth"]), s(&after["LogVerdict"])));
         if !wininit {
-            stop(ctx, st, root, Some(job), "volume-check", &format!("the {method} scheduled for Windows' queued repair did not run at the restart (no Wininit 1001); refusing to measure a volume Windows still wants to repair"));
+            stop(
+                ctx,
+                st,
+                root,
+                Some(job),
+                "volume-check",
+                &format!("the {method} scheduled for Windows' queued repair did not run at the restart (no Wininit 1001); refusing to measure a volume Windows still wants to repair"),
+            );
         }
         if truthy(&rqa["Queued"]) {
             stop(ctx, st, root, Some(job), "volume-check", &format!("after {method} Windows still reports a repair queued ({}); this prologue will not escalate further", s(&rqa["Why"])));
@@ -352,7 +399,14 @@ fn check_return(ctx: &mut Ctx, st: &mut Value, root: &str, job: &Value) -> &'sta
         stop(ctx, st, root, Some(job), "volume-check", "after the disk check the volume flag could not be read");
     }
     if method == "chkdsk-f" || int(&st["VolumeCheck"]["Restarts"]) >= 2 {
-        stop(ctx, st, root, Some(job), "volume-check", &format!("C: still carries the dirty flag after {method} ({} restart(s)); Windows needs a disk check this prologue will not escalate further", int(&st["VolumeCheck"]["Restarts"])));
+        stop(
+            ctx,
+            st,
+            root,
+            Some(job),
+            "volume-check",
+            &format!("C: still carries the dirty flag after {method} ({} restart(s)); Windows needs a disk check this prologue will not escalate further", int(&st["VolumeCheck"]["Restarts"])),
+        );
     }
     let scan_started = upgrade_scan::collect::utc_to_local(upgrade_scan::collect::utc_from_seconds(upgrade_scan::collect::now().0.seconds() - 5));
     let scan = live::online_scan();
@@ -366,7 +420,14 @@ fn check_return(ctx: &mut Ctx, st: &mut Value, root: &str, job: &Value) -> &'sta
         if truthy(&st["Ack"]["VolumeHealth"]) {
             ctx.log("      DATA LOSS ACCEPTED: the flag survived the spot-fix and nothing names the cause; the person acknowledged the volume-health refusal, so the full check runs");
         } else {
-            stop(ctx, st, root, Some(job), "volume-check", &format!("C: still carries the dirty flag after the spot-fix and neither the online scan nor Windows' own log names an error ({rescan}); refusing to run the full check on a guess"));
+            stop(
+                ctx,
+                st,
+                root,
+                Some(job),
+                "volume-check",
+                &format!("C: still carries the dirty flag after the spot-fix and neither the online scan nor Windows' own log names an error ({rescan}); refusing to run the full check on a guess"),
+            );
         }
     }
     let (n, uid) = (int(at(job, "identity.system_disk.number")), s(at(job, "identity.system_disk.unique_id")));
@@ -407,7 +468,14 @@ fn continue_stage(ctx: &mut Ctx, st: &mut Value, root: &str, job: &Value) {
     // clean-slate job here is the forced fallback, which left the product on
     // 2026-10-17 (roadmap item 20): it stops before anything is changed.
     if s(at(job, "intent.path")).eq_ignore_ascii_case("clean-slate") {
-        stop(ctx, st, root, Some(job), "revalidate", &format!("this job asks for a clean slate ({}) without the erase sentence; this version wipes Windows only through the erase, so nothing was changed", s(at(job, "intent.path_reason"))));
+        stop(
+            ctx,
+            st,
+            root,
+            Some(job),
+            "revalidate",
+            &format!("this job asks for a clean slate ({}) without the erase sentence; this version wipes Windows only through the erase, so nothing was changed", s(at(job, "intent.path_reason"))),
+        );
     }
     ctx.log("  1b. re-measuring shrinkable space by both read-only paths...");
     let measure_start = upgrade_scan::collect::utc_to_local(upgrade_scan::collect::utc_from_seconds(upgrade_scan::collect::now().0.seconds() - 5));
@@ -428,10 +496,12 @@ fn continue_stage(ctx: &mut Ctx, st: &mut Value, root: &str, job: &Value) {
         st["Shrink"]["RemeasuredGB"] = Value::Null;
         st["Shrink"]["RemeasuredBy"] = Value::Null;
     }
-    ctx.log(&format!("      Storage API: {};  diskpart: {};  C: free {} GB",
+    ctx.log(&format!(
+        "      Storage API: {};  diskpart: {};  C: free {} GB",
         if !m["SizeMin"].is_null() { format!("{} GB shrinkable", s(&st["Shrink"]["RemeasuredGB"])) } else { format!("refused - {}", s(&m["ApiError"])) },
         if !m["DiskpartGB"].is_null() { format!("{} GB", s(&m["DiskpartGB"])) } else { format!("no figure - {}", s(&m["DiskpartError"])) },
-        gb1(int(&m["FreeBytes"]) as f64)));
+        gb1(int(&m["FreeBytes"]) as f64)
+    ));
     let linux_min = at(job, "storage.linux_min_gb").as_f64().unwrap_or(25.0);
     let files_bytes: i64 = items(at(job, "harvest.folders")).into_iter().filter(|fo| truthy(at(fo, "exists"))).map(|fo| int(at(fo, "bytes"))).sum();
     let mut fits = false;
@@ -441,7 +511,15 @@ fn continue_stage(ctx: &mut Ctx, st: &mut Value, root: &str, job: &Value) {
         plan = judge::shrink_plan(int(&m["PartSize"]), size_min, int(&m["FreeBytes"]), linux_min, files_bytes);
         st["Shrink"]["Plan"] = plan.clone();
         fits = truthy(&plan["Fits"]);
-        ctx.log(&format!("      plan: Linux needs {} GB (linux_min {} GB + files {} GB x {FILES_MARGIN}); shrinkable {} GB; Windows keeps {} GB free -> {}", gb1(int(&plan["TargetBytes"]) as f64), upgrade_scan::ps::num(linux_min), upgrade_scan::ps::fmt_n(files_bytes as f64 / GB, 2), gb1(int(&plan["ShrinkableBytes"]) as f64), (WINDOWS_KEEP_FREE_BYTES as f64 / GB).round(), s(&plan["Reason"])));
+        ctx.log(&format!(
+            "      plan: Linux needs {} GB (linux_min {} GB + files {} GB x {FILES_MARGIN}); shrinkable {} GB; Windows keeps {} GB free -> {}",
+            gb1(int(&plan["TargetBytes"]) as f64),
+            upgrade_scan::ps::num(linux_min),
+            upgrade_scan::ps::fmt_n(files_bytes as f64 / GB, 2),
+            gb1(int(&plan["ShrinkableBytes"]) as f64),
+            (WINDOWS_KEEP_FREE_BYTES as f64 / GB).round(),
+            s(&plan["Reason"])
+        ));
         if !fits {
             let lu = live::last_unmovable(measure_start).unwrap_or_default();
             if !lu.is_empty() {
@@ -460,7 +538,10 @@ fn continue_stage(ctx: &mut Ctx, st: &mut Value, root: &str, job: &Value) {
                     return continue_stage(ctx, st, root, job);
                 }
                 "no-consent" => ctx.log("      that is System Restore's storage; the job carries no consent to delete restore points - left alone"),
-                "already-done" => ctx.log(&format!("      deleting restore points was already tried in this run ({}) and their storage is still named - nothing more to try there", judge::format_restore_points(&st["Shrink"]["RestorePoints"]))),
+                "already-done" => ctx.log(&format!(
+                    "      deleting restore points was already tried in this run ({}) and their storage is still named - nothing more to try there",
+                    judge::format_restore_points(&st["Shrink"]["RestorePoints"])
+                )),
                 _ => {}
             }
             let uj_state = &st["Shrink"]["UsnJournal"];
@@ -470,7 +551,16 @@ fn continue_stage(ctx: &mut Ctx, st: &mut Value, root: &str, job: &Value) {
                 "delete" => {
                     ctx.log("      that is NTFS's change journal; the job consents - deleting it (Windows' record of recent file changes, not a file; it is created again afterwards)");
                     let r = live::delete_usn_journal(&mut ctx.rec, st);
-                    ctx.log(&format!("      change journal: {}; was {}; fsutil: {}", if int(&r["ExitCode"]) == 0 && !r["ExitCode"].is_null() { "deleted".to_string() } else { format!("fsutil exit {}", s(&r["ExitCode"])) }, if truthy(&r["Before"]["Active"]) { format!("{} MB max", upgrade_scan::ps::num(upgrade_scan::ps::round1(int(&r["Before"]["MaxBytes"]) as f64 / 1048576.0))) } else { "not active".to_string() }, s(&r["Text"]).split('\n').next_back().unwrap_or("").trim()));
+                    ctx.log(&format!(
+                        "      change journal: {}; was {}; fsutil: {}",
+                        if int(&r["ExitCode"]) == 0 && !r["ExitCode"].is_null() { "deleted".to_string() } else { format!("fsutil exit {}", s(&r["ExitCode"])) },
+                        if truthy(&r["Before"]["Active"]) {
+                            format!("{} MB max", upgrade_scan::ps::num(upgrade_scan::ps::round1(int(&r["Before"]["MaxBytes"]) as f64 / 1048576.0)))
+                        } else {
+                            "not active".to_string()
+                        },
+                        s(&r["Text"]).split('\n').next_back().unwrap_or("").trim()
+                    ));
                     save_state(ctx, st);
                     write_record(ctx, st, root);
                     return continue_stage(ctx, st, root, job);
@@ -520,7 +610,7 @@ fn continue_stage(ctx: &mut Ctx, st: &mut Value, root: &str, job: &Value) {
                 stop(ctx, st, root, Some(job), "shrink", &format!("could not register the resume task ({e})"));
             }
             ctx.log(&format!("  restarting in 15 s: {}", "freeing space on C: for the measurement"));
-    live::restart_machine(&mut ctx.rec, "freeing space on C: for the measurement");
+            live::restart_machine(&mut ctx.rec, "freeing space on C: for the measurement");
             return;
         }
     }
@@ -729,7 +819,11 @@ fn return_stage(ctx: &mut Ctx, st: &mut Value, root: &str) {
         let _ = write_json(&Path::new(root).join("upgrade_").join("outcome.json"), &o);
         ctx.log(&format!("  STOPPED at {}: {}", s(&er["StoppedAt"]), s(&er["Reason"])));
         // with commit.json on the stick the erase had begun: never "nothing was erased" (rule #1)
-        let (title, head) = if truthy(&cd) { ("upgrade_ - the install did not complete", "Windows is back, but the install did not complete and the drives may be partly erased.") } else { ("upgrade_ - nothing was erased", "Windows is back and nothing was erased.") };
+        let (title, head) = if truthy(&cd) {
+            ("upgrade_ - the install did not complete", "Windows is back, but the install did not complete and the drives may be partly erased.")
+        } else {
+            ("upgrade_ - nothing was erased", "Windows is back and nothing was erased.")
+        };
         live::show_or_queue(&ctx.state_dir, title, &format!("{head}\n\n{}.\n\nThe record is on the USB stick (upgrade_\\outcome.json).", s(&er["Reason"])), 300, 64);
         return;
     }
@@ -748,7 +842,9 @@ fn return_stage(ctx: &mut Ctx, st: &mut Value, root: &str) {
     let chosen = if let (true, Some(dir)) = (kept, linux_dir) {
         match windows_slot::live::windows_chosen_in_grub(&mut ctx.rec, dir) {
             Ok((true, cleared)) => {
-                ctx.log(&format!("  windows slot: GRUB's record says Windows was chosen from its menu this boot, so the firmware does boot the Linux entry; nothing to arrange (flag cleared: {cleared})"));
+                ctx.log(&format!(
+                    "  windows slot: GRUB's record says Windows was chosen from its menu this boot, so the firmware does boot the Linux entry; nothing to arrange (flag cleared: {cleared})"
+                ));
                 true
             }
             Ok((false, _)) => false,
@@ -777,14 +873,27 @@ fn return_stage(ctx: &mut Ctx, st: &mut Value, root: &str) {
                         let _ = write_json(&Path::new(root).join("upgrade_").join("prologue-return.json"), &ret);
                     }
                 }
-                live::set_notice(&ctx.state_dir, "upgrade_ - Linux is the first choice now", "This computer's firmware starts Windows on its own and ignores the Linux entry, so Linux now starts through the firmware's Windows entry and shows a menu with both. Windows is still here; choose it in that menu.", 64);
+                live::set_notice(
+                    &ctx.state_dir,
+                    "upgrade_ - Linux is the first choice now",
+                    "This computer's firmware starts Windows on its own and ignores the Linux entry, so Linux now starts through the firmware's Windows entry and shows a menu with both. Windows is still here; choose it in that menu.",
+                    64,
+                );
                 live::restart_machine(&mut ctx.rec, "starting Linux through the firmware's Windows entry");
                 return;
             }
             Err(e) => ctx.log(&format!("  windows slot: not applied: {e}")),
         }
     }
-    live::show_or_queue(&ctx.state_dir, "upgrade_ - back in Windows", &format!("The one-time boot entry has been removed (handoff: {result}).\n\nIf the conversion completed, Linux is the first boot choice and Windows is in its menu. The record is on the USB stick."), 120, 64);
+    live::show_or_queue(
+        &ctx.state_dir,
+        "upgrade_ - back in Windows",
+        &format!(
+            "The one-time boot entry has been removed (handoff: {result}).\n\nIf the conversion completed, Linux is the first boot choice and Windows is in its menu. The record is on the USB stick."
+        ),
+        120,
+        64,
+    );
 }
 
 /// What `start` takes from the launcher.
@@ -853,9 +962,20 @@ pub fn start(ctx: &mut Ctx, a: &StartArgs) -> Result<(), String> {
         ctx.log(&format!("  DATA LOSS ACCEPTED (typed {}): this run lifts {}. Files on this machine may be lost.", s(at(&job, "risk_acknowledgement.accepted_utc")), ov.join(", ")));
     }
     st["Facts"] = json!({"vendor": f["Vendor"], "model": f["Model"], "os": format!("{} {}", s(&f["OsCaption"]), s(&f["OsBuild"])), "secure_boot": f["SecureBoot"], "disk": f["Disk"], "health": f["Health"], "dirty_at_start": f["Dirty"], "bitlocker": f["BitLocker"], "bitlocker_via": f["BitLockerSource"], "hiberfil": f["Hiberfil"], "pagefile": f["Pagefile"]});
-    ctx.log(&format!("  {} {}   {} {}   Secure Boot {}   BitLocker {} (via {})   disk health {}   C: {}{}{}", s(&f["Vendor"]), s(&f["Model"]), s(&f["OsCaption"]), s(&f["OsBuild"]), s(&f["SecureBoot"]), s(&f["BitLocker"]), s(&f["BitLockerSource"]), s(&f["Health"]), s(&f["Dirty"]),
+    ctx.log(&format!(
+        "  {} {}   {} {}   Secure Boot {}   BitLocker {} (via {})   disk health {}   C: {}{}{}",
+        s(&f["Vendor"]),
+        s(&f["Model"]),
+        s(&f["OsCaption"]),
+        s(&f["OsBuild"]),
+        s(&f["SecureBoot"]),
+        s(&f["BitLocker"]),
+        s(&f["BitLockerSource"]),
+        s(&f["Health"]),
+        s(&f["Dirty"]),
         if truthy(&f["RepairQueued"]) { format!(" (repair queued: {})", s(&f["RepairQueuedWhy"])) } else { String::new() },
-        if truthy(&f["RepairStale"]) { format!(" ({} - not a queued repair)", s(&f["RepairStale"])) } else { String::new() }));
+        if truthy(&f["RepairStale"]) { format!(" ({} - not a queued repair)", s(&f["RepairStale"])) } else { String::new() }
+    ));
     save_state(ctx, &mut st);
     ctx.log("  1.  re-validating job.json against this machine...");
     let mut mm = judge::compare_job(&job, &f);
@@ -874,7 +994,10 @@ pub fn start(ctx: &mut Ctx, a: &StartArgs) -> Result<(), String> {
     save_state(ctx, &mut st);
     write_record(ctx, &st, &root);
     if erase {
-        ctx.log(&format!("  ERASE AND INSTALL (typed {}): every drive named in the job is erased in the installer, once its checks pass; there is no turning back after this.", s(at(&job, "erase_consent.accepted_utc"))));
+        ctx.log(&format!(
+            "  ERASE AND INSTALL (typed {}): every drive named in the job is erased in the installer, once its checks pass; there is no turning back after this.",
+            s(at(&job, "erase_consent.accepted_utc"))
+        ));
         if update_gate(ctx, &mut st, &root, &job, "before-changes", Some("erase")) == "restart" {
             return Ok(());
         }
@@ -917,7 +1040,16 @@ pub fn resume(ctx: &mut Ctx) -> Result<(), String> {
     }
     ctx.log("");
     ctx.log(&format!("  upgrade_  prologue {FOLLOWS_PROLOGUE}  -  RESUME (stage {}, restart {})  ({})", s(&st["Stage"]), int(&st["Restarts"]), version_line()));
-    ctx.log(&format!("  running as {}, session {}, interactive {}, explorer {}, uptime {} s, stick after {} s -> {}", s(&cx["RunAs"]), int(&cx["SessionId"]), cx["Interactive"], cx["ExplorerRunning"], int(&cx["UptimeSeconds"]), int(&cx["StickWaitSeconds"]), if truthy(&cx["Unattended"]) { "unattended" } else { "attended" }));
+    ctx.log(&format!(
+        "  running as {}, session {}, interactive {}, explorer {}, uptime {} s, stick after {} s -> {}",
+        s(&cx["RunAs"]),
+        int(&cx["SessionId"]),
+        cx["Interactive"],
+        cx["ExplorerRunning"],
+        int(&cx["UptimeSeconds"]),
+        int(&cx["StickWaitSeconds"]),
+        if truthy(&cx["Unattended"]) { "unattended" } else { "attended" }
+    ));
     let stage = s(&st["Stage"]);
     if root.is_empty() && stage == "probe-armed" {
         probe_return(ctx, &mut st, "");
@@ -994,7 +1126,16 @@ pub fn probe_start(ctx: &mut Ctx, stick_drive: &str) -> Result<(), String> {
     let mut st = state::new_state("probe", &s(&f["Stick"]["VolumeId"]), &root, FOLLOWS_PROLOGUE, &live::now_o());
     st["Stage"] = json!("probe-armed");
     st["Facts"] = json!({"vendor": f["Vendor"], "model": f["Model"], "bios": f["BiosVersion"], "os": format!("{} {}", s(&f["OsCaption"]), s(&f["OsBuild"])), "secure_boot": f["SecureBoot"], "stick_bus": f["Stick"]["Bus"]});
-    ctx.log(&format!("  {} {}   BIOS {}   {} {}   Secure Boot {}   stick on {} as {root}", s(&f["Vendor"]), s(&f["Model"]), s(&f["BiosVersion"]), s(&f["OsCaption"]), s(&f["OsBuild"]), s(&f["SecureBoot"]), s(&f["Stick"]["Bus"])));
+    ctx.log(&format!(
+        "  {} {}   BIOS {}   {} {}   Secure Boot {}   stick on {} as {root}",
+        s(&f["Vendor"]),
+        s(&f["Model"]),
+        s(&f["BiosVersion"]),
+        s(&f["OsCaption"]),
+        s(&f["OsBuild"]),
+        s(&f["SecureBoot"]),
+        s(&f["Stick"]["Bus"])
+    ));
     save_state(ctx, &mut st);
     let acl = live::register_resume_task(&mut ctx.rec, &state)?;
     st["StateDirAcl"] = json!(acl);
@@ -1014,13 +1155,42 @@ fn probe_return(ctx: &mut Ctx, st: &mut Value, root: &str) {
     let removed = live::unregister_resume_task(&mut ctx.rec);
     let result = judge::probe_result(truthy(&cx["Unattended"]), !root.is_empty(), removed);
     let facts = if truthy(&st["Facts"]) { st["Facts"].clone() } else { json!({}) };
-    let notice = live::show_or_queue(&ctx.state_dir, "upgrade_ - walk-away probe", &format!("The walk-away probe finished: {result}.\n\nThe resume ran as {} in session {}, {} s after boot; the stick appeared after {} s.\n\nNothing on this computer was changed. The row is on the USB stick (upgrade_\\walkaway-probe.csv).", s(&cx["RunAs"]), int(&cx["SessionId"]), int(&cx["UptimeSeconds"]), int(&cx["StickWaitSeconds"])), 600, 64);
+    let notice = live::show_or_queue(
+        &ctx.state_dir,
+        "upgrade_ - walk-away probe",
+        &format!(
+            "The walk-away probe finished: {result}.\n\nThe resume ran as {} in session {}, {} s after boot; the stick appeared after {} s.\n\nNothing on this computer was changed. The row is on the USB stick (upgrade_\\walkaway-probe.csv).",
+            s(&cx["RunAs"]),
+            int(&cx["SessionId"]),
+            int(&cx["UptimeSeconds"]),
+            int(&cx["StickWaitSeconds"])
+        ),
+        600,
+        64,
+    );
     st["Stage"] = json!(format!("probe-done:{result}"));
     st["Return"] = json!({"ReturnedUtc": live::now_z(), "Result": result, "Notice": notice, "TaskRemoved": removed});
     save_state(ctx, st);
-    let row: Vec<Value> = vec![json!(live::now_z()), json!(FOLLOWS_PROLOGUE), facts["vendor"].clone(), facts["model"].clone(), facts["bios"].clone(), facts["os"].clone(), facts["secure_boot"].clone(), facts["stick_bus"].clone(),
-        cx["RunAs"].clone(), cx["SessionId"].clone(), cx["Interactive"].clone(), cx["ExplorerRunning"].clone(), cx["UptimeSeconds"].clone(), cx["StickWaitSeconds"].clone(), json!(notice), json!(removed), json!(result),
-        json!(format!("state stage={}; resume stage={}; resumed at {}; {}", s(&st["Stage"]), s(&cx["Stage"]), s(&cx["Utc"]), version_line()))];
+    let row: Vec<Value> = vec![
+        json!(live::now_z()),
+        json!(FOLLOWS_PROLOGUE),
+        facts["vendor"].clone(),
+        facts["model"].clone(),
+        facts["bios"].clone(),
+        facts["os"].clone(),
+        facts["secure_boot"].clone(),
+        facts["stick_bus"].clone(),
+        cx["RunAs"].clone(),
+        cx["SessionId"].clone(),
+        cx["Interactive"].clone(),
+        cx["ExplorerRunning"].clone(),
+        cx["UptimeSeconds"].clone(),
+        cx["StickWaitSeconds"].clone(),
+        json!(notice),
+        json!(removed),
+        json!(result),
+        json!(format!("state stage={}; resume stage={}; resumed at {}; {}", s(&st["Stage"]), s(&cx["Stage"]), s(&cx["Utc"]), version_line())),
+    ];
     if !root.is_empty() {
         let csv = Path::new(root).join("upgrade_").join("walkaway-probe.csv");
         if !csv.exists() {
@@ -1060,11 +1230,24 @@ pub fn pagefile_check() -> i32 {
     let asked = live::pagefile_off();
     let now = live::pagefile_settings_now();
     let off = judge::pagefile_off_confirmed(now.as_ref().ok().copied());
-    println!("  turned off: {}", match &asked { Ok(None) => "the write reported no error".to_string(), Ok(Some(e)) => format!("the write said: {e}"), Err(e) => format!("could not be tried: {e}") });
+    println!(
+        "  turned off: {}",
+        match &asked {
+            Ok(None) => "the write reported no error".to_string(),
+            Ok(Some(e)) => format!("the write said: {e}"),
+            Err(e) => format!("could not be tried: {e}"),
+        }
+    );
     println!("  read back:  {}  ->  {}", pagefile_words(&now), if off { "off, confirmed" } else { "NOT off" });
     let back = live::pagefile_auto_on();
     let after = live::pagefile_settings_now();
-    println!("  put back:   {}", match &back { Ok(()) => "on again, read back".to_string(), Err(e) => format!("NOT put back: {e}") });
+    println!(
+        "  put back:   {}",
+        match &back {
+            Ok(()) => "on again, read back".to_string(),
+            Err(e) => format!("NOT put back: {e}"),
+        }
+    );
     println!("  after:      {}", pagefile_words(&after));
     if after != Ok((true, 0)) {
         println!("\n  ! THE PAGEFILE SETTING WAS NOT PUT BACK. In System Properties > Advanced > Performance > Virtual memory, tick \"Automatically manage paging file size\".");

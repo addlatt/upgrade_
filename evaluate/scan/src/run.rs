@@ -4,8 +4,8 @@
 use crate::check::Scan;
 use crate::data::tables;
 use crate::facts::Machine;
-use crate::ps::{s, truthy, Version};
-use crate::verdict::{required_kernel, verdict, Verdict};
+use crate::ps::{Version, s, truthy};
+use crate::verdict::{Verdict, required_kernel, verdict};
 use crate::{hardware, parse, sbat, software, storage, system};
 
 pub struct Outcome {

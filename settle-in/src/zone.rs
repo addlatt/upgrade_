@@ -12,10 +12,7 @@ pub struct Zone {
 
 impl Zone {
     pub fn load(root: &str, iana: &str) -> Result<Zone, String> {
-        let ok = !iana.is_empty()
-            && !iana.starts_with('/')
-            && iana.split('/').all(|p| !p.is_empty() && p != "." && p != "..")
-            && iana.chars().all(|c| c.is_ascii_alphanumeric() || "/_-+".contains(c));
+        let ok = !iana.is_empty() && !iana.starts_with('/') && iana.split('/').all(|p| !p.is_empty() && p != "." && p != "..") && iana.chars().all(|c| c.is_ascii_alphanumeric() || "/_-+".contains(c));
         if !ok {
             return Err(format!("'{}' is not a time zone name", iana));
         }

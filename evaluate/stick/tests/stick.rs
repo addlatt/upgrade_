@@ -10,7 +10,7 @@
 //! row's `writer` field names this program, where the script wrote its
 //! own version.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::VecDeque;
 use upgrade_stick::flow::{self, Args, Live, WriteResult};
 use upgrade_stick::judge::{self, s};

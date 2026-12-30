@@ -157,17 +157,18 @@ impl eframe::App for App {
             }
         }
         if let Some(rx) = &self.running
-            && let Ok(v) = rx.try_recv() {
-                self.running = None;
-                // the line shown when the button did not work (approved 2026-09-27)
-                self.last = match v["result"].as_str() {
-                    Some("removed") | Some("nothing-to-remove") => None,
-                    _ => Some(format!("Not removed: {}", v["why"].as_str().unwrap_or("it did not work"))),
-                };
-                if let Some(s) = sections() {
-                    self.screen = s;
-                }
+            && let Ok(v) = rx.try_recv()
+        {
+            self.running = None;
+            // the line shown when the button did not work (approved 2026-09-27)
+            self.last = match v["result"].as_str() {
+                Some("removed") | Some("nothing-to-remove") => None,
+                _ => Some(format!("Not removed: {}", v["why"].as_str().unwrap_or("it did not work"))),
+            };
+            if let Some(s) = sections() {
+                self.screen = s;
             }
+        }
         egui::CentralPanel::default().show(ui, |ui| {
             ui.heading(self.screen["title"].as_str().unwrap_or(""));
             ui.separator();
@@ -299,10 +300,7 @@ fn go_back() {
         eprintln!("settle-in-window: the go-back screen could not be read from {}", core());
         std::process::exit(1);
     };
-    let opts = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("Go back to Windows").with_inner_size([620.0, 680.0]),
-        ..Default::default()
-    };
+    let opts = eframe::NativeOptions { viewport: egui::ViewportBuilder::default().with_title("Go back to Windows").with_inner_size([620.0, 680.0]), ..Default::default() };
     if let Err(e) = eframe::run_native("Go back to Windows", opts, Box::new(|_cc| Ok(Box::new(GoBackApp(goback::GoBack::new(screen)))))) {
         eprintln!("settle-in-window: could not open the window: {}", e);
         std::process::exit(1);
@@ -325,10 +323,7 @@ impl eframe::App for PullApp {
 }
 
 fn pull_window() {
-    let opts = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("Bring my files from Windows").with_inner_size([620.0, 560.0]),
-        ..Default::default()
-    };
+    let opts = eframe::NativeOptions { viewport: egui::ViewportBuilder::default().with_title("Bring my files from Windows").with_inner_size([620.0, 560.0]), ..Default::default() };
     if let Err(e) = eframe::run_native("Bring my files from Windows", opts, Box::new(|_cc| Ok(Box::new(PullApp(None))))) {
         eprintln!("settle-in-window: could not open the window: {}", e);
         std::process::exit(1);
@@ -359,10 +354,7 @@ fn reclaim_window() {
         std::process::exit(1);
     };
     let title = words["title"].as_str().unwrap_or("Free up Windows' space").to_string();
-    let opts = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title(&title).with_inner_size([620.0, 620.0]),
-        ..Default::default()
-    };
+    let opts = eframe::NativeOptions { viewport: egui::ViewportBuilder::default().with_title(&title).with_inner_size([620.0, 620.0]), ..Default::default() };
     if let Err(e) = eframe::run_native(&title, opts, Box::new(|_cc| Ok(Box::new(ReclaimApp(reclaim::Reclaim::new(words)))))) {
         eprintln!("settle-in-window: could not open the window: {}", e);
         std::process::exit(1);
@@ -399,10 +391,7 @@ fn main() {
     // and this window, opening after it, is the newest (the owner, 2026-09-27)
     std::thread::sleep(std::time::Duration::from_secs(5));
     let title = screen["title"].as_str().unwrap_or("settle-in").to_string();
-    let opts = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title(&title).with_inner_size([560.0, 620.0]).with_active(true),
-        ..Default::default()
-    };
+    let opts = eframe::NativeOptions { viewport: egui::ViewportBuilder::default().with_title(&title).with_inner_size([560.0, 620.0]).with_active(true), ..Default::default() };
     if let Err(e) = eframe::run_native(&title, opts, Box::new(|_cc| Ok(Box::new(App { screen, drawn: false, shown_at: None, focus_logged: false, running: None, last: None, pull: None })))) {
         eprintln!("settle-in-window: could not open the window: {}", e);
         std::process::exit(1);
@@ -420,7 +409,9 @@ mod tests {
             let d = r.join("sys/class/power_supply").join(n);
             std::fs::create_dir_all(&d).unwrap();
             std::fs::write(d.join("type"), format!("{}\n", t)).unwrap();
-            if let Some(o) = o { std::fs::write(d.join("online"), format!("{}\n", o)).unwrap(); }
+            if let Some(o) = o {
+                std::fs::write(d.join("online"), format!("{}\n", o)).unwrap();
+            }
         };
         let root = r.to_string_lossy().to_string();
         put("ACAD", "Mains", Some("0"));

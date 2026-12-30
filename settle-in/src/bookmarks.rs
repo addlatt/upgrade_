@@ -18,7 +18,7 @@
 //! bookmarks the person already has. The count read is held against the
 //! count written.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 /// One bookmark tree: folders and links, in order.
@@ -29,10 +29,13 @@ pub enum Node {
 }
 
 pub fn count(nodes: &[Node]) -> usize {
-    nodes.iter().map(|n| match n {
-        Node::Folder { children, .. } => count(children),
-        Node::Link { .. } => 1,
-    }).sum()
+    nodes
+        .iter()
+        .map(|n| match n {
+            Node::Folder { children, .. } => count(children),
+            Node::Link { .. } => 1,
+        })
+        .sum()
 }
 
 /// A link a browser can open; Firefox's own `place:` queries and the like are not bookmarks.
@@ -101,7 +104,13 @@ pub fn from_firefox_backup(bytes: &[u8]) -> Result<Vec<Node>, String> {
         }
     }
     // placesRoot's children: the menu, the toolbar, other bookmarks, mobile; Firefox's own names
-    let names = [("toolbarFolder", "Bookmarks Toolbar"), ("menuFolder", "Bookmarks Menu"), ("bookmarksMenuFolder", "Bookmarks Menu"), ("unfiledBookmarksFolder", "Other Bookmarks"), ("mobileFolder", "Mobile Bookmarks")];
+    let names = [
+        ("toolbarFolder", "Bookmarks Toolbar"),
+        ("menuFolder", "Bookmarks Menu"),
+        ("bookmarksMenuFolder", "Bookmarks Menu"),
+        ("unfiledBookmarksFolder", "Other Bookmarks"),
+        ("mobileFolder", "Mobile Bookmarks"),
+    ];
     let mut out = Vec::new();
     for c in v.get("children").and_then(Value::as_array).into_iter().flatten() {
         if let Some(Node::Folder { name, children }) = walk(c) {
@@ -155,7 +164,8 @@ pub struct Found {
 }
 
 fn dirs(p: &Path) -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir(p).map(|rd| rd.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.file_name().to_string_lossy().to_string()).collect()).unwrap_or_default();
+    let mut v: Vec<String> =
+        std::fs::read_dir(p).map(|rd| rd.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.file_name().to_string_lossy().to_string()).collect()).unwrap_or_default();
     v.sort();
     v
 }
@@ -181,7 +191,9 @@ pub fn find(win: &Path, user: &str) -> Vec<Found> {
     for prof in dirs(&ff) {
         let b = ff.join(&prof).join("bookmarkbackups");
         // bookmarks-YYYY-MM-DD_N_hash.jsonlz4: the newest date is the largest name
-        let mut backups: Vec<String> = std::fs::read_dir(&b).map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.starts_with("bookmarks-") && n.ends_with(".jsonlz4")).collect()).unwrap_or_default();
+        let mut backups: Vec<String> = std::fs::read_dir(&b)
+            .map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.starts_with("bookmarks-") && n.ends_with(".jsonlz4")).collect())
+            .unwrap_or_default();
         backups.sort();
         let profile = prof.split_once('.').map(|(_, n)| n.to_string()).unwrap_or(prof.clone());
         match backups.last() {
@@ -191,9 +203,12 @@ pub fn find(win: &Path, user: &str) -> Vec<Found> {
             }
             Some(_) => out.push(Found { browser: "Firefox", profile, nodes: Err("its backup is not an ordinary file".into()), dated: None }),
             // a profile Firefox never backed up holds no bookmarks to bring
-            None if std::fs::symlink_metadata(ff.join(&prof).join("places.sqlite")).is_ok() => {
-                out.push(Found { browser: "Firefox", profile, nodes: Err("Firefox made no backup of its bookmarks in this profile (open Firefox in Windows once and leave it a few minutes, then try again)".into()), dated: None })
-            }
+            None if std::fs::symlink_metadata(ff.join(&prof).join("places.sqlite")).is_ok() => out.push(Found {
+                browser: "Firefox",
+                profile,
+                nodes: Err("Firefox made no backup of its bookmarks in this profile (open Firefox in Windows once and leave it a few minutes, then try again)".into()),
+                dated: None,
+            }),
             None => {}
         }
     }
@@ -202,12 +217,10 @@ pub fn find(win: &Path, user: &str) -> Vec<Found> {
 
 /// `Users/<name>` from the folder map (the first folder under Users/).
 pub fn user_dir(job: &Value) -> Option<String> {
-    job.pointer("/harvest/folders").and_then(Value::as_array).into_iter().flatten()
-        .filter_map(|f| crate::pull::on_volume(f.get("path").and_then(Value::as_str).unwrap_or("")))
-        .find_map(|v| {
-            let p: Vec<&str> = v.split('/').collect();
-            (p.len() >= 2 && p[0].eq_ignore_ascii_case("Users")).then(|| format!("{}/{}", p[0], p[1]))
-        })
+    job.pointer("/harvest/folders").and_then(Value::as_array).into_iter().flatten().filter_map(|f| crate::pull::on_volume(f.get("path").and_then(Value::as_str).unwrap_or(""))).find_map(|v| {
+        let p: Vec<&str> = v.split('/').collect();
+        (p.len() >= 2 && p[0].eq_ignore_ascii_case("Users")).then(|| format!("{}/{}", p[0], p[1]))
+    })
 }
 
 fn label(f: &Found, several: bool) -> String {
@@ -217,12 +230,17 @@ fn label(f: &Found, several: bool) -> String {
 /// What the plan says about bookmarks (read only).
 pub fn summary(found: &[Found]) -> Value {
     let several = |b: &str| found.iter().filter(|f| f.browser == b).count() > 1;
-    json!(found.iter().map(|f| json!({
-        "browser": label(f, several(f.browser)),
-        "bookmarks": f.nodes.as_ref().ok().map(|n| count(n)),
-        "why_not": f.nodes.as_ref().err(),
-        "dated": f.dated,
-    })).collect::<Vec<_>>())
+    json!(
+        found
+            .iter()
+            .map(|f| json!({
+                "browser": label(f, several(f.browser)),
+                "bookmarks": f.nodes.as_ref().ok().map(|n| count(n)),
+                "why_not": f.nodes.as_ref().err(),
+                "dated": f.dated,
+            }))
+            .collect::<Vec<_>>()
+    )
 }
 
 /// Write one file per profile with bookmarks into `dir`, never over a file.
@@ -305,7 +323,13 @@ mod tests {
     fn firefox_backups() {
         let n = from_firefox_backup(&firefox_backup()).unwrap();
         assert_eq!(count(&n), 2, "the place: query and the separator are not bookmarks");
-        let names: Vec<&str> = n.iter().map(|x| match x { Node::Folder { name, .. } => name.as_str(), _ => "" }).collect();
+        let names: Vec<&str> = n
+            .iter()
+            .map(|x| match x {
+                Node::Folder { name, .. } => name.as_str(),
+                _ => "",
+            })
+            .collect();
         assert_eq!(names, ["Bookmarks Menu", "Bookmarks Toolbar"], "Firefox's display names; the empty folder dropped");
         assert!(from_firefox_backup(b"mozLz40\0\xff\xff\xff\x7fxx").is_err());
         assert!(from_firefox_backup(b"{\"not\":1}").is_err());
@@ -338,10 +362,14 @@ mod tests {
         std::fs::write(empty.join("places.sqlite"), b"").unwrap();
         let found = find(&d.join("win"), "Users/Ann");
         let s = summary(&found);
-        assert_eq!(s, json!([
+        assert_eq!(
+            s,
+            json!([
             { "browser": "Chrome", "bookmarks": 3, "why_not": null, "dated": null },
             { "browser": "Firefox (default-release)", "bookmarks": 2, "why_not": null, "dated": "2026-11-05" },
-            { "browser": "Firefox (unused)", "bookmarks": null, "why_not": "Firefox made no backup of its bookmarks in this profile (open Firefox in Windows once and leave it a few minutes, then try again)", "dated": null } ]), "{s:#}");
+            { "browser": "Firefox (unused)", "bookmarks": null, "why_not": "Firefox made no backup of its bookmarks in this profile (open Firefox in Windows once and leave it a few minutes, then try again)", "dated": null } ]),
+            "{s:#}"
+        );
         let docs = d.join("home/Documents");
         std::fs::create_dir_all(&docs).unwrap();
         std::fs::write(docs.join("Bookmarks from Windows - Chrome.html"), "mine").unwrap();

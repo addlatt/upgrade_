@@ -10,13 +10,9 @@ use crate::ps::{eq_ci, matches, s, starts_with_ci, truthy};
 
 pub fn wifi(scan: &mut Scan, pnp: &[Pnp]) {
     let t = tables();
-    let cards: Vec<&Pnp> = pnp
-        .iter()
-        .filter(|d| eq_ci(s(&d.pnp_class), "Net") && starts_with_ci(s(&d.device_id), "PCI\\") && matches(r"Wi-?Fi|Wireless|WLAN|802\.11", s(&d.name)))
-        .collect();
+    let cards: Vec<&Pnp> = pnp.iter().filter(|d| eq_ci(s(&d.pnp_class), "Net") && starts_with_ci(s(&d.device_id), "PCI\\") && matches(r"Wi-?Fi|Wireless|WLAN|802\.11", s(&d.name))).collect();
     if cards.is_empty() {
-        scan.add("Hardware", "Wi-Fi", Status::Info, "no wireless card detected")
-            .note("No PCI wireless adapter found. If this is a desktop on Ethernet, that is expected.");
+        scan.add("Hardware", "Wi-Fi", Status::Info, "no wireless card detected").note("No PCI wireless adapter found. If this is a desktop on Ethernet, that is expected.");
         return;
     }
     for c in cards {

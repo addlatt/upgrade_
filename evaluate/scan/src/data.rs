@@ -8,7 +8,7 @@
 //! `load` refuses a table a check could not use.
 
 use crate::check::Status;
-use crate::ps::{one_or_many, Version};
+use crate::ps::{Version, one_or_many};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -34,7 +34,8 @@ pub struct Files<'a> {
     pub releases: &'a str,
 }
 
-pub const FILES: Files<'static> = Files { wifi: WIFI_JSON, gpu: GPU_JSON, nvidia: NVIDIA_JSON, audio: AUDIO_JSON, storage: STORAGE_JSON, vendors: VENDORS_JSON, apps: APPS_JSON, releases: RELEASES_JSON };
+pub const FILES: Files<'static> =
+    Files { wifi: WIFI_JSON, gpu: GPU_JSON, nvidia: NVIDIA_JSON, audio: AUDIO_JSON, storage: STORAGE_JSON, vendors: VENDORS_JSON, apps: APPS_JSON, releases: RELEASES_JSON };
 
 #[derive(Debug, Deserialize, Default, Clone)]
 #[serde(rename_all = "PascalCase", default)]

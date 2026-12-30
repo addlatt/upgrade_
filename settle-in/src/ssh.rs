@@ -10,7 +10,7 @@
 //! first value), and the SSH server is enabled and started. Every step either
 //! happens or is reported with its reason; nothing is guessed.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 
@@ -69,34 +69,55 @@ pub fn run(root: &str, job: &Value) -> Value {
     let step = |what: &str, e: std::io::Error| json!({ "result": "failed", "why": format!("{}: {}", what, e) });
     // 1. the keys, owned by the person
     let dir = format!("{}{}/.ssh", r, home);
-    if let Err(e) = std::fs::create_dir_all(&dir) { return step("could not make ~/.ssh", e); }
-    if let Err(e) = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)) { return step("could not set ~/.ssh to 0700", e); }
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        return step("could not make ~/.ssh", e);
+    }
+    if let Err(e) = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)) {
+        return step("could not set ~/.ssh to 0700", e);
+    }
     let file = format!("{}/authorized_keys", dir);
     let existing = std::fs::read_to_string(&file).unwrap_or_default();
     let add = keys_to_add(&existing, &keys);
     if !add.is_empty() {
         let mut text = String::new();
-        if !existing.is_empty() && !existing.ends_with('\n') { text.push('\n'); }
-        for k in &add { text.push_str(k); text.push('\n'); }
+        if !existing.is_empty() && !existing.ends_with('\n') {
+            text.push('\n');
+        }
+        for k in &add {
+            text.push_str(k);
+            text.push('\n');
+        }
         let w = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(&file).and_then(|mut f| f.write_all(text.as_bytes()));
-        if let Err(e) = w { return step("could not write authorized_keys", e); }
+        if let Err(e) = w {
+            return step("could not write authorized_keys", e);
+        }
     }
-    if let Err(e) = std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)) { return step("could not set authorized_keys to 0600", e); }
+    if let Err(e) = std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)) {
+        return step("could not set authorized_keys to 0600", e);
+    }
     for p in [&dir, &file] {
-        if let Err(e) = std::os::unix::fs::chown(p, Some(uid), Some(gid)) { return step("could not give ~/.ssh to the account", e); }
+        if let Err(e) = std::os::unix::fs::chown(p, Some(uid), Some(gid)) {
+            return step("could not give ~/.ssh to the account", e);
+        }
     }
     // 2. keys only: the drop-in wins over the distribution's own settings
     let dropin = format!("{}/{}", r, DROP_IN);
-    if let Err(e) = std::fs::create_dir_all(format!("{}/etc/ssh/sshd_config.d", r)) { return step("could not make sshd_config.d", e); }
+    if let Err(e) = std::fs::create_dir_all(format!("{}/etc/ssh/sshd_config.d", r)) {
+        return step("could not make sshd_config.d", e);
+    }
     let w = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&dropin).and_then(|mut f| f.write_all(DROP_IN_TEXT.as_bytes()));
-    if let Err(e) = w { return step("could not write the keys-only setting", e); }
+    if let Err(e) = w {
+        return step("could not write the keys-only setting", e);
+    }
     // 3. the server: enabled for every later start; on the running system also started now and the labels fixed
     let svc = std::path::Path::new(&unit).file_name().and_then(|n| n.to_str()).unwrap_or("sshd.service").to_string();
     let wants = format!("{}/etc/systemd/system/multi-user.target.wants", r);
     let _ = std::fs::create_dir_all(&wants);
     let link = format!("{}/{}", wants, svc);
     let linked = std::fs::symlink_metadata(&link).is_ok() || std::os::unix::fs::symlink(format!("/{}", unit), &link).is_ok();
-    if !linked { return step("could not enable the SSH server", std::io::Error::other(link.clone())); }
+    if !linked {
+        return step("could not enable the SSH server", std::io::Error::other(link.clone()));
+    }
     let mut started = Value::Null;
     if r.is_empty() {
         // SELinux: ~/.ssh needs its own label for sshd to read it

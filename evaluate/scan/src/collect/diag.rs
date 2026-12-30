@@ -6,7 +6,7 @@ use super::events::{self, within};
 use super::registry::{self, Hive};
 use super::storage::{bus_type, count, health_status, int, media_type, operational_status, storage_wmi, text};
 use super::win::{self, firmware_variable_ex, privilege_status, win32_message};
-use super::wmi::{Wmi, CIMV2, WMI_ROOT};
+use super::wmi::{CIMV2, WMI_ROOT, Wmi};
 use crate::diag::{secureboot, smart, volume};
 use serde_json::Value;
 use windows::Win32::Security::SE_SYSTEM_ENVIRONMENT_NAME;
@@ -92,7 +92,13 @@ pub fn secureboot_facts(kit_root: Option<&std::path::Path>) -> secureboot::Facts
         secureboot::NOT_ELEVATED.into()
     } else {
         match firmware_variable_ex("SecureBoot", secureboot::GLOBAL_GUID) {
-            Ok((bytes, _)) => if bytes.first() == Some(&1) { "True".into() } else { "False".into() },
+            Ok((bytes, _)) => {
+                if bytes.first() == Some(&1) {
+                    "True".into()
+                } else {
+                    "False".into()
+                }
+            }
             Err(code) => win32_message(code),
         }
     };
@@ -149,9 +155,24 @@ pub fn smart_facts() -> smart::Facts {
     let (_, now) = super::now();
     let mut f = smart::Facts { now, computer: computer_name(), ..Default::default() };
     let storage = storage_wmi();
-    let counters = ["Wear", "Temperature", "TemperatureMax", "PowerOnHours", "ReadErrorsUncorrected", "WriteErrorsUncorrected", "ReadErrorsTotal", "WriteErrorsTotal", "ReadLatencyMax", "WriteLatencyMax", "StartStopCycleCount", "LoadUnloadCycleCount"];
+    let counters = [
+        "Wear",
+        "Temperature",
+        "TemperatureMax",
+        "PowerOnHours",
+        "ReadErrorsUncorrected",
+        "WriteErrorsUncorrected",
+        "ReadErrorsTotal",
+        "WriteErrorsTotal",
+        "ReadLatencyMax",
+        "WriteLatencyMax",
+        "StartStopCycleCount",
+        "LoadUnloadCycleCount",
+    ];
     if let Ok(w) = &storage {
-        let disks = w.query("MSFT_PhysicalDisk", &["ObjectId", "DeviceId", "FriendlyName", "BusType", "MediaType", "HealthStatus", "OperationalStatus", "Size", "FirmwareVersion", "SerialNumber"]).unwrap_or_default();
+        let disks = w
+            .query("MSFT_PhysicalDisk", &["ObjectId", "DeviceId", "FriendlyName", "BusType", "MediaType", "HealthStatus", "OperationalStatus", "Size", "FirmwareVersion", "SerialNumber"])
+            .unwrap_or_default();
         for d in &disks {
             let mut disk = smart::PhysicalDisk {
                 device_id: text(&d["DeviceId"]),
@@ -198,13 +219,29 @@ pub fn smart_facts() -> smart::Facts {
     }
     if let Ok(w) = Wmi::connect(CIMV2) {
         for d in w.query("Win32_DiskDrive", &["Index", "Model", "InterfaceType", "Status", "PNPDeviceID"]).unwrap_or_default() {
-            f.disk_drives.push(smart::DiskDrive { index: opt_int(&d["Index"]), model: text(&d["Model"]), interface_type: text(&d["InterfaceType"]), status: text(&d["Status"]), pnp_device_id: text(&d["PNPDeviceID"]) });
+            f.disk_drives.push(smart::DiskDrive {
+                index: opt_int(&d["Index"]),
+                model: text(&d["Model"]),
+                interface_type: text(&d["InterfaceType"]),
+                status: text(&d["Status"]),
+                pnp_device_id: text(&d["PNPDeviceID"]),
+            });
         }
     }
     let wmi = Wmi::connect(WMI_ROOT);
-    f.failure_predict_status = wmi_root_read(&wmi, "MSStorageDriver_FailurePredictStatus", &["InstanceName", "PredictFailure", "Reason"], |s| smart::StatusItem { instance_name: text(&s["InstanceName"]), predict_failure: s["PredictFailure"].as_bool(), reason: opt_int(&s["Reason"]) });
-    f.failure_predict_data = wmi_root_read(&wmi, "MSStorageDriver_FailurePredictData", &["InstanceName", "VendorSpecific"], |s| smart::DataItem { instance_name: text(&s["InstanceName"]), vendor_specific: bytes_of(&s["VendorSpecific"]) });
-    f.failure_predict_thresholds = wmi_root_read(&wmi, "MSStorageDriver_FailurePredictThresholds", &["InstanceName", "VendorSpecific"], |s| smart::DataItem { instance_name: text(&s["InstanceName"]), vendor_specific: bytes_of(&s["VendorSpecific"]) });
+    f.failure_predict_status = wmi_root_read(&wmi, "MSStorageDriver_FailurePredictStatus", &["InstanceName", "PredictFailure", "Reason"], |s| smart::StatusItem {
+        instance_name: text(&s["InstanceName"]),
+        predict_failure: s["PredictFailure"].as_bool(),
+        reason: opt_int(&s["Reason"]),
+    });
+    f.failure_predict_data = wmi_root_read(&wmi, "MSStorageDriver_FailurePredictData", &["InstanceName", "VendorSpecific"], |s| smart::DataItem {
+        instance_name: text(&s["InstanceName"]),
+        vendor_specific: bytes_of(&s["VendorSpecific"]),
+    });
+    f.failure_predict_thresholds = wmi_root_read(&wmi, "MSStorageDriver_FailurePredictThresholds", &["InstanceName", "VendorSpecific"], |s| smart::DataItem {
+        instance_name: text(&s["InstanceName"]),
+        vendor_specific: bytes_of(&s["VendorSpecific"]),
+    });
     f.disk_events = event_list(&format!("*[System[Provider[@Name='disk'] and {}]]", within(smart::DAYS * DAY)));
     let providers = smart::STORAGE_PROVIDERS.iter().map(|p| format!("@Name='{p}'")).collect::<Vec<_>>().join(" or ");
     f.storage_events = event_list(&format!("*[System[Provider[{providers}] and {}]]", within(smart::DAYS * DAY)));
@@ -266,10 +303,21 @@ pub fn volume_facts() -> volume::Facts {
         other => vec![text(&other)],
     });
     if let Ok(rd) = std::fs::read_dir("C:\\") {
-        let mut dirs: Vec<std::path::PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.len() == 9 && n[..6].eq_ignore_ascii_case("found.") && n[6..].bytes().all(|b| b.is_ascii_digit()))).collect();
+        let mut dirs: Vec<std::path::PathBuf> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir())
+            .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.len() == 9 && n[..6].eq_ignore_ascii_case("found.") && n[6..].bytes().all(|b| b.is_ascii_digit())))
+            .collect();
         dirs.sort_by_key(|p| p.to_string_lossy().to_lowercase());
         for d in dirs {
-            let modified = d.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|dur| win::utc_to_local(super::utc_from_seconds(dur.as_secs() as i64)).iso()).unwrap_or_default();
+            let modified = d
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|dur| win::utc_to_local(super::utc_from_seconds(dur.as_secs() as i64)).iso())
+                .unwrap_or_default();
             let mut files = 0;
             let mut stack = vec![d.clone()];
             while let Some(dir) = stack.pop() {
@@ -290,11 +338,25 @@ pub fn volume_facts() -> volume::Facts {
     if let Ok(w) = storage_wmi() {
         if let Ok(l) = w.query_where("MSFT_Volume", &["DriveLetter", "FileSystem", "HealthStatus", "OperationalStatus", "Size", "SizeRemaining"], "DriveLetter='C'") {
             if let Some(v) = l.first() {
-                f.volume = Some(volume::Volume { drive_letter: "C".into(), file_system: text(&v["FileSystem"]), health_status: health_status(&v["HealthStatus"]), operational_status: operational_status(&v["OperationalStatus"], true), size: int(&v["Size"]).unwrap_or(0), size_remaining: int(&v["SizeRemaining"]).unwrap_or(0) });
+                f.volume = Some(volume::Volume {
+                    drive_letter: "C".into(),
+                    file_system: text(&v["FileSystem"]),
+                    health_status: health_status(&v["HealthStatus"]),
+                    operational_status: operational_status(&v["OperationalStatus"], true),
+                    size: int(&v["Size"]).unwrap_or(0),
+                    size_remaining: int(&v["SizeRemaining"]).unwrap_or(0),
+                });
             }
         }
         for d in w.query("MSFT_PhysicalDisk", &["ObjectId", "DeviceId", "FriendlyName", "MediaType", "HealthStatus", "OperationalStatus", "Size"]).unwrap_or_default() {
-            f.physical_disks.push(volume::PhysicalDisk { device_id: text(&d["DeviceId"]), friendly_name: text(&d["FriendlyName"]), media_type: media_type(&d["MediaType"]), health_status: health_status(&d["HealthStatus"]), operational_status: operational_status(&d["OperationalStatus"], false), size: int(&d["Size"]).unwrap_or(0) });
+            f.physical_disks.push(volume::PhysicalDisk {
+                device_id: text(&d["DeviceId"]),
+                friendly_name: text(&d["FriendlyName"]),
+                media_type: media_type(&d["MediaType"]),
+                health_status: health_status(&d["HealthStatus"]),
+                operational_status: operational_status(&d["OperationalStatus"], false),
+                size: int(&d["Size"]).unwrap_or(0),
+            });
         }
     }
     // `Repair-Volume -Scan -ErrorAction SilentlyContinue` prints nothing when it

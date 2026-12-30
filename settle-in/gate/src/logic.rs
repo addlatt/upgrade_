@@ -7,7 +7,7 @@
 //! there, a drive that is there twice, the stick named as a drive to erase.
 //! The words on the screens are drafts until the owner approves them.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub const SCHEMA: &str = "go-back-job/1";
 /// DRAFT, awaiting the owner's approval (the Linux program asks for the same words).
@@ -372,17 +372,17 @@ pub fn first_logon(account: &str) -> String {
         format!(r#"net user "{}" /logonpasswordchg:yes"#, account),
         "shutdown /l".to_string(),
     ];
-    cmds.iter().enumerate().map(|(i, c)| format!(
-        "        <SynchronousCommand wcm:action=\"add\"><Order>{}</Order><CommandLine>{}</CommandLine><RequiresUserInput>false</RequiresUserInput></SynchronousCommand>\n",
-        i + 1, esc(c))).collect()
+    cmds.iter()
+        .enumerate()
+        .map(|(i, c)| {
+            format!("        <SynchronousCommand wcm:action=\"add\"><Order>{}</Order><CommandLine>{}</CommandLine><RequiresUserInput>false</RequiresUserInput></SynchronousCommand>\n", i + 1, esc(c))
+        })
+        .collect()
 }
 
 /// The refusal screen. DRAFT words.
 pub fn refusal_screen(why: &str) -> String {
-    format!(
-        "\n\n   NOTHING WAS ERASED.\n\n   Going back to Windows stopped before changing anything, because\n   {}.\n\n   This computer restarts into Linux in a minute (or press any key).\n",
-        why
-    )
+    format!("\n\n   NOTHING WAS ERASED.\n\n   Going back to Windows stopped before changing anything, because\n   {}.\n\n   This computer restarts into Linux in a minute (or press any key).\n", why)
 }
 
 #[cfg(test)]

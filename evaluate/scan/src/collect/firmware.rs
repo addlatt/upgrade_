@@ -5,7 +5,7 @@
 use super::registry::{self, Hive};
 use super::win::{enable_privilege, firmware_variable};
 use crate::parse::{db_authorities, pe_section};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use windows::Win32::Security::SE_SYSTEM_ENVIRONMENT_NAME;
 
 const SBAT_KEY: &str = r"SYSTEM\CurrentControlSet\Control\SecureBoot\SBAT";

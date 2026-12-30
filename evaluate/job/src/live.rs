@@ -13,17 +13,17 @@
 use crate::val::{at, int as vint, s, truthy};
 use crate::wifi::{self, SecretFile};
 use crate::{decide, records};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use upgrade_scan::collect::registry::{self, Hive};
 use upgrade_scan::collect::storage::{bus_type, health_status, media_type, operational_status, partition_style, storage_error, storage_wmi};
 use upgrade_scan::collect::win::run_tool;
-use upgrade_scan::collect::wmi::{Wmi, BITLOCKER, CIMV2};
+use upgrade_scan::collect::wmi::{BITLOCKER, CIMV2, Wmi};
 use upgrade_scan::collect::{self, events};
 use upgrade_scan::parse::{defrag_259, fsutil_dirty};
-use upgrade_scan::ps::{matches, round1, Stamp};
-use windows::core::{GUID, HSTRING, PCWSTR, PWSTR};
+use upgrade_scan::ps::{Stamp, matches, round1};
 use windows::Win32::Foundation::HANDLE;
+use windows::core::{GUID, HSTRING, PCWSTR, PWSTR};
 
 const GB: f64 = 1073741824.0;
 const DAY: i64 = 86400;
@@ -110,14 +110,28 @@ fn moment(t: Stamp) -> decide::Moment {
 
 /// Get-JobRepairQueued: the same two reads the scanner and the prologue make.
 fn repair_queued(storage: Option<&Wmi>) -> decide::RepairQueued {
-    let status = storage.and_then(|w| w.query_where("MSFT_Volume", &["OperationalStatus"], "DriveLetter='C'").ok()).and_then(|l| l.into_iter().next()).map(|v| operational_status(&v["OperationalStatus"], true)).unwrap_or_default();
+    let status = storage
+        .and_then(|w| w.query_where("MSFT_Volume", &["OperationalStatus"], "DriveLetter='C'").ok())
+        .and_then(|l| l.into_iter().next())
+        .map(|v| operational_status(&v["OperationalStatus"], true))
+        .unwrap_or_default();
     let n98 = events::query("System", &format!("*[System[(EventID=98) and {}]]", events::within(30 * DAY)))
         .ok()
         .and_then(|l| l.into_iter().find(|e| matches("Ntfs", &e.provider) && matches("Full Chkdsk", &e.message) && matches("Volume C:", &e.message)))
         .map(|e| e.time_local);
-    let mut last = events::query("Application", &format!("*[System[(EventID=1001) and {}]]", events::within(60 * DAY))).ok().and_then(|l| l.into_iter().find(|e| matches("Wininit", &e.provider))).map(|e| e.time_local);
+    let mut last = events::query("Application", &format!("*[System[(EventID=1001) and {}]]", events::within(60 * DAY)))
+        .ok()
+        .and_then(|l| l.into_iter().find(|e| matches("Wininit", &e.provider)))
+        .map(|e| e.time_local);
     if let Ok(dir) = std::fs::read_dir(r"C:\System Volume Information\Chkdsk") {
-        let newest = dir.flatten().filter(|e| { let n = e.file_name().to_string_lossy().to_lowercase(); n.starts_with("chkdsk") && n.ends_with(".log") }).filter_map(|e| e.metadata().ok()?.modified().ok()).max();
+        let newest = dir
+            .flatten()
+            .filter(|e| {
+                let n = e.file_name().to_string_lossy().to_lowercase();
+                n.starts_with("chkdsk") && n.ends_with(".log")
+            })
+            .filter_map(|e| e.metadata().ok()?.modified().ok())
+            .max();
         if let Some(m) = newest {
             let secs = m.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
             let st = collect::utc_to_local(collect::utc_from_seconds(secs));
@@ -153,7 +167,11 @@ pub fn license_facts(cimv2: Option<&Wmi>) -> Value {
     let mut r = json!({"Os": os, "Products": [], "Firmware": null, "Error": null, "NowUtc": now_utc_z()});
     let read = || -> Result<(Vec<Value>, Value), String> {
         let w = cimv2.ok_or_else(|| "WMI is not available".to_string())?;
-        let products = w.query_where("SoftwareLicensingProduct", &["LicenseStatus", "ProductKeyChannel", "Description", "LicenseIsAddon"], "ApplicationID='55c92734-d682-4d71-983e-d6ec3f16059f' AND PartialProductKey IS NOT NULL")?;
+        let products = w.query_where(
+            "SoftwareLicensingProduct",
+            &["LicenseStatus", "ProductKeyChannel", "Description", "LicenseIsAddon"],
+            "ApplicationID='55c92734-d682-4d71-983e-d6ec3f16059f' AND PartialProductKey IS NOT NULL",
+        )?;
         let list = products
             .iter()
             .map(|p| {
@@ -296,7 +314,9 @@ pub fn software() -> Value {
 /// (`WLAN_PROFILE_GET_PLAINTEXT_KEY`; elevated), from the Native Wifi API,
 /// one profile at a time by name.
 pub fn wlan_profiles() -> Value {
-    use windows::Win32::NetworkManagement::WiFi::{WlanCloseHandle, WlanEnumInterfaces, WlanFreeMemory, WlanGetProfile, WlanGetProfileList, WlanOpenHandle, WLAN_INTERFACE_INFO_LIST, WLAN_PROFILE_GET_PLAINTEXT_KEY, WLAN_PROFILE_INFO_LIST};
+    use windows::Win32::NetworkManagement::WiFi::{
+        WLAN_INTERFACE_INFO_LIST, WLAN_PROFILE_GET_PLAINTEXT_KEY, WLAN_PROFILE_INFO_LIST, WlanCloseHandle, WlanEnumInterfaces, WlanFreeMemory, WlanGetProfile, WlanGetProfileList, WlanOpenHandle,
+    };
     const ERROR_SERVICE_NOT_ACTIVE: u32 = 1062;
     let (mut negotiated, mut handle) = (0u32, HANDLE::default());
     let rc = unsafe { WlanOpenHandle(2, None, &mut negotiated, &mut handle) };
@@ -424,13 +444,28 @@ pub fn job_facts(scan_dir: Option<&Path>, stick_drive: Option<&str>) -> Result<V
     f.insert("OsCaption".into(), json!(str_of(&os["Caption"])));
     f.insert("OsBuild".into(), json!(int(&os["BuildNumber"]).unwrap_or(0)));
     f.insert("Firmware".into(), json!(std::env::var("firmware_type").unwrap_or_default()));
-    f.insert("SecureBoot".into(), json!(match registry::dword(&Hive::LocalMachine, upgrade_scan::collect::SECURE_BOOT, "UEFISecureBootEnabled") { Some(1) => "on", Some(0) => "off", _ => "unknown" }));
+    f.insert(
+        "SecureBoot".into(),
+        json!(match registry::dword(&Hive::LocalMachine, upgrade_scan::collect::SECURE_BOOT, "UEFISecureBootEnabled") {
+            Some(1) => "on",
+            Some(0) => "off",
+            _ => "unknown",
+        }),
+    );
 
     // Get-Partition C: and Get-Disk, both -ErrorAction Stop: the script dies without them
     let storage_ref = storage.as_ref().ok_or_else(|| "the Storage API could not be reached".to_string())?;
-    let part = storage_ref.query_where("MSFT_Partition", &["ObjectId", "DiskNumber", "Size"], "DriveLetter='C'")?.into_iter().next().ok_or_else(|| "No MSFT_Partition objects found with property 'DriveLetter' equal to 'C'. Verify the value of the property and retry.".to_string())?;
+    let part = storage_ref
+        .query_where("MSFT_Partition", &["ObjectId", "DiskNumber", "Size"], "DriveLetter='C'")?
+        .into_iter()
+        .next()
+        .ok_or_else(|| "No MSFT_Partition objects found with property 'DriveLetter' equal to 'C'. Verify the value of the property and retry.".to_string())?;
     let disk_number = int(&part["DiskNumber"]).unwrap_or(-1);
-    let disk = storage_ref.query_where("MSFT_Disk", &["Number", "SerialNumber", "UniqueId", "FriendlyName", "Size", "PartitionStyle", "BusType"], &format!("Number={disk_number}"))?.into_iter().next().ok_or_else(|| format!("No MSFT_Disk objects found with property 'Number' equal to '{disk_number}'. Verify the value of the property and retry."))?;
+    let disk = storage_ref
+        .query_where("MSFT_Disk", &["Number", "SerialNumber", "UniqueId", "FriendlyName", "Size", "PartitionStyle", "BusType"], &format!("Number={disk_number}"))?
+        .into_iter()
+        .next()
+        .ok_or_else(|| format!("No MSFT_Disk objects found with property 'Number' equal to '{disk_number}'. Verify the value of the property and retry."))?;
     f.insert("Disk".into(), json!({"Number": disk_number, "Serial": serial(&disk["SerialNumber"]), "UniqueId": str_of(&disk["UniqueId"]), "Name": str_of(&disk["FriendlyName"]), "Size": int(&disk["Size"]).unwrap_or(0), "Style": partition_style(&disk["PartitionStyle"])}));
     let physical = storage_ref.query("MSFT_PhysicalDisk", &["DeviceId", "HealthStatus", "OperationalStatus", "MediaType"]).unwrap_or_default();
     let pd_for = |n: i64| physical.iter().find(|p| text(&p["DeviceId"]) == n.to_string());
@@ -519,7 +554,12 @@ pub fn job_facts(scan_dir: Option<&Path>, stick_drive: Option<&str>) -> Result<V
     if let Ok(w) = Wmi::connect(BITLOCKER) {
         if let Ok(l) = w.query_where("Win32_EncryptableVolume", &["ProtectionStatus", "ConversionStatus"], "DriveLetter='C:'") {
             if let Some(v) = l.first() {
-                bitlocker = match int(&v["ProtectionStatus"]) { Some(1) => "on", Some(0) => "off", _ => "unknown" }.to_string();
+                bitlocker = match int(&v["ProtectionStatus"]) {
+                    Some(1) => "on",
+                    Some(0) => "off",
+                    _ => "unknown",
+                }
+                .to_string();
                 encrypted = int(&v["ConversionStatus"]).map(|c| c != 0);
             }
         }
@@ -570,8 +610,14 @@ pub fn job_facts(scan_dir: Option<&Path>, stick_drive: Option<&str>) -> Result<V
             let sv = storage_ref.query_where("MSFT_Volume", &["FileSystemLabel"], &format!("DriveLetter='{letter}'"))?.into_iter().next().ok_or_else(|| not_found("MSFT_Volume"))?;
             let sp = storage_ref.query_where("MSFT_Partition", &["DiskNumber"], &format!("DriveLetter='{letter}'"))?.into_iter().next().ok_or_else(|| not_found("MSFT_Partition"))?;
             let n = int(&sp["DiskNumber"]).unwrap_or(-1);
-            let sd = storage_ref.query_where("MSFT_Disk", &["UniqueId", "SerialNumber", "Size", "FriendlyName", "BusType"], &format!("Number={n}"))?.into_iter().next().ok_or_else(|| format!("No MSFT_Disk objects found with property 'Number' equal to '{n}'. Verify the value of the property and retry."))?;
-            Ok(json!({"UniqueId": str_of(&sd["UniqueId"]), "Serial": serial(&sd["SerialNumber"]), "Size": int(&sd["Size"]).unwrap_or(0), "Name": str_of(&sd["FriendlyName"]), "Label": str_of(&sv["FileSystemLabel"]), "Bus": bus_type(&sd["BusType"])}))
+            let sd = storage_ref
+                .query_where("MSFT_Disk", &["UniqueId", "SerialNumber", "Size", "FriendlyName", "BusType"], &format!("Number={n}"))?
+                .into_iter()
+                .next()
+                .ok_or_else(|| format!("No MSFT_Disk objects found with property 'Number' equal to '{n}'. Verify the value of the property and retry."))?;
+            Ok(
+                json!({"UniqueId": str_of(&sd["UniqueId"]), "Serial": serial(&sd["SerialNumber"]), "Size": int(&sd["Size"]).unwrap_or(0), "Name": str_of(&sd["FriendlyName"]), "Label": str_of(&sv["FileSystemLabel"]), "Bus": bus_type(&sd["BusType"])}),
+            )
         };
         match read() {
             Ok(v) => {
@@ -596,7 +642,12 @@ pub fn job_facts(scan_dir: Option<&Path>, stick_drive: Option<&str>) -> Result<V
     f.insert("HarvestError".into(), Value::Null);
     let user = std::env::var("USERNAME").unwrap_or_default();
     f.insert("UserName".into(), json!(user));
-    let full = cimv2.as_ref().and_then(|w| w.query_where("Win32_UserAccount", &["FullName"], &format!("Name='{user}' AND LocalAccount=True")).ok()).and_then(|l| l.into_iter().next()).map(|a| a["FullName"].clone()).unwrap_or(Value::Null);
+    let full = cimv2
+        .as_ref()
+        .and_then(|w| w.query_where("Win32_UserAccount", &["FullName"], &format!("Name='{user}' AND LocalAccount=True")).ok())
+        .and_then(|l| l.into_iter().next())
+        .map(|a| a["FullName"].clone())
+        .unwrap_or(Value::Null);
     f.insert("FullName".into(), if text(&full).is_empty() { Value::Null } else { full });
     Ok(Value::Object(f))
 }
@@ -640,11 +691,26 @@ pub fn summary_lines(j: &Value, facts: &Value, job_path: &Path, verify_only: boo
     let n1 = |x: f64| fmt_n(round1(x), 1);
     l.push(String::new());
     l.push(format!("  job {}", st("job_id")));
-    l.push(format!("  {} {}   disk {} ({} GB)   Secure Boot {}   BitLocker {}", st("identity.vendor"), st("identity.model"), st("identity.system_disk.friendly_name"), n1(vint(at(j, "identity.system_disk.size_bytes")) as f64 / 1e9), st("identity.secure_boot"), st("harvest.bitlocker.status")));
-    l.push(format!("  verdict {}   disk health {}   shrinkable {} GB   ESP free {} MB   volume {}", st("scan.verdict"), st("storage.physical_disk.health_status"), st("storage.shrinkable_gb"), n1(vint(at(j, "storage.esp.free_bytes")) as f64 / mb), st("storage.volume_health.dirty")));
+    l.push(format!(
+        "  {} {}   disk {} ({} GB)   Secure Boot {}   BitLocker {}",
+        st("identity.vendor"),
+        st("identity.model"),
+        st("identity.system_disk.friendly_name"),
+        n1(vint(at(j, "identity.system_disk.size_bytes")) as f64 / 1e9),
+        st("identity.secure_boot"),
+        st("harvest.bitlocker.status")
+    ));
+    l.push(format!(
+        "  verdict {}   disk health {}   shrinkable {} GB   ESP free {} MB   volume {}",
+        st("scan.verdict"),
+        st("storage.physical_disk.health_status"),
+        st("storage.shrinkable_gb"),
+        n1(vint(at(j, "storage.esp.free_bytes")) as f64 / mb),
+        st("storage.volume_health.dirty")
+    ));
     let lu = st("storage.last_unmovable_file");
     if !lu.is_empty() {
-        use upgrade_scan::parse::{shrink_blocker, ShrinkBlocker};
+        use upgrade_scan::parse::{ShrinkBlocker, shrink_blocker};
         let tail = match shrink_blocker(&lu) {
             ShrinkBlocker::TurnedOff => " - the prologue turns it off and measures again",
             ShrinkBlocker::ChangeJournal | ShrinkBlocker::RestorePoints => " - with the consent given, the prologue deletes it and measures again",
@@ -660,7 +726,16 @@ pub fn summary_lines(j: &Value, facts: &Value, job_path: &Path, verify_only: boo
     if st("intent.path") == "keep-windows" && (shrink.is_null() || num(shrink).is_some_and(|g| g < LINUX_MIN_GB)) {
         l.push("  not enough room measured yet: the prologue measures again before it changes anything, and if Linux still does not fit it stops, Windows untouched".to_string());
     }
-    l.push(format!("  path {} ({})   desktop {}, starts at the {}   locale {} {} {}", st("intent.path"), st("intent.path_reason"), st("intent.desktop"), st("intent.start_at"), st("intent.locale.lang"), st("intent.locale.keymap"), st("intent.locale.timezone")));
+    l.push(format!(
+        "  path {} ({})   desktop {}, starts at the {}   locale {} {} {}",
+        st("intent.path"),
+        st("intent.path_reason"),
+        st("intent.desktop"),
+        st("intent.start_at"),
+        st("intent.locale.lang"),
+        st("intent.locale.keymap"),
+        st("intent.locale.timezone")
+    ));
     l.push(format!("  stick {} {} GB '{}'", st("stick.friendly_name"), n1(vint(at(j, "stick.size_bytes")) as f64 / 1e9), st("stick.label")));
     if truthy(at(j, "risk_acknowledgement")) {
         let lifted: Vec<String> = at(j, "risk_acknowledgement.overrides").as_array().into_iter().flatten().map(s).collect();
@@ -683,7 +758,10 @@ pub fn summary_lines(j: &Value, facts: &Value, job_path: &Path, verify_only: boo
         }
         l.push("  There is no countdown: the last click in the window is the last moment to stop. After it, once the installer's checks pass, these drives are erased.".to_string());
     }
-    l.push(if truthy(at(j, "erase_consent")) { "  your folders now (all of these will be DELETED):" } else { "  your folders (they stay on the Windows side; nothing is copied into Linux for you yet):" }.to_string());
+    l.push(
+        if truthy(at(j, "erase_consent")) { "  your folders now (all of these will be DELETED):" } else { "  your folders (they stay on the Windows side; nothing is copied into Linux for you yet):" }
+            .to_string(),
+    );
     for fo in at(j, "harvest.folders").as_array().into_iter().flatten() {
         if !truthy(at(fo, "exists")) {
             l.push(format!("    {:<10} not found", s(at(fo, "name"))));
@@ -693,7 +771,10 @@ pub fn summary_lines(j: &Value, facts: &Value, job_path: &Path, verify_only: boo
         l.push(format!("    {:<10} {:>8} GB  {:>7} files{od}  {}", s(at(fo, "name")), fmt_n(vint(at(fo, "bytes")) as f64 / GB, 2), vint(at(fo, "files")), s(at(fo, "path"))));
     }
     match st("harvest.cloud_files.result").as_str() {
-        "left-in-cloud" => l.push(format!("  OneDrive: {} online-only file(s) stay in OneDrive; they are not copied - after the conversion, sign in to OneDrive to reach them", st("harvest.cloud_files.placeholders_found"))),
+        "left-in-cloud" => l.push(format!(
+            "  OneDrive: {} online-only file(s) stay in OneDrive; they are not copied - after the conversion, sign in to OneDrive to reach them",
+            st("harvest.cloud_files.placeholders_found")
+        )),
         _ => {}
     }
     let others: Vec<String> = at(facts, "Harvest.Owner.OtherProfiles").as_array().into_iter().flatten().map(|o| s(at(o, "Path"))).collect();
@@ -749,7 +830,9 @@ pub fn recovery_keys() -> (Vec<String>, Option<i64>, Option<String>) {
                         Ok(r) if int(&r["ReturnValue"]) == Some(0) => {
                             for id in r["VolumeKeyProtectorID"].as_array().cloned().unwrap_or_default() {
                                 let Some(id) = id.as_str() else { continue };
-                                if let Ok(p) = w.call_with("Win32_EncryptableVolume", &path, "GetKeyProtectorNumericalPassword", &[("VolumeKeyProtectorID", json!(id))], &["ReturnValue", "NumericalPassword"]) {
+                                if let Ok(p) =
+                                    w.call_with("Win32_EncryptableVolume", &path, "GetKeyProtectorNumericalPassword", &[("VolumeKeyProtectorID", json!(id))], &["ReturnValue", "NumericalPassword"])
+                                {
                                     if let Some(k) = p["NumericalPassword"].as_str().filter(|k| crate::recovery::valid(k)) {
                                         if !keys.iter().any(|x| x == k) {
                                             keys.push(k.to_string());

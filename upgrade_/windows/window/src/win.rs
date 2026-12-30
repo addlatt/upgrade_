@@ -15,7 +15,7 @@ mod imp {
     use windows_sys::Win32::Storage::FileSystem::GetVolumeNameForVolumeMountPointW;
     use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
     use windows_sys::Win32::UI::Shell::{IsUserAnAdmin, ShellExecuteW};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK, SW_SHOWNORMAL};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONINFORMATION, MB_OK, MessageBoxW, SW_SHOWNORMAL};
 
     pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -65,11 +65,7 @@ mod imp {
 
     fn schtasks(args: &[&str]) -> Result<(), String> {
         let o = Command::new("schtasks.exe").args(args).creation_flags(CREATE_NO_WINDOW).output().map_err(|e| e.to_string())?;
-        if o.status.success() {
-            Ok(())
-        } else {
-            Err(String::from_utf8_lossy(&o.stderr).trim().to_string())
-        }
+        if o.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&o.stderr).trim().to_string()) }
     }
 
     pub fn register_reopen(xml: &str, dir: &std::path::Path) -> Result<(), String> {
@@ -93,10 +89,7 @@ mod imp {
     /// The copy in ProgramData cannot delete itself while it runs: a hidden
     /// cmd waits a few seconds after the window closes, then removes it.
     pub fn remove_after_exit(dir: &std::path::Path) {
-        let _ = Command::new("cmd.exe")
-            .raw_arg(format!("/C ping -n 4 127.0.0.1 >nul & rmdir /S /Q \"{}\"", dir.display()))
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn();
+        let _ = Command::new("cmd.exe").raw_arg(format!("/C ping -n 4 127.0.0.1 >nul & rmdir /S /Q \"{}\"", dir.display())).creation_flags(CREATE_NO_WINDOW).spawn();
     }
 }
 

@@ -10,7 +10,7 @@
 //! PowerShell recorder on the same machine in the same minute, and
 //! `upgrade-scan --compare-facts` must find the two fact sets equal.
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 #[cfg(windows)]
 mod diag;
@@ -33,9 +33,9 @@ pub mod win;
 pub mod wmi;
 
 #[cfg(windows)]
-pub use win::utc_to_local;
-#[cfg(windows)]
 pub use system::SECURE_BOOT;
+#[cfg(windows)]
+pub use win::utc_to_local;
 
 /// What one run of the collectors produced: the facts, as the PowerShell
 /// recorder shapes them, and the names of the facts this build cannot read
@@ -208,7 +208,11 @@ pub fn try_wmi(what: Option<&str>) -> Vec<String> {
                         for c in &l {
                             out.push(format!("physical disk: {c}"));
                             let rel = c["__RELPATH"].as_str().unwrap_or("");
-                            for q in [format!("ASSOCIATORS OF {{{rel}}} WHERE AssocClass=MSFT_PhysicalDiskToStorageReliabilityCounter"), format!("ASSOCIATORS OF {{{rel}}}"), format!("REFERENCES OF {{{rel}}}")] {
+                            for q in [
+                                format!("ASSOCIATORS OF {{{rel}}} WHERE AssocClass=MSFT_PhysicalDiskToStorageReliabilityCounter"),
+                                format!("ASSOCIATORS OF {{{rel}}}"),
+                                format!("REFERENCES OF {{{rel}}}"),
+                            ] {
                                 out.push(format!("{q}\n      -> {:?}", w.wql(&q, &["DeviceId", "Temperature"]).map(|l| l.len())));
                             }
                         }

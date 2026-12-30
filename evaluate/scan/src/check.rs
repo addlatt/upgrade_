@@ -70,15 +70,7 @@ impl Scan {
     }
 
     pub fn add(&mut self, section: &str, title: &str, status: Status, detail: impl Into<String>) -> &mut Check {
-        self.checks.push(Check {
-            section: section.to_string(),
-            title: title.to_string(),
-            status,
-            detail: detail.into(),
-            note: String::new(),
-            min_kernel: String::new(),
-            remedy: String::new(),
-        });
+        self.checks.push(Check { section: section.to_string(), title: title.to_string(), status, detail: detail.into(), note: String::new(), min_kernel: String::new(), remedy: String::new() });
         self.checks.last_mut().expect("just pushed")
     }
 }

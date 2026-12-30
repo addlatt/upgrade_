@@ -11,9 +11,11 @@
 
 use crate::cloud::is_placeholder;
 use std::path::{Path, PathBuf};
-use windows::core::PCWSTR;
 use windows::Win32::Foundation::{ERROR_NO_MORE_FILES, HANDLE};
-use windows::Win32::Storage::FileSystem::{FindClose, FindExInfoBasic, FindExSearchNameMatch, FindFirstFileExW, FindNextFileW, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FIND_FIRST_EX_LARGE_FETCH, WIN32_FIND_DATAW};
+use windows::Win32::Storage::FileSystem::{
+    FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FIND_FIRST_EX_LARGE_FETCH, FindClose, FindExInfoBasic, FindExSearchNameMatch, FindFirstFileExW, FindNextFileW, WIN32_FIND_DATAW,
+};
+use windows::core::PCWSTR;
 
 const IO_REPARSE_TAG_MOUNT_POINT: u32 = 0xA000_0003;
 const IO_REPARSE_TAG_SYMLINK: u32 = 0xA000_000C;
@@ -54,7 +56,8 @@ struct Entry {
 fn list(dir: &Path) -> Result<Vec<Entry>, String> {
     let pattern = wide(&dir.join("*"));
     let mut data = WIN32_FIND_DATAW::default();
-    let handle: HANDLE = unsafe { FindFirstFileExW(PCWSTR(pattern.as_ptr()), FindExInfoBasic, &mut data as *mut _ as *mut _, FindExSearchNameMatch, None, FIND_FIRST_EX_LARGE_FETCH) }.map_err(|e| e.message())?;
+    let handle: HANDLE =
+        unsafe { FindFirstFileExW(PCWSTR(pattern.as_ptr()), FindExInfoBasic, &mut data as *mut _ as *mut _, FindExSearchNameMatch, None, FIND_FIRST_EX_LARGE_FETCH) }.map_err(|e| e.message())?;
     let mut out = Vec::new();
     loop {
         let name = name_of(&data);

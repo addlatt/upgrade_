@@ -3,8 +3,8 @@
 
 use crate::val::{at, eq_ci, int, items, s, truthy};
 use crate::{CONFIRM_EXPECTED, ERASE_STATEMENT, FILES_MARGIN, GRUB_FIRED_VAR, UPDATE_MAX_RESTARTS, WINDOWS_KEEP_FREE_BYTES};
-use serde_json::{json, Value};
-use upgrade_scan::ps::{capture, matches, Stamp};
+use serde_json::{Value, json};
+use upgrade_scan::ps::{Stamp, capture, matches};
 
 const MIB: f64 = 1048576.0;
 const GB: f64 = 1073741824.0;
@@ -173,7 +173,9 @@ pub fn compare_erase_disks(job: &Value, f: &Value) -> Vec<String> {
         let hit = items(at(f, "AllDisks")).into_iter().find(|x| eq_ci(&s(at(x, "UniqueId")), &s(at(d, "unique_id"))));
         match hit {
             None => m.push(format!("the {} drive the job names ({}, {}) is not attached", s(at(d, "role")), s(at(d, "friendly_name")), s(at(d, "unique_id")))),
-            Some(x) if int(at(x, "Size")) != int(at(d, "size_bytes")) => m.push(format!("the {} drive ({}) is {} bytes; the job says {}", s(at(d, "role")), s(at(d, "friendly_name")), s(at(x, "Size")), s(at(d, "size_bytes")))),
+            Some(x) if int(at(x, "Size")) != int(at(d, "size_bytes")) => {
+                m.push(format!("the {} drive ({}) is {} bytes; the job says {}", s(at(d, "role")), s(at(d, "friendly_name")), s(at(x, "Size")), s(at(d, "size_bytes"))))
+            }
             _ => {}
         }
     }
@@ -226,7 +228,13 @@ pub fn shrink_plan(part_size: i64, size_min: i64, free_bytes: i64, linux_min_gb:
     let target = ((linux_min_gb * GB + files_bytes as f64 * FILES_MARGIN) / MIB).ceil() as i64 * MIB as i64;
     let by_free = free_bytes - WINDOWS_KEEP_FREE_BYTES;
     let fits = target <= shrinkable && target <= by_free;
-    let reason = if fits { "fits" } else if target > shrinkable { "immovable files cap the shrink below what Linux needs" } else { "Windows would be left with too little free space" };
+    let reason = if fits {
+        "fits"
+    } else if target > shrinkable {
+        "immovable files cap the shrink below what Linux needs"
+    } else {
+        "Windows would be left with too little free space"
+    };
     json!({"ShrinkableBytes": shrinkable, "TargetBytes": target, "MaxByFreeBytes": by_free, "Fits": fits, "RequestedBytes": if fits { json!(target) } else { Value::Null }, "Reason": reason})
 }
 
@@ -524,7 +532,6 @@ pub fn restore_plan(shrink: &Value, keep_hibernation_off: bool) -> Vec<&'static 
     }
     plan
 }
-
 
 /// Get-PrologueStopSentence: "as it was" only when that is true.
 pub fn stop_sentence(restored: &[String]) -> String {

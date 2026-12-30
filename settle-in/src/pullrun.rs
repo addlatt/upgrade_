@@ -24,7 +24,7 @@
 //!   its inode.
 //! - Out of space stops the copy; one file that cannot be read does not.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::ffi::CString;
@@ -74,11 +74,7 @@ pub fn part_name(key: &str) -> String {
 }
 
 fn io_err(e: &std::io::Error) -> CopyErr {
-    if e.raw_os_error() == Some(libc::ENOSPC) || e.raw_os_error() == Some(libc::EDQUOT) {
-        CopyErr::NoSpace
-    } else {
-        CopyErr::Skip(e.to_string())
-    }
+    if e.raw_os_error() == Some(libc::ENOSPC) || e.raw_os_error() == Some(libc::EDQUOT) { CopyErr::NoSpace } else { CopyErr::Skip(e.to_string()) }
 }
 
 fn hash_reader(f: &mut std::fs::File) -> std::io::Result<String> {
@@ -225,8 +221,7 @@ impl Dir {
         let c = cname(name).ok()?;
         // SAFETY: st is filled by fstatat.
         let mut st: libc::stat = unsafe { std::mem::zeroed() };
-        (unsafe { libc::fstatat(self.raw(), c.as_ptr(), &mut st, libc::AT_SYMLINK_NOFOLLOW) } == 0)
-            .then(|| (st.st_dev, st.st_ino, st.st_mode & libc::S_IFMT == libc::S_IFREG))
+        (unsafe { libc::fstatat(self.raw(), c.as_ptr(), &mut st, libc::AT_SYMLINK_NOFOLLOW) } == 0).then(|| (st.st_dev, st.st_ino, st.st_mode & libc::S_IFMT == libc::S_IFREG))
     }
 
     fn sync(&self) {
@@ -505,7 +500,16 @@ impl Journal {
 
 /// The copy of every folder in a plan the caller has just made.
 /// `progress` is told after every file.
-pub fn copy_all(plan: &Value, win: &Path, home: &Path, journal: &mut Journal, owner: Option<Owner>, probe: &dyn crate::pull::Probe, raw: Option<&crate::ntfsread::Volume>, progress: &mut dyn FnMut(&Value)) -> Value {
+pub fn copy_all(
+    plan: &Value,
+    win: &Path,
+    home: &Path,
+    journal: &mut Journal,
+    owner: Option<Owner>,
+    probe: &dyn crate::pull::Probe,
+    raw: Option<&crate::ntfsread::Volume>,
+    progress: &mut dyn FnMut(&Value),
+) -> Value {
     if plan["result"] != "plan" {
         return json!({ "result": "refused", "why": plan["why"].clone() });
     }
@@ -657,7 +661,8 @@ pub fn carried_keys(files: &[Option<String>]) -> Result<Vec<String>, String> {
 }
 
 /// What a locked drive with no key says.
-pub const NO_KEY: &str = "Windows' drive is locked with BitLocker, and its recovery key did not come across. Find it at aka.ms/myrecoverykey (sign in with the Microsoft account you use on Windows) and type it in";
+pub const NO_KEY: &str =
+    "Windows' drive is locked with BitLocker, and its recovery key did not come across. Find it at aka.ms/myrecoverykey (sign in with the Microsoft account you use on Windows) and type it in";
 
 /// The key to open a BitLocker drive with: the one typed (refused when it is
 /// not a key), else the one carried, else none. None is not a refusal yet: the
@@ -740,11 +745,7 @@ pub mod live {
             let _ = i.write_all(format!("{}\n", key).as_bytes());
         }
         let o = c.wait_with_output().map_err(|e| e.to_string())?;
-        if o.status.success() {
-            Ok(())
-        } else {
-            Err(String::from_utf8_lossy(&o.stderr).trim().to_string())
-        }
+        if o.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&o.stderr).trim().to_string()) }
     }
 
     /// The person: who started pkexec, their uid, gid and home.
@@ -914,10 +915,16 @@ pub mod live {
         } else if out["result"] != "stopped" && out["result"] != "refused" {
             if let Some(u) = crate::bookmarks::user_dir(&job) {
                 let found = crate::bookmarks::find(&opened.dir, &u);
-                let docs = plan["folders"].as_array().into_iter().flatten().find(|f| f["name"] == "Documents").and_then(|f| f["to"].as_str()).map(PathBuf::from)
+                let docs = plan["folders"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|f| f["name"] == "Documents")
+                    .and_then(|f| f["to"].as_str())
+                    .map(PathBuf::from)
                     .unwrap_or_else(|| crate::pull::destinations(&home).into_iter().find(|(n, _)| n == "Documents").map(|(_, p)| p).unwrap_or_else(|| home.join("Documents")));
-                let opened_docs = docs.strip_prefix(&home).map_err(|_| std::io::Error::other(format!("{} is not inside your home", docs.display())))
-                    .and_then(|r| Dir::open_base(&home, r, Some(owner)));
+                let opened_docs =
+                    docs.strip_prefix(&home).map_err(|_| std::io::Error::other(format!("{} is not inside your home", docs.display()))).and_then(|r| Dir::open_base(&home, r, Some(owner)));
                 out["bookmarks"] = match opened_docs {
                     Ok(d) => crate::bookmarks::write(&found, &d, Some(owner)),
                     Err(e) => json!([{ "browser": "all", "result": "failed", "why": e.to_string() }]),
@@ -1042,7 +1049,11 @@ mod tests {
         assert!(matches!(r, Err(CopyErr::Journal(_))));
         assert!(to.join("a.txt").exists() && to.join(part_name("Documents/a.txt")).exists(), "the part stays, so the resume can find the copy");
         let mut told = None;
-        let (p, _) = copy_one(&src, 3, &td, "a.txt", "Documents/a.txt", None, &mut |to, _| { told = Some(to.to_path_buf()); Ok(()) }).unwrap();
+        let (p, _) = copy_one(&src, 3, &td, "a.txt", "Documents/a.txt", None, &mut |to, _| {
+            told = Some(to.to_path_buf());
+            Ok(())
+        })
+        .unwrap();
         assert_eq!(p, to.join("a.txt"));
         assert_eq!(told, Some(to.join("a.txt")), "the journal is told on the resume");
         assert_eq!(std::fs::read_dir(&to).unwrap().count(), 1, "one copy, no part");

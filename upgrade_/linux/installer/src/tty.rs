@@ -45,7 +45,14 @@ impl Console {
             libc::tcsetattr(fd, libc::TCSANOW, &raw);
             libc::tcflush(fd, libc::TCIFLUSH);
         }
-        Ok(Console { path: path.to_string(), fd: std::cell::Cell::new(fd), reopens: std::cell::Cell::new(0), key_bytes: std::cell::RefCell::new(Vec::new()), reports: std::cell::RefCell::new(Vec::new()), old })
+        Ok(Console {
+            path: path.to_string(),
+            fd: std::cell::Cell::new(fd),
+            reopens: std::cell::Cell::new(0),
+            key_bytes: std::cell::RefCell::new(Vec::new()),
+            reports: std::cell::RefCell::new(Vec::new()),
+            old,
+        })
     }
 
     /// The same console opened again, raw as before, its input flushed; the

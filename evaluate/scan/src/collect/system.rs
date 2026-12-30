@@ -3,10 +3,10 @@
 //! the scanner's own order, with the same "elevated only" gates.
 
 use super::registry::{self, Hive};
-use super::wmi::{Wmi, CIMV2};
-use super::{firmware, resume, storage, win, Collected};
+use super::wmi::{CIMV2, Wmi};
+use super::{Collected, firmware, resume, storage, win};
 use crate::ps::round1;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const GB: f64 = 1073741824.0;
 

@@ -101,10 +101,7 @@ pub fn all_partitions(root: &str) -> Result<Vec<Partition>, String> {
         if n.starts_with("loop") || n.starts_with("ram") || n.starts_with("zram") || n.starts_with("dm-") || n.starts_with("sr") {
             continue;
         }
-        let sector = std::fs::read_to_string(format!("{}/sys/block/{}/queue/logical_block_size", r, n))
-            .ok()
-            .and_then(|s| s.trim().parse::<u64>().ok())
-            .unwrap_or(512);
+        let sector = std::fs::read_to_string(format!("{}/sys/block/{}/queue/logical_block_size", r, n)).ok().and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(512);
         let dev = format!("{}/dev/{}", r, n);
         let mut f = std::fs::File::open(&dev).map_err(|e| format!("{} could not be read ({}) - every disk must be readable to know which boot entries are stale", dev, e))?;
         out.extend(read_disk(&n, &mut f, sector)?);

@@ -13,7 +13,7 @@ mod imp {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0};
     use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
-    use windows_sys::Win32::System::Console::{FlushConsoleInputBuffer, GetStdHandle, ReadConsoleInputW, INPUT_RECORD, KEY_EVENT, STD_INPUT_HANDLE};
+    use windows_sys::Win32::System::Console::{FlushConsoleInputBuffer, GetStdHandle, INPUT_RECORD, KEY_EVENT, ReadConsoleInputW, STD_INPUT_HANDLE};
     use windows_sys::Win32::System::IO::DeviceIoControl;
     use windows_sys::Win32::System::Threading::WaitForSingleObject;
 
@@ -41,9 +41,7 @@ mod imp {
 
     fn ioctl(h: HANDLE, code: u32, input: &[u8], out: &mut [u8]) -> Option<usize> {
         let mut n: u32 = 0;
-        let ok = unsafe {
-            DeviceIoControl(h, code, input.as_ptr() as _, input.len() as u32, out.as_mut_ptr() as _, out.len() as u32, &mut n, std::ptr::null_mut())
-        };
+        let ok = unsafe { DeviceIoControl(h, code, input.as_ptr() as _, input.len() as u32, out.as_mut_ptr() as _, out.len() as u32, &mut n, std::ptr::null_mut()) };
         if ok == 0 { None } else { Some(n as usize) }
     }
 
@@ -170,13 +168,19 @@ mod imp {
     pub fn set_wall(w: &[u16; 6]) -> bool {
         use windows_sys::Win32::System::SystemInformation::SetLocalTime;
         let mut t: windows_sys::Win32::Foundation::SYSTEMTIME = unsafe { std::mem::zeroed() };
-        t.wYear = w[0]; t.wMonth = w[1]; t.wDay = w[2]; t.wHour = w[3]; t.wMinute = w[4]; t.wSecond = w[5];
+        t.wYear = w[0];
+        t.wMonth = w[1];
+        t.wDay = w[2];
+        t.wHour = w[3];
+        t.wMinute = w[4];
+        t.wSecond = w[5];
         unsafe { SetLocalTime(&t) != 0 }
     }
 
     use windows_sys::Win32::System::Services::{
-        ChangeServiceConfigW, CloseServiceHandle, ControlService, OpenSCManagerW, OpenServiceW, QueryServiceConfigW, QueryServiceStatus, StartServiceW, QUERY_SERVICE_CONFIGW, SC_HANDLE, SC_MANAGER_CONNECT,
-        SERVICE_AUTO_START, SERVICE_CHANGE_CONFIG, SERVICE_CONTROL_STOP, SERVICE_NO_CHANGE, SERVICE_QUERY_CONFIG, SERVICE_QUERY_STATUS, SERVICE_RUNNING, SERVICE_START, SERVICE_STATUS, SERVICE_STOP, SERVICE_STOPPED,
+        ChangeServiceConfigW, CloseServiceHandle, ControlService, OpenSCManagerW, OpenServiceW, QUERY_SERVICE_CONFIGW, QueryServiceConfigW, QueryServiceStatus, SC_HANDLE, SC_MANAGER_CONNECT,
+        SERVICE_AUTO_START, SERVICE_CHANGE_CONFIG, SERVICE_CONTROL_STOP, SERVICE_NO_CHANGE, SERVICE_QUERY_CONFIG, SERVICE_QUERY_STATUS, SERVICE_RUNNING, SERVICE_START, SERVICE_STATUS, SERVICE_STOP,
+        SERVICE_STOPPED, StartServiceW,
     };
 
     /// A service opened with the rights the first sign-in needs; closed with it.
@@ -247,7 +251,19 @@ mod imp {
 
     pub fn service_automatic(name: &str) -> bool {
         with_service(name, |s| unsafe {
-            ChangeServiceConfigW(s, SERVICE_NO_CHANGE, SERVICE_AUTO_START, SERVICE_NO_CHANGE, std::ptr::null(), std::ptr::null(), std::ptr::null_mut(), std::ptr::null(), std::ptr::null(), std::ptr::null(), std::ptr::null()) != 0
+            ChangeServiceConfigW(
+                s,
+                SERVICE_NO_CHANGE,
+                SERVICE_AUTO_START,
+                SERVICE_NO_CHANGE,
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
+            ) != 0
         })
         .unwrap_or(false)
     }
@@ -256,22 +272,41 @@ mod imp {
 #[cfg(not(windows))]
 mod imp {
     use crate::logic::Seen;
-    pub fn list_disks() -> Vec<Seen> { Vec::new() }
-    pub fn disk_of_volume(_: &str) -> Option<u32> { None }
+    pub fn list_disks() -> Vec<Seen> {
+        Vec::new()
+    }
+    pub fn disk_of_volume(_: &str) -> Option<u32> {
+        None
+    }
     pub fn flush_keys() {}
-    pub fn key_within(ms: u32) -> bool { std::thread::sleep(std::time::Duration::from_millis(ms as u64)); false }
+    pub fn key_within(ms: u32) -> bool {
+        std::thread::sleep(std::time::Duration::from_millis(ms as u64));
+        false
+    }
     pub fn clear() {}
     pub fn reboot() {}
-    pub fn local_wall() -> [u16; 6] { [1970, 1, 1, 0, 0, 0] }
-    pub fn set_wall(_: &[u16; 6]) -> bool { false }
+    pub fn local_wall() -> [u16; 6] {
+        [1970, 1, 1, 0, 0, 0]
+    }
+    pub fn set_wall(_: &[u16; 6]) -> bool {
+        false
+    }
     #[allow(dead_code)]
-    pub fn service(_: &str) -> Option<crate::firstlogon::Svc> { None }
+    pub fn service(_: &str) -> Option<crate::firstlogon::Svc> {
+        None
+    }
     #[allow(dead_code)]
-    pub fn service_start(_: &str) -> bool { false }
+    pub fn service_start(_: &str) -> bool {
+        false
+    }
     #[allow(dead_code)]
-    pub fn service_stop(_: &str) -> bool { false }
+    pub fn service_stop(_: &str) -> bool {
+        false
+    }
     #[allow(dead_code)]
-    pub fn service_automatic(_: &str) -> bool { false }
+    pub fn service_automatic(_: &str) -> bool {
+        false
+    }
 }
 
 pub use imp::*;

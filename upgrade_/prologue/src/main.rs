@@ -26,7 +26,9 @@ fn usage() -> ExitCode {
     eprintln!("       upgrade-prologue abort [--stick <X:>] [--state-dir <dir>]   (--stick: the before-cancel capture onto the stick first)");
     eprintln!("       upgrade-prologue probe --stick <X:> [--state-dir <dir>]");
     eprintln!("       upgrade-prologue pagefile-check                           (the pagefile switch by itself: off, read back, put back; no restart)");
-    eprintln!("       upgrade-prologue verify-arm --stick <X:> [--payload shim|shell] [--auto] [--suspend-bitlocker] [--fail-mode NoFile|SecureBootUnsigned|NoSuspend] [--state-dir <dir>] [--results-csv <file>]");
+    eprintln!(
+        "       upgrade-prologue verify-arm --stick <X:> [--payload shim|shell] [--auto] [--suspend-bitlocker] [--fail-mode NoFile|SecureBootUnsigned|NoSuspend] [--state-dir <dir>] [--results-csv <file>]"
+    );
     eprintln!("       upgrade-prologue verify-check [--auto] [--restore-bcd] [--state-dir <dir>] [--results-csv <file>]");
     eprintln!("       upgrade-prologue windows-slot [--stick <X:>] [--state-dir <dir>]   (shim in Windows' slot, by hand; architecture step 12)");
     eprintln!("       upgrade-prologue guard [--state-dir <dir>]                (the kept Windows' startup task: shim back after servicing)");
@@ -65,7 +67,8 @@ fn run(args: &[String]) -> ExitCode {
         };
         let (_, now) = upgrade_scan::collect::now();
         let doc = serde_json::json!({"Recorder": upgrade_prologue::flow_version(), "Now": now, "Facts": f, "Tools": rec.runs.iter().map(|r| r.to_json()).collect::<Vec<_>>()});
-        let out = value_of("--out").unwrap_or_else(|| std::env::temp_dir().join(format!("upgrade-report-prologuefacts-rust-{}.json", &now[..16].replace([':', '-'], ""))).to_string_lossy().into_owned());
+        let out =
+            value_of("--out").unwrap_or_else(|| std::env::temp_dir().join(format!("upgrade-report-prologuefacts-rust-{}.json", &now[..16].replace([':', '-'], ""))).to_string_lossy().into_owned());
         if let Err(e) = std::fs::write(&out, serde_json::to_string_pretty(&doc).unwrap_or_default() + "\n") {
             eprintln!("cannot write {out}: {e}");
             return ExitCode::from(2);
@@ -82,7 +85,10 @@ fn run(args: &[String]) -> ExitCode {
     }
     if mode == "storage-mode" {
         // the V5 both-modes harness (Test-StorageMode.ps1): its own state directory and its own elevation rules
-        use upgrade_prologue::storage_mode::{flow::{Args, Flow}, live::WinLive};
+        use upgrade_prologue::storage_mode::{
+            flow::{Args, Flow},
+            live::WinLive,
+        };
         let Some(phase) = args.get(1).cloned() else { return usage() };
         let sm_state = value_of("--state-dir").unwrap_or_else(upgrade_prologue::storage_mode::live::default_state_dir);
         let a = Args { phase, stick_drive: value_of("--stick").unwrap_or_default(), bench: args.iter().any(|x| x == "--bench"), no_prompt: args.iter().any(|x| x == "--no-prompt") };
@@ -126,7 +132,13 @@ fn run(args: &[String]) -> ExitCode {
         },
         "start" => match value_of("--stick") {
             Some(d) => {
-                let a = StartArgs { stick_drive: d.clone(), job_path: value_of("--job"), confirm_word: value_of("--confirm-word").unwrap_or_default(), acknowledge_data_loss: value_of("--acknowledge-data-loss").unwrap_or_default(), erase_consent: value_of("--erase-consent").unwrap_or_default() };
+                let a = StartArgs {
+                    stick_drive: d.clone(),
+                    job_path: value_of("--job"),
+                    confirm_word: value_of("--confirm-word").unwrap_or_default(),
+                    acknowledge_data_loss: value_of("--acknowledge-data-loss").unwrap_or_default(),
+                    erase_consent: value_of("--erase-consent").unwrap_or_default(),
+                };
                 let r = flow::start(&mut ctx, &a);
                 if r.is_err() {
                     // a refusal before any state exists is a stop too: the Wi-Fi passwords leave the stick (2026-09-27)
@@ -168,7 +180,15 @@ fn run(args: &[String]) -> ExitCode {
                 return ExitCode::from(2);
             };
             let mut lines = Vec::new();
-            let r = upgrade_prologue::windows_slot::live::apply(&mut ctx.rec, &ctx.state_dir, stick.as_deref(), dir, "applied by hand: the firmware started Windows after the install though Linux was left first", &upgrade_prologue::flow_version(), &mut |l| lines.push(l));
+            let r = upgrade_prologue::windows_slot::live::apply(
+                &mut ctx.rec,
+                &ctx.state_dir,
+                stick.as_deref(),
+                dir,
+                "applied by hand: the firmware started Windows after the install though Linux was left first",
+                &upgrade_prologue::flow_version(),
+                &mut |l| lines.push(l),
+            );
             for l in &lines {
                 println!("{l}");
             }

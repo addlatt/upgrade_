@@ -69,7 +69,9 @@ pub trait Machine {
 pub enum Outcome {
     /// the stick held it already
     AlreadyThere,
-    Fetched { bytes: u64 },
+    Fetched {
+        bytes: u64,
+    },
 }
 
 /// A file being written, with the sha256 of what went in.
@@ -226,7 +228,8 @@ pub fn get(root: &Path, plan: &Plan, from: Option<&str>, net: &mut dyn Net, m: &
         say(&format!("fetch: note: {note}"));
     }
     // say plainly what is gone: the stick's earlier Linux went before the download began
-    r.map(|_| Outcome::Fetched { bytes: total }).map_err(|e| if removed { format!("{e}. The Linux that was on this stick was removed before the download, so the stick holds none until a download finishes") } else { e })
+    r.map(|_| Outcome::Fetched { bytes: total })
+        .map_err(|e| if removed { format!("{e}. The Linux that was on this stick was removed before the download, so the stick holds none until a download finishes") } else { e })
 }
 
 fn write_replace(root: &Path, rel: &str, bytes: &[u8]) -> Result<(), String> {
@@ -530,7 +533,12 @@ mod tests {
                     ],
                     whole: None,
                 },
-                Part { url: "https://example.org/b/live.iso".into(), sha256: hex(&live_iso), extracts: vec![Extract { iso_path: "Sub/squashfs.img".into(), dest: "upgrade_\\LiveOS\\kde.squashfs".into(), sha256: Some(hex(&image)) }], whole: None },
+                Part {
+                    url: "https://example.org/b/live.iso".into(),
+                    sha256: hex(&live_iso),
+                    extracts: vec![Extract { iso_path: "Sub/squashfs.img".into(), dest: "upgrade_\\LiveOS\\kde.squashfs".into(), sha256: Some(hex(&image)) }],
+                    whole: None,
+                },
             ],
             release_json: "{\n  \"id\": \"fedora-44\",\n  \"name\": \"Fedora 44\",\n  \"desktop\": \"kde\"\n}\n".into(),
             boot_chain: vec![("upgrade_\\boot-chain\\kde-shimx64.sbat".into(), "sbat,1\n".into())],

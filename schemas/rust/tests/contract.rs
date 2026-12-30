@@ -53,11 +53,7 @@ fn apply(doc: &mut Value, op: &Value) {
 
 #[test]
 fn every_example_validates() {
-    let mut names: Vec<String> = std::fs::read_dir(examples_dir())
-        .unwrap()
-        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|n| n.ends_with(".json"))
-        .collect();
+    let mut names: Vec<String> = std::fs::read_dir(examples_dir()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".json")).collect();
     names.sort();
     assert!(names.len() >= 9, "examples/ has documents");
     for name in names {
